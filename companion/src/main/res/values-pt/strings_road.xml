@@ -25,7 +25,8 @@
     <string name="road_dim">Escurecer</string>
     <string name="road_view_drawn">Desenho</string>
     <string name="road_test_desk">Testar à secretária</string>
-    <string name="road_test_hint">Testar sem o carro: aponte a câmara para um vídeo de estrada num ecrã, ou escolha um ficheiro de vídeo. Supõe-se que o carro vai a 70 km/h, e as vistas desenhadas são oferecidas.</string>
+    <string name="road_test_hint">Testar sem o carro: segure o telemóvel na horizontal e encha a sua imagem com um vídeo de estrada num ecrã, ou escolha um ficheiro de vídeo. Supõe-se que o carro vai a 70 km/h e as vistas desenhadas são oferecidas. Se os carros forem desenhados demasiado longe ou perto, mova o controlo do ângulo. O mapa fica de fora: seria a sua rua, não a do vídeo.</string>
+    <string name="road_test_angle">Ângulo do vídeo: %1$d°</string>
     <string name="road_chip_red">Semáforo vermelho</string>
     <string name="road_chip_person">Pessoa à frente</string>
     <string name="road_zoom_hint">Aperte para ampliar</string>

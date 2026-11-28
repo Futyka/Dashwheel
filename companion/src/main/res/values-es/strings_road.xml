@@ -25,7 +25,8 @@
     <string name="road_dim">Atenuar</string>
     <string name="road_view_drawn">Dibujo</string>
     <string name="road_test_desk">Probar en la mesa</string>
-    <string name="road_test_hint">Probar sin el coche: apunte la cámara a un vídeo de carretera en una pantalla, o elija un archivo de vídeo. Se supone que el coche va a 70 km/h, y se ofrecen las vistas dibujadas.</string>
+    <string name="road_test_hint">Probar sin el coche: sostenga el teléfono en horizontal y llene su imagen con un vídeo de carretera en una pantalla, o elija un archivo de vídeo. Se supone que el coche va a 70 km/h y se ofrecen las vistas dibujadas. Si los coches se dibujan demasiado lejos o demasiado cerca, mueva el control del ángulo. El mapa se deja fuera: sería su calle, no la del vídeo.</string>
+    <string name="road_test_angle">Ángulo del vídeo: %1$d°</string>
     <string name="road_chip_red">Semáforo en rojo</string>
     <string name="road_chip_person">Persona delante</string>
     <string name="road_zoom_hint">Pellizque para ampliar</string>

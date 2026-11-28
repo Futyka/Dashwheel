@@ -25,7 +25,8 @@
     <string name="road_dim">Pritemdyti</string>
     <string name="road_view_drawn">Piešinys</string>
     <string name="road_test_desk">Išbandyti prie stalo</string>
-    <string name="road_test_hint">Išbandyti be automobilio: nukreipkite kamerą į kelio vaizdo įrašą ekrane arba pasirinkite vaizdo failą. Laikoma, kad automobilis važiuoja 70 km/h, ir siūlomi piešti vaizdai.</string>
+    <string name="road_test_hint">Išbandyti be automobilio: laikykite telefoną gulsčiai ir užpildykite jo vaizdą kelio vaizdo įrašu ekrane arba pasirinkite vaizdo failą. Laikoma, kad automobilis važiuoja 70 km/h, ir siūlomi piešti vaizdai. Jei automobiliai piešiami per toli ar per arti, pastumkite kampo slankiklį. Žemėlapis nerodomas: tai būtų jūsų gatvė, ne vaizdo įrašo.</string>
+    <string name="road_test_angle">Vaizdo įrašo kampas: %1$d°</string>
     <string name="road_chip_red">Raudona šviesa</string>
     <string name="road_chip_person">Žmogus priekyje</string>
     <string name="road_zoom_hint">Suimkite, kad priartintumėte</string>

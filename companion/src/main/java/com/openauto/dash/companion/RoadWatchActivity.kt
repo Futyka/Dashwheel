@@ -70,6 +70,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -832,6 +833,16 @@ private fun RoadControls(
             }
         }
         if (shown != null && tall) ViewPicker(shown, onShown)
+        // In a test: the angle of the video's camera, to set until a car's distance reads right.
+        if (watch.test) {
+            var angle by remember { mutableStateOf(watch.testHfov) }
+            Surface(color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(12.dp)) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).width(220.dp)) {
+                    Text(stringResource(R.string.road_test_angle, angle.roundToInt()), color = Color.White, style = MaterialTheme.typography.bodySmall)
+                    Slider(value = angle, onValueChange = { angle = it; watch.testHfov = it }, valueRange = 50f..150f)
+                }
+            }
+        }
         }
         rec?.let { RecorderBadge(it, Modifier.align(Alignment.TopEnd)) }
         // The foot of the screen is where a drawn view has the car: the views' picker keeps to its left corner and the

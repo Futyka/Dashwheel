@@ -25,7 +25,8 @@
     <string name="road_dim">Karart</string>
     <string name="road_view_drawn">Çizim</string>
     <string name="road_test_desk">Masada dene</string>
-    <string name="road_test_hint">Araba olmadan dene: kamerayı ekrandaki bir yol videosuna tutun veya bir video dosyası seçin. Arabanın 70 km/s gittiği varsayılır ve çizilmiş görünümler sunulur.</string>
+    <string name="road_test_hint">Araba olmadan dene: telefonu yan tutun ve görüntüsünü ekrandaki bir yol videosuyla doldurun veya bir video dosyası seçin. Arabanın 70 km/s gittiği varsayılır ve çizilmiş görünümler sunulur. Arabalar çok uzak veya çok yakın çiziliyorsa video açısı kaydırıcısını oynatın. Harita gösterilmez: videonun değil, sizin sokağınız olurdu.</string>
+    <string name="road_test_angle">Video açısı: %1$d°</string>
     <string name="road_chip_red">Kırmızı ışık</string>
     <string name="road_chip_person">Önde yaya</string>
     <string name="road_zoom_hint">Yakınlaştırmak için sıkıştırın</string>

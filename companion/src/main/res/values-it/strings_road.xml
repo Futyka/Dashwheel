@@ -25,7 +25,8 @@
     <string name="road_dim">Scurisci</string>
     <string name="road_view_drawn">Disegno</string>
     <string name="road_test_desk">Prova alla scrivania</string>
-    <string name="road_test_hint">Prova senza l’auto: punta la fotocamera su un video di strada su uno schermo, o scegli un file video. Si considera che l’auto vada a 70 km/h, e le viste disegnate sono offerte.</string>
+    <string name="road_test_hint">Prova senza l’auto: tieni il telefono in orizzontale e riempi la sua immagine con un video di strada su uno schermo, o scegli un file video. Si considera che l’auto vada a 70 km/h e le viste disegnate sono offerte. Se le auto sono disegnate troppo lontane o troppo vicine, sposta il cursore dell’angolo. La mappa è lasciata fuori: sarebbe la tua strada, non quella del video.</string>
+    <string name="road_test_angle">Angolo del video: %1$d°</string>
     <string name="road_chip_red">Semaforo rosso</string>
     <string name="road_chip_person">Persona davanti</string>
     <string name="road_zoom_hint">Pizzica per ingrandire</string>

@@ -281,6 +281,13 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
      */
     @Volatile var test = false
 
+    /**
+     * In a test, the angle the picture is taken to span: the video's own camera's (a dashcam's is wide, 100° and more),
+     * narrowed by how much of the phone's picture the video fills, not the phone's lens's. With the phone's 66° a car
+     * 20 m ahead in such a video reads 80 m, and past 120 m nothing is drawn.
+     */
+    @Volatile var testHfov = TEST_HFOV
+
     /** A frame of the video under test: RGBA, upright, on the frames' thread like the camera's. */
     fun videoFrame(rgba: ByteBuffer, width: Int, height: Int, rowStride: Int) = read(rgba, width, height, rowStride, 0)
 
@@ -310,7 +317,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             tracks.forget()
             leads.forget()
         }
-        val hfov = if (tall) hfovTall else hfovWide
+        val hfov = if (test) testHfov else if (tall) hfovTall else hfovWide
         leads.hfovDeg = hfov
         leads.aspect = uprightH.toFloat() / uprightW
         recorder?.rotation(rotation)
@@ -481,6 +488,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
      * so the buildings pass smoothly.
      */
     private fun mapAround(speedKmh: Float?, now: Long): Surroundings? {
+        // In a test the phone is at a desk: the map there is not the video's road.
+        if (test) return null
         val at = fix ?: return null
         val age = now - speedAt
         if (age > FIX_FRESH_MS) return null
@@ -536,6 +545,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val SPEED_FRESH_MS = 3_000L
         /** The speed a test at a desk is taken to be driven at: enough for the lane and the horizon to be learned. */
         const val TEST_KMH = 70f
+        const val TEST_HFOV = 115f
         /** A place older than this is no place to draw a map around. */
         const val FIX_FRESH_MS = 5_000L
         const val MOVING_MPS = 2f

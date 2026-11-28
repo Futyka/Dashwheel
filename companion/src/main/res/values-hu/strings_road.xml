@@ -25,7 +25,8 @@
     <string name="road_dim">Sötétítés</string>
     <string name="road_view_drawn">Rajz</string>
     <string name="road_test_desk">Próba az asztalnál</string>
-    <string name="road_test_hint">Próba autó nélkül: irányítsa a kamerát egy képernyőn futó úti videóra, vagy válasszon videófájlt. Az autót 70 km/h-val haladónak vesszük, és a rajzolt nézetek elérhetők.</string>
+    <string name="road_test_hint">Próba autó nélkül: tartsa fekve a telefont, és töltse ki a képét egy képernyőn futó úti videóval, vagy válasszon videófájlt. Az autót 70 km/h-val haladónak vesszük, és a rajzolt nézetek elérhetők. Ha az autók túl messze vagy túl közel jelennek meg, mozdítsa a szög csúszkáját. A térkép kimarad: az az ön utcája lenne, nem a videóé.</string>
+    <string name="road_test_angle">Videó szöge: %1$d°</string>
     <string name="road_chip_red">Piros lámpa</string>
     <string name="road_chip_person">Gyalogos elöl</string>
     <string name="road_zoom_hint">Csípéssel nagyíthat</string>

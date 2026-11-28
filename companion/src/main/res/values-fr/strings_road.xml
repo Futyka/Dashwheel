@@ -25,7 +25,8 @@
     <string name="road_dim">Assombrir</string>
     <string name="road_view_drawn">Dessin</string>
     <string name="road_test_desk">Tester au bureau</string>
-    <string name="road_test_hint">Tester sans la voiture : pointez la caméra vers une vidéo de route sur un écran, ou choisissez un fichier vidéo. La voiture est supposée rouler à 70 km/h, et les vues dessinées sont proposées.</string>
+    <string name="road_test_hint">Tester sans la voiture : tenez le téléphone à l’horizontale et remplissez son image avec une vidéo de route sur un écran, ou choisissez un fichier vidéo. La voiture est supposée rouler à 70 km/h et les vues dessinées sont proposées. Si les voitures sont dessinées trop loin ou trop près, déplacez le curseur d’angle. La carte est laissée de côté : ce serait votre rue, pas celle de la vidéo.</string>
+    <string name="road_test_angle">Angle de la vidéo : %1$d°</string>
     <string name="road_chip_red">Feu rouge</string>
     <string name="road_chip_person">Piéton devant</string>
     <string name="road_zoom_hint">Pincez pour zoomer</string>

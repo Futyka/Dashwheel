@@ -26,7 +26,8 @@
     <string name="road_dim">Dim</string>
     <string name="road_view_drawn">Drawn</string>
     <string name="road_test_desk">Test at a desk</string>
-    <string name="road_test_hint">Test without the car: point the camera at a road video on a screen, or pick a video file. The car is taken to drive at 70 km/h, and the drawn views are offered.</string>
+    <string name="road_test_hint">Test without the car: hold the phone sideways and fill its picture with a road video playing on a screen, or pick a video file. The car is taken to drive at 70 km/h and the drawn views are offered. If cars are drawn too far or too near, move the video angle slider. The map is left out: it would be your street, not the video’s.</string>
+    <string name="road_test_angle">Video angle: %1$d°</string>
     <string name="road_chip_red">Red light</string>
     <string name="road_chip_person">Person ahead</string>
     <string name="road_zoom_hint">Pinch to zoom</string>

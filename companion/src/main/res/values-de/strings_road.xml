@@ -25,7 +25,8 @@
     <string name="road_dim">Abdunkeln</string>
     <string name="road_view_drawn">Gezeichnet</string>
     <string name="road_test_desk">Am Schreibtisch testen</string>
-    <string name="road_test_hint">Ohne Auto testen: Richten Sie die Kamera auf ein Straßenvideo auf einem Bildschirm oder wählen Sie eine Videodatei. Es wird angenommen, dass das Auto 70 km/h fährt, und die gezeichneten Ansichten werden angeboten.</string>
+    <string name="road_test_hint">Ohne Auto testen: Halten Sie das Telefon quer und füllen Sie sein Bild mit einem Straßenvideo auf einem Bildschirm, oder wählen Sie eine Videodatei. Es wird angenommen, dass das Auto 70 km/h fährt, und die gezeichneten Ansichten werden angeboten. Werden Autos zu weit oder zu nah gezeichnet, verschieben Sie den Regler für den Videowinkel. Die Karte bleibt weg: Es wäre Ihre Straße, nicht die des Videos.</string>
+    <string name="road_test_angle">Videowinkel: %1$d°</string>
     <string name="road_chip_red">Rote Ampel</string>
     <string name="road_chip_person">Person voraus</string>
     <string name="road_zoom_hint">Zum Zoomen zusammenziehen</string>
