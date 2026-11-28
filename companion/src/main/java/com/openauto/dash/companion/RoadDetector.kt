@@ -178,7 +178,8 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
             if (score < MIN_SCORE) continue
             val id = classes[0][k].toInt()
             val kind = VehicleKind.ofCoco(id)
-            val beside = if (kind != null || roadside == null) null else ThingKind.roadsideOfCoco(id)
+            // What stands beside the road is drawn only when the detector is surer of it than of a vehicle: it invents these more.
+            val beside = if (kind != null || roadside == null || score < ROADSIDE_SCORE) null else ThingKind.roadsideOfCoco(id)
             if (kind == null && beside == null) continue
             val (ymin, xmin, ymax, xmax) = boxes[0][k]
             // Cut off by the horizon look's edges: a near vehicle, whose width would read wrong; the square has it whole.
@@ -202,6 +203,7 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
         private const val EDGE = 0.01f
         private const val MAX = 25
         /** Down to the doubtful boxes: [VehicleTracker] keeps those only where a vehicle already is (0.4 started a vehicle outright before). */
+        private const val ROADSIDE_SCORE = 0.5f
         private const val MIN_SCORE = VehicleTracker.LOW
 
         /** The detector, or null without the model (or if this phone can't run it). */

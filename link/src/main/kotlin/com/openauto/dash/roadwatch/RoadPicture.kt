@@ -77,7 +77,22 @@ enum class LightColour {
 }
 
 /** A box of the detector's and what it is; [light]: a traffic light's lit lamp, when one is plain. */
-data class Seen(val box: Box, val kind: ThingKind, val light: LightColour? = null)
+data class Seen(val box: Box, val kind: ThingKind, val light: LightColour? = null) {
+    /**
+     * Whether the box has the shape of what it is called ([aspect]: the frame's height over its width): a person and a
+     * traffic light stand taller than wide, a stop sign is about square. The detector calls posts, signs and a hand in
+     * the picture people and lights (the first test on a filmed video, 2026-11-28); most of those are the wrong shape.
+     */
+    fun plausible(aspect: Float): Boolean {
+        val tall = box.height * aspect / box.width.coerceAtLeast(0.001f)
+        return when (kind) {
+            ThingKind.PERSON -> tall >= 1.5f
+            ThingKind.TRAFFIC_LIGHT -> tall >= 1.4f
+            ThingKind.STOP_SIGN -> tall in 0.6f..1.6f
+            else -> true
+        }
+    }
+}
 
 /** Where a thing stands: [x] metres right of the car's lane's middle, [z] metres ahead; not [sure] when its two measures disagree. */
 data class Placed(val x: Float, val z: Float, val sure: Boolean = true)
@@ -118,6 +133,25 @@ object GroundPlace {
         } else carX
         return Placed((box.centerX - middle) * z / focal, z, sure)
     }
+
+    /**
+     * How far right of its lane's middle what stands at [box]'s foot is, metres, read off the lane's two lines at that
+     * row: a lane is [RoadPicture.LANE_M] wide there, so the share of it the box is off the middle is metres. True
+     * whichever way the camera points and whatever its angle, which the distance times the bearing is not: a camera
+     * turned a few degrees put the car ahead a lane aside. Null without both lines.
+     */
+    fun aside(box: Box, band: RoadBand, lane: LaneState): Float? {
+        val l = lane.left ?: return null
+        val r = lane.right ?: return null
+        val s = band.s(box.bottom).coerceIn(0f, 1.2f)
+        val width = r.xAt(s) - l.xAt(s)
+        if (width < MIN_LANE_SHARE) return null
+        return ((box.centerX - (l.xAt(s) + r.xAt(s)) / 2) / width * RoadPicture.LANE_M).coerceIn(-MAX_ASIDE_M, MAX_ASIDE_M)
+    }
+
+    /** Narrower than this share of the frame, the lane's lines have all but met: no telling aside from them. */
+    private const val MIN_LANE_SHARE = 0.02f
+    private const val MAX_ASIDE_M = 14f
 }
 
 /** A thing on the drawn road, [x] metres right of the car's lane's middle and [z] ahead. [lead]: the vehicle ahead in the car's lane, the one the warnings are about. */
@@ -129,6 +163,8 @@ data class Thing(
     val sure: Boolean = true,
     val light: LightColour? = null,
     val lead: Boolean = false,
+    /** A vehicle coming towards the car: drawn facing it. */
+    val oncoming: Boolean = false,
     /** The same from frame to frame while the thing is followed, for a screen to move it smoothly; 0 when not followed. */
     val id: Int = 0
 )
@@ -139,7 +175,9 @@ data class Thing(
  * kept a moment after the detector last saw it, so nothing flickers.
  */
 class ThingTracker {
-    private class Track(val id: Int, var box: Box, val kind: ThingKind, var x: Float, var z: Float, var sure: Boolean, var light: LightColour?, var seenAt: Long)
+    private class Track(val id: Int, var box: Box, val kind: ThingKind, var x: Float, var z: Float, var sure: Boolean, var light: LightColour?, var seenAt: Long) {
+        var hits = 1
+    }
 
     private val tracks = ArrayList<Track>()
     private var made = 0
@@ -160,12 +198,15 @@ class ThingTracker {
                 // A lamp read in one frame and not the next (glare) stays as it was.
                 old.light = s.light ?: old.light
                 old.seenAt = now
+                old.hits++
             }
         }
         tracks.removeAll { now - it.seenAt > KEEP_MS }
-        return tracks.map {
+        // Only what was seen a few times, and a traffic light only once a lamp was seen lit: the detector's one-frame
+        // inventions and the posts it takes for lights are not drawn.
+        return tracks.filter { it.hits >= CONFIRM_HITS && (it.kind != ThingKind.TRAFFIC_LIGHT || it.light != null) }.map {
             val isLead = lead != null && it.box == lead.box
-            Thing(it.kind, it.x, if (isLead) lead!!.distanceM else it.z, it.sure || isLead, it.light, isLead, it.id)
+            Thing(it.kind, it.x, if (isLead) lead!!.distanceM else it.z, it.sure || isLead, it.light, isLead, id = it.id)
         }
     }
 
@@ -176,8 +217,51 @@ class ThingTracker {
         /** How far a place moves towards each new sighting. */
         const val EASE = 0.4f
         const val KEEP_MS = 500L
+        const val CONFIRM_HITS = 3
         /** Its ids start here, clear of the vehicle tracker's. */
         const val FIRST_ID = 100_000
+    }
+}
+
+/**
+ * Which of the followed vehicles come towards the car: one whose distance
+ * falls faster than the car alone would close on something standing still.
+ * Once seen coming, a vehicle stays so.
+ */
+class Oncoming {
+    private class Seen(var z: Float, var at: Long) {
+        var rate = 0f
+        var steps = 0
+        var towards = false
+    }
+
+    private val seen = HashMap<Int, Seen>()
+
+    /** Vehicle [id] is [z] metres ahead at [now] (ms), the car driving at [ownMps]. */
+    fun update(id: Int, z: Float, ownMps: Float, now: Long): Boolean {
+        seen.values.removeAll { now - it.at > FORGET_MS }
+        val s = seen[id] ?: return false.also { seen[id] = Seen(z, now) }
+        val dt = (now - s.at) / 1000f
+        if (dt < MIN_DT_S) return s.towards
+        val rate = (z - s.z) / dt
+        s.rate = if (s.steps == 0) rate else s.rate + (rate - s.rate) * EASE
+        s.steps++
+        s.z = z
+        s.at = now
+        if (s.steps >= MIN_STEPS && s.rate < -(ownMps + MARGIN_MPS)) s.towards = true
+        return s.towards
+    }
+
+    fun reset() = seen.clear()
+
+    private companion object {
+        const val FORGET_MS = 2_000L
+        const val MIN_DT_S = 0.03f
+        const val EASE = 0.3f
+        /** A box's width shakes, and the distance with it: not decided on fewer steps than this. */
+        const val MIN_STEPS = 4
+        /** Faster than the car's own speed by this much: something that moves towards it, not something parked. */
+        const val MARGIN_MPS = 6f
     }
 }
 

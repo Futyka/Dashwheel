@@ -72,17 +72,81 @@ class RoadPictureTest {
     fun aThingMissedForAFrameStaysAndThenGoes() {
         val tracker = ThingTracker()
         val seen = Seen(boxOf(ThingKind.CAR, 20f), ThingKind.CAR)
-        assertEquals(1, tracker.update(listOf(seen to Placed(0f, 20f)), null, 0).size)
-        assertEquals(1, tracker.update(emptyList(), null, 300).size)
-        assertEquals(0, tracker.update(emptyList(), null, 600).size)
+        // Not drawn on one sighting or two: the detector invents things for a frame.
+        assertEquals(0, tracker.update(listOf(seen to Placed(0f, 20f)), null, 0).size)
+        assertEquals(0, tracker.update(listOf(seen to Placed(0f, 20f)), null, 100).size)
+        assertEquals(1, tracker.update(listOf(seen to Placed(0f, 20f)), null, 200).size)
+        assertEquals(1, tracker.update(emptyList(), null, 500).size)
+        assertEquals(0, tracker.update(emptyList(), null, 800).size)
     }
 
     @Test
     fun theLeadIsDrawnAtTheWarningsDistance() {
         val box = boxOf(ThingKind.CAR, 20f)
-        val things = ThingTracker().update(listOf(Seen(box, ThingKind.CAR) to Placed(0f, 23f, sure = false)), Lead(box, VehicleKind.CAR, 20f), 0)
+        val tracker = ThingTracker()
+        val one = listOf(Seen(box, ThingKind.CAR) to Placed(0f, 23f, sure = false))
+        repeat(2) { tracker.update(one, Lead(box, VehicleKind.CAR, 20f), it * 100L) }
+        val things = tracker.update(one, Lead(box, VehicleKind.CAR, 20f), 200)
         assertTrue(things.single().lead)
         assertEquals(20f, things.single().z, 0.01f)
+    }
+
+    @Test
+    fun aPostTakenForATrafficLightIsNotDrawn() {
+        val tracker = ThingTracker()
+        val post = Seen(Box(0.7f, 0.2f, 0.72f, 0.4f), ThingKind.TRAFFIC_LIGHT)
+        // Seen again and again with no lamp lit: a post, a sign's back.
+        repeat(5) { assertEquals(0, tracker.update(listOf(post to Placed(6f, 40f)), null, it * 100L).size) }
+        // A lamp read once: a light, and it stays one when glare hides the lamp.
+        assertEquals(LightColour.RED, tracker.update(listOf(post.copy(light = LightColour.RED) to Placed(6f, 40f)), null, 500).single().light)
+        assertEquals(LightColour.RED, tracker.update(listOf(post to Placed(6f, 40f)), null, 600).single().light)
+    }
+
+    @Test
+    fun aBoxOfTheWrongShapeIsNotWhatItIsCalled() {
+        // A hand across the picture called a person; a wide sign called a traffic light.
+        assertFalse(Seen(Box(0.2f, 0.6f, 0.6f, 0.9f), ThingKind.PERSON).plausible(aspect))
+        assertFalse(Seen(Box(0.6f, 0.3f, 0.7f, 0.4f), ThingKind.TRAFFIC_LIGHT).plausible(aspect))
+        assertTrue(Seen(boxOf(ThingKind.PERSON, 15f), ThingKind.PERSON).plausible(aspect))
+        assertTrue(Seen(Box(0.6f, 0.3f, 0.62f, 0.38f), ThingKind.TRAFFIC_LIGHT).plausible(aspect))
+    }
+
+    @Test
+    fun aCarIsPutAsideByTheLanesLinesWhicheverWayTheCameraPoints() {
+        // The camera turned left: the lane's lines meet at 0.35 of the width, not the middle, and are 0.2 to 0.8 at the bonnet.
+        val lane = LaneState(LaneLine(bottomX = 0.2f, topX = 0.33f), LaneLine(bottomX = 0.8f, topX = 0.37f))
+        fun car(cx: Float, bottom: Float) = Box(cx - 0.03f, bottom - 0.05f, cx + 0.03f, bottom)
+        // Far up the road, between the lines where they are: in the lane, though well left of the picture's middle.
+        assertEquals(0f, GroundPlace.aside(car(0.35f, band.topY), band, lane)!!, 0.1f)
+        // Halfway down, on the left line: half a lane left; a lane's width further left: the next lane.
+        val s = 0.5f
+        val y = band.topY + s * (band.bonnetY - band.topY)
+        val l = lane.left!!.xAt(s)
+        val r = lane.right!!.xAt(s)
+        assertEquals(-1.75f, GroundPlace.aside(car(l, y), band, lane)!!, 0.05f)
+        assertEquals(-3.5f, GroundPlace.aside(car((l + r) / 2 - (r - l), y), band, lane)!!, 0.05f)
+        assertNull(GroundPlace.aside(car(0.5f, y), band, LaneState(left = lane.left)))
+    }
+
+    @Test
+    fun aVehicleComingTowardsTheCarIsToldFromOneAhead() {
+        val own = 19f
+        val coming = Oncoming()
+        val parked = Oncoming()
+        val ahead = Oncoming()
+        var isComing = false
+        var isParked = false
+        var isAhead = false
+        for (k in 0..10) {
+            val t = k * 100L
+            // 40 m/s nearer: it drives at the car. 19 m/s nearer, the car's own speed: it stands. No nearer: it drives ahead.
+            isComing = coming.update(1, 80f - 4f * k, own, t)
+            isParked = parked.update(1, 80f - 1.9f * k, own, t)
+            isAhead = ahead.update(1, 30f + (if (k % 2 == 0) 0.5f else -0.5f), own, t)
+        }
+        assertTrue(isComing)
+        assertFalse(isParked)
+        assertFalse(isAhead)
     }
 
     @Test

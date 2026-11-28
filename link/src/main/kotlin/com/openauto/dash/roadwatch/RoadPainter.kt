@@ -60,6 +60,7 @@ object RoadPainter {
     private const val HOUSING = 0xFF181C24.toInt()
     private const val LAMP_OFF = 0xFF3C424E.toInt()
     private const val TYRE = 0xFF15181E.toInt()
+    private const val HEADLAMP = 0xFFFFF6D8.toInt()
     private const val STOP_RED = 0xFFD42A20.toInt()
     private val LAMPS = intArrayOf(0xFFFF463C.toInt(), 0xFFFFBE28.toInt(), 0xFF3CE182.toInt())
 
@@ -218,7 +219,7 @@ object RoadPainter {
             poly(shade(col, -0.1f), x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0)
         }
 
-        private fun vehicle(kind: ThingKind, x: Float, z: Float, col: Int, fog: Float) {
+        private fun vehicle(kind: ThingKind, x: Float, z: Float, col: Int, fog: Float, oncoming: Boolean = false) {
             val b = body(kind)
             val x0 = x - b.w / 2
             val x1 = x + b.w / 2
@@ -227,16 +228,10 @@ object RoadPainter {
             val glass = mix(mix(col, c.glass, 0.8f), c.fog, fog)
             val two = b.w < 1f
             poly(alpha(c.shadow, 0.34f * (1 - fog)), x0 - 0.3f, 0f, z - 0.5f, x1 + 0.3f, 0f, z - 0.5f, x1 + 0.3f, 0f, z + b.l + 0.3f, x0 - 0.3f, 0f, z + b.l + 0.3f)
-            // The wheels first, so the body hides their tops: those on the side the eye sees, and the two tyres under the tail.
+            // The tyres first, so the body hides their tops.
             val xs = if (x + bend(z) + shift > 0) x0 else x1
-            if (two) disc(x, 0.32f, z, 0.32f, tyre) else {
-                // Only where the side shows: seen from straight behind, a wheel would stand out past the body.
-                if (abs(x + bend(z) + shift) > 2.2f) {
-                    disc(xs, 0.32f, z + 0.9f, 0.32f, tyre)
-                    disc(xs, 0.32f, z + b.l - 0.9f, 0.32f, tyre)
-                }
-                for (a in floatArrayOf(x0 + 0.05f, x1 - 0.3f)) poly(tyre, a, 0f, z, a + 0.25f, 0f, z, a + 0.25f, 0.3f, z, a, 0.3f, z)
-            }
+            if (two) disc(x, 0.32f, z, 0.32f, tyre)
+            else for (a in floatArrayOf(x0 + 0.05f, x1 - 0.3f)) poly(tyre, a, 0f, z, a + 0.25f, 0f, z, a + 0.25f, 0.3f, z, a, 0.3f, z)
             box(x0, x1, 0.25f, b.h, z, z + b.l, body)
             when {
                 // A truck's doors and the bar under them.
@@ -250,16 +245,20 @@ object RoadPainter {
                     poly(glass, xs, 1.5f, z + 0.4f, xs, 1.5f, z + b.l - 0.4f, xs, b.h - 0.4f, z + b.l - 0.4f, xs, b.h - 0.4f, z + 0.4f)
                 }
                 two -> box(x0 + 0.1f, x1 - 0.1f, b.h, b.cabTop, z + b.cabFrom, z + b.cabTo, mix(body, c.glass, 0.6f))
+                // Coming towards the car, its bonnet is the long end and the windscreen is what faces the eye.
+                oncoming -> cabin(x0 + 0.12f, x1 - 0.12f, b.h, b.cabTop, z + b.l - b.cabTo, z + b.l - b.cabFrom, glass, body, 0.9f, 0.55f)
                 else -> cabin(x0 + 0.12f, x1 - 0.12f, b.h, b.cabTop, z + b.cabFrom, z + b.cabTo, glass, body)
             }
-            val tail = mix(c.tail, c.fog, fog)
+            // Red lamps on a tail, white ones on a face.
+            val lamp = if (oncoming) HEADLAMP else c.tail
+            val tail = mix(lamp, c.fog, fog)
             val y = if (kind == ThingKind.CAR) 0.55f else 0.75f
             if (two) {
-                if (c.lit) disc(x, y + 0.1f, z, 0.3f, alpha(c.tail, 0.3f * (1 - fog)))
+                if (c.lit) disc(x, y + 0.1f, z, 0.3f, alpha(lamp, 0.3f * (1 - fog)))
                 poly(tail, x - 0.15f, y, z, x + 0.15f, y, z, x + 0.15f, y + 0.2f, z, x - 0.15f, y + 0.2f, z)
             } else {
                 for (a in floatArrayOf(x0 + 0.1f, x1 - 0.55f)) {
-                    if (c.lit) disc(a + 0.22f, y + 0.1f, z, 0.3f, alpha(c.tail, 0.22f * (1 - fog)))
+                    if (c.lit) disc(a + 0.22f, y + 0.1f, z, 0.3f, alpha(lamp, 0.22f * (1 - fog)))
                     poly(tail, a, y, z, a + 0.45f, y, z, a + 0.45f, y + 0.2f, z, a, y + 0.2f, z)
                 }
                 if (kind == ThingKind.CAR) poly(mix(WHITE, c.fog, maxOf(fog, 0.15f)), x - 0.26f, 0.34f, z, x + 0.26f, 0.34f, z, x + 0.26f, 0.47f, z, x - 0.26f, 0.47f, z)
@@ -267,13 +266,13 @@ object RoadPainter {
         }
 
         /** A car's cabin: narrower at the roof, its rear window leaning in, glass all round under a roof of the body's colour. */
-        private fun cabin(x0: Float, x1: Float, y0: Float, y1: Float, z0: Float, z1: Float, glass: Int, roof: Int) {
+        private fun cabin(x0: Float, x1: Float, y0: Float, y1: Float, z0: Float, z1: Float, glass: Int, roof: Int, near: Float = 0.55f, far: Float = 0.9f) {
             val left = (x0 + x1) / 2 + bend(z0) + shift > 0
             val xs = if (left) x0 else x1
             val xt = if (left) x0 + 0.14f else x1 - 0.14f
-            poly(shade(glass, -0.18f), xs, y0, z0, xs, y0, z1, xt, y1, z1 - 0.9f, xt, y1, z0 + 0.55f)
-            poly(shade(roof, 0.12f), x0 + 0.14f, y1, z0 + 0.55f, x1 - 0.14f, y1, z0 + 0.55f, x1 - 0.14f, y1, z1 - 0.9f, x0 + 0.14f, y1, z1 - 0.9f)
-            poly(glass, x0, y0, z0, x1, y0, z0, x1 - 0.14f, y1, z0 + 0.55f, x0 + 0.14f, y1, z0 + 0.55f)
+            poly(shade(glass, -0.18f), xs, y0, z0, xs, y0, z1, xt, y1, z1 - far, xt, y1, z0 + near)
+            poly(shade(roof, 0.12f), x0 + 0.14f, y1, z0 + near, x1 - 0.14f, y1, z0 + near, x1 - 0.14f, y1, z1 - far, x0 + 0.14f, y1, z1 - far)
+            poly(glass, x0, y0, z0, x1, y0, z0, x1 - 0.14f, y1, z0 + near, x0 + 0.14f, y1, z0 + near)
         }
 
         private fun person(x: Float, z: Float, fog: Float) {
@@ -381,7 +380,7 @@ object RoadPainter {
                     ThingKind.PERSON -> person(t.x, z, fog)
                     ThingKind.TRAFFIC_LIGHT -> light(t.x, z, t.light, fog * 0.6f)
                     ThingKind.STOP_SIGN -> stopSign(t.x, z, fog * 0.6f)
-                    else -> vehicle(t.kind, t.x, z, if (t.lead && danger) c.crit else c.vehicle, fog)
+                    else -> vehicle(t.kind, t.x, z, if (t.lead && danger) c.crit else c.vehicle, fog, t.oncoming)
                 }
                 shift = 0f
                 bent = true

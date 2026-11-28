@@ -165,6 +165,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     /** What the detector saw beside the vehicles in the last frame, and those things followed from frame to frame. */
     private val beside = ArrayList<Seen>()
     private val things = ThingTracker()
+    private val oncoming = com.openauto.dash.roadwatch.Oncoming()
     private var travelledM = 0f
     private var frameAt = 0L
     private var sketchAt = 0L
@@ -248,6 +249,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         tracks.forget()
         leads.forget()
         things.reset()
+        oncoming.reset()
         beeper?.release()
         beeper = null
         shownWarning = null
@@ -417,11 +419,12 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         frameAt = now
         val placed = DrawnRoad.place(found.orEmpty(), lead, band, lanes.carX, hfov)
         val picture = if (!RoadTelemetry.experimental.value) RoadPicture() else {
-            val riders = found.orEmpty().filter { it.kind == VehicleKind.MOTORCYCLE || it.kind == VehicleKind.BICYCLE }
-            val seen = beside.mapNotNull { s ->
+            val aspect = uprightH.toFloat() / uprightW
+            val boxes = found.orEmpty().associateBy { it.id }
+            val seen = beside.filter { it.plausible(aspect) }.mapNotNull { s ->
                 when (s.kind) {
-                    // A rider is drawn with the bike, not as someone standing on the road.
-                    ThingKind.PERSON -> s.takeIf { riders.none { r -> s.box.centerX in r.box.left..r.box.right && s.box.bottom > r.box.top } }
+                    // Someone in or on a vehicle (a rider, a driver through the glass) is drawn with it, not standing on the road.
+                    ThingKind.PERSON -> s.takeIf { found.orEmpty().none { v -> s.box.centerX in v.box.left..v.box.right && (s.box.top + s.box.bottom) / 2 in v.box.top..v.box.bottom } }
                     ThingKind.TRAFFIC_LIGHT -> s.copy(light = LightColour.of { fx, fy ->
                         val u = ((s.box.left + fx * s.box.width) * uprightW).toInt().coerceIn(0, uprightW - 1)
                         val v = ((s.box.top + fy * s.box.height) * uprightH).toInt().coerceIn(0, uprightH - 1)
@@ -431,10 +434,18 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                     else -> s
                 }
             }
-            val aspect = uprightH.toFloat() / uprightW
+            val ownMps = (speed ?: 0f) / 3.6f
             RoadPicture(
-                placed.map { Thing(ThingKind.of(it.kind), it.sideM, it.aheadM, lead = it.lead, id = it.id) } +
-                    things.update(seen.map { it to GroundPlace.of(it.box, it.kind, band, lane, lanes.carX, hfov, aspect) }, null, now),
+                placed.map { p ->
+                    // Aside by the lane's own lines where they are seen: the bearing times the distance puts a car a lane off
+                    // as soon as the camera is turned a little. The vehicle the warnings follow is in the lane by definition.
+                    val aside = boxes[p.id]?.let { GroundPlace.aside(it.box, band, lane) } ?: if (p.lead) 0f else p.sideM
+                    Thing(ThingKind.of(p.kind), aside, p.aheadM, lead = p.lead, oncoming = !p.lead && oncoming.update(p.id, p.aheadM, ownMps, now), id = p.id)
+                } + things.update(
+                    // A person whose height and feet give different distances is not one to draw on the road.
+                    seen.map { it to GroundPlace.of(it.box, it.kind, band, lane, lanes.carX, hfov, aspect) }.filter { (s, at) -> s.kind != ThingKind.PERSON || at.sure },
+                    null, now
+                ),
                 lane.offset, lane.left != null, lane.right != null, warning, travelledM, around = mapAround(speed, now)
             )
         }
