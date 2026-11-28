@@ -24,6 +24,7 @@
     <string name="road_warn_moved_off">Il traffico riparte</string>
     <string name="road_dim">Scurisci</string>
     <string name="road_view_drawn">Disegno</string>
+    <string name="road_test_video">Prova su un video</string>
     <string name="road_view_scene">Strada 3D</string>
     <string name="road_view_camera">Fotocamera</string>
     <string name="road_bright">Schiarisci</string>

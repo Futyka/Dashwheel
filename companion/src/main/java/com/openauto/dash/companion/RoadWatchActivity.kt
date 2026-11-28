@@ -1,6 +1,14 @@
 package com.openauto.dash.companion
 
 import android.Manifest
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.SystemClock
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import java.nio.ByteBuffer
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -157,6 +165,13 @@ class RoadWatchActivity : ComponentActivity() {
         }
         watch = RoadWatch(this)
         frames = Executors.newSingleThreadExecutor()
+        val video = intent.data
+        if (video != null) {
+            watch.video = true
+            // No car to say its Experimental features are on: a test is where the drawn views are wanted.
+            RoadTelemetry.experimental.value = true
+            playVideo(video)
+        }
         getSystemService(DisplayManager::class.java)?.registerDisplayListener(displays, null)
         setContent {
             CompanionTheme {
@@ -164,6 +179,7 @@ class RoadWatchActivity : ComponentActivity() {
                     watch,
                     recorder,
                     up,
+                    videoFrame.takeIf { video != null },
                     onCamera = { view -> bind(view) },
                     onDim = { dim -> dim(dim) },
                     onModel = { onFrames { watch.modelArrived() } },
@@ -171,6 +187,42 @@ class RoadWatchActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /** The frame of the video under test now on the screen. */
+    private val videoFrame = MutableStateFlow<Bitmap?>(null)
+    @Volatile private var videoOver = false
+
+    /**
+     * Road watch on a video file in place of the camera: its frames, taken at the pace of the clock (so speeds read
+     * true, at as many frames a second as the phone decodes), handed to [watch] on the frames' thread and shown where
+     * the camera's picture would be. Round again at the end.
+     */
+    private fun playVideo(uri: Uri) {
+        Thread({
+            val reader = MediaMetadataRetriever()
+            try {
+                reader.setDataSource(this, uri)
+                val length = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0 } ?: return@Thread
+                val start = SystemClock.elapsedRealtime()
+                while (!videoOver) {
+                    val at = (SystemClock.elapsedRealtime() - start) % length
+                    val frame = reader.getScaledFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST, VIDEO_WIDTH, VIDEO_WIDTH)
+                        ?.let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false) }
+                    if (frame == null) { Thread.sleep(50); continue }
+                    val rgba = ByteBuffer.allocateDirect(frame.byteCount)
+                    frame.copyPixelsToBuffer(rgba)
+                    rgba.rewind()
+                    if (frames.isShutdown) break
+                    runCatching { frames.submit { watch.videoFrame(rgba, frame.width, frame.height, frame.rowBytes) }.get() }
+                    videoFrame.value = frame
+                }
+            } catch (e: Exception) {
+                Log.w("RoadWatch", "could not play the video", e)
+            } finally {
+                runCatching { reader.release() }
+            }
+        }, "road-video").start()
     }
 
     override fun onStart() {
@@ -195,6 +247,9 @@ class RoadWatchActivity : ComponentActivity() {
 
     override fun onDestroy() {
         getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displays)
+        videoOver = true
+        // The test said so itself; the car says it again, truly, with its next word.
+        if (watch.video) RoadTelemetry.experimental.value = false
         analysis?.clearAnalyzer()
         recorder.value?.close()
         frames.execute { watch.close() }
@@ -306,9 +361,17 @@ class RoadWatchActivity : ComponentActivity() {
         Math.toDegrees(2 * atan(sensorMm / (2.0 * focalMm))).toFloat().takeIf { it in 25f..120f }
 
     companion object {
-        fun open(context: Context) {
-            context.startActivity(Intent(context, RoadWatchActivity::class.java))
+        /** [video]: a video file to watch in place of the camera, to try Road watch at a desk. */
+        fun open(context: Context, video: Uri? = null) {
+            context.startActivity(
+                Intent(context, RoadWatchActivity::class.java).apply {
+                    if (video != null) { data = video; addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                }
+            )
         }
+
+        /** The video under test is read at most this wide and tall: about what the camera's frames are. */
+        private const val VIDEO_WIDTH = 640
     }
 }
 
@@ -317,6 +380,8 @@ private fun RoadWatchScreen(
     watch: RoadWatch,
     recorder: StateFlow<RoadRecorder?>,
     up: StateFlow<FloatArray?>,
+    /** The frames of a video under test, shown in place of the camera's picture; null with the camera. */
+    video: StateFlow<Bitmap?>?,
     onCamera: (PreviewView) -> Unit,
     onDim: (Boolean) -> Unit,
     onModel: () -> Unit,
@@ -324,7 +389,7 @@ private fun RoadWatchScreen(
 ) {
     val context = LocalContext.current
     var granted by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+        mutableStateOf(video != null || ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
@@ -357,7 +422,7 @@ private fun RoadWatchScreen(
     }
 
     // Placing the phone: the first time, when asked, and when it has turned in its holder (once the car stands).
-    var placing by remember { mutableStateOf(watch.placedUp() == null) }
+    var placing by remember { mutableStateOf(video == null && watch.placedUp() == null) }
     var moved by remember { mutableStateOf(false) }
     var putOff by remember { mutableStateOf(false) }
     LaunchedEffect(placing) { watch.placing = placing }
@@ -370,7 +435,7 @@ private fun RoadWatchScreen(
             val turned = saved != null && now != null && Mount.turnedDeg(saved, now) > Mount.MOVED_DEG
             turnedFor = if (turned) turnedFor + 1 else 0
             val still = (watch.view.value.speedKmh ?: 0f) < STILL_KMH
-            if (turnedFor >= MOVED_SECONDS && still && !placing && !putOff) {
+            if (video == null && turnedFor >= MOVED_SECONDS && still && !placing && !putOff) {
                 moved = true
                 placing = true
             }
@@ -379,7 +444,10 @@ private fun RoadWatchScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (granted) {
-            CameraBinder(onCamera)
+            if (video == null) CameraBinder(onCamera) else {
+                val frame by video.collectAsState()
+                frame?.let { Image(it.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+            }
             // Placing the phone needs the camera's picture.
             RoadDrawing(watch, shown = if (experimental && !placing) choice else RoadViewKind.CAMERA, onTap = { if (dimmed) setDimmed(false) })
             if (placing) {

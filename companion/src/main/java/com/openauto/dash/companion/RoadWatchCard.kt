@@ -85,6 +85,10 @@ internal fun RoadWatchCard(connected: Boolean) {
     val model by RoadModel.state.collectAsState()
     val recording by RoadClips.enabled.collectAsState()
     val fetching by ClipServer.on.collectAsState()
+    // Road watch tried on a video file, at a desk: the same screen, the video in place of the camera.
+    val pickVideo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) RoadWatchActivity.open(context, uri)
+    }
     LaunchedEffect(Unit) {
         RoadModel.check(context)
         // Reads every clip's notes: not on the main thread.
@@ -117,6 +121,7 @@ internal fun RoadWatchCard(connected: Boolean) {
                     }
                 }
             }
+            OutlinedButton(onClick = { pickVideo.launch("video/*") }) { Text(stringResource(R.string.road_test_video)) }
             Text(stringResource(R.string.road_note), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
 
             // The road recorder: its switch, and what the driver should know before turning it on.

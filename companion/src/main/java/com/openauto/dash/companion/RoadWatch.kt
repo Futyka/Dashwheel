@@ -45,6 +45,7 @@ import com.openauto.dash.roadwatch.SignFinder
 import com.openauto.dash.roadwatch.SignKind
 import com.openauto.dash.roadwatch.Upright
 import com.openauto.dash.roadwatch.VehicleTracker
+import java.nio.ByteBuffer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -266,20 +267,26 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
 
     override fun analyze(image: ImageProxy) {
         try {
-            read(image)
+            val plane = image.planes[0]
+            read(plane.buffer, image.width, image.height, plane.rowStride, image.imageInfo.rotationDegrees)
         } finally {
             image.close()
         }
     }
 
-    private fun read(image: ImageProxy) {
+    /**
+     * Road watch tried on a video file, at a desk and with no car ([RoadWatchActivity]'s video test): the frames are the
+     * video's, the car is taken to drive at [VIDEO_KMH] (the phone's GPS stands still), the phone's tilt holds nothing
+     * back, and the drawn views are offered without a car to say so.
+     */
+    @Volatile var video = false
+
+    /** A frame of the video under test: RGBA, upright, on the frames' thread like the camera's. */
+    fun videoFrame(rgba: ByteBuffer, width: Int, height: Int, rowStride: Int) = read(rgba, width, height, rowStride, 0)
+
+    private fun read(buffer: ByteBuffer, w: Int, h: Int, rowStride: Int, rotation: Int) {
         val now = SystemClock.elapsedRealtime()
         val started = SystemClock.elapsedRealtimeNanos()
-        val plane = image.planes[0]
-        val buffer = plane.buffer
-        val rotation = image.imageInfo.rotationDegrees
-        val w = image.width
-        val h = image.height
         newBonnet?.let {
             band = band.copy(bonnetY = it)
             newBonnet = null
@@ -308,7 +315,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         leads.aspect = uprightH.toFloat() / uprightW
         recorder?.rotation(rotation)
 
-        val luma = Luma.fromRgba(buffer, w, h, plane.rowStride, rotation, LUMA_WIDTH)
+        val luma = Luma.fromRgba(buffer, w, h, rowStride, rotation, LUMA_WIDTH)
         night(luma, band, now)
         if (placing && frameCount % PLACING_EVERY == 0L) {
             dashboardTop = Mount.dashboardTop(luma, band.horizonY)
@@ -317,12 +324,12 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             dashboardTop = null
             pillar = null
         }
-        val speed = speedKmh?.takeIf { now - speedAt < SPEED_FRESH_MS }
+        val speed = if (video) VIDEO_KMH else speedKmh?.takeIf { now - speedAt < SPEED_FRESH_MS }
         val steady = speed != null && speed >= LEARN_KMH
         val vehicles = detector
         val beforeVehicles = SystemClock.elapsedRealtimeNanos()
         // The vehicles first: the lane is looked for around them, not on them.
-        val found = vehicles?.detect(buffer, w, h, plane.rowStride, rotation, (band.horizonY + band.bonnetY) / 2, band.horizonY.takeIf { horizonLook }, beside.also { it.clear() }.takeIf { RoadTelemetry.experimental.value })
+        val found = vehicles?.detect(buffer, w, h, rowStride, rotation, (band.horizonY + band.bonnetY) / 2, band.horizonY.takeIf { horizonLook }, beside.also { it.clear() }.takeIf { RoadTelemetry.experimental.value })
             ?.let { tracks.update(it, now) }
         horizonLook = horizonLookAt(frameCount + 1)
         if (vehicles != null && trial != Trial.DONE && ++trialFrames >= TRIAL_FRAMES) {
@@ -347,10 +354,10 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         // frame is looked at for a while: at 80 km/h a sign is big enough to read for under a second.
         // The sign that ends a limit needs no reading: seen, it goes to the reader's count straight away.
         if (frameCount++ % SIGN_EVERY == 0L || now < signBurstUntil) {
-            val spots = SignFinder.find(buffer, w, h, plane.rowStride, rotation, band.bonnetY)
+            val spots = SignFinder.find(buffer, w, h, rowStride, rotation, band.bonnetY)
                 .filter { it.kind == SignKind.END || it.sidePx >= SignFinder.MIN_SIDE_PX }
             if (spots.isNotEmpty()) signBurstUntil = now + SIGN_BURST_MS
-            spots.filter { it.kind == SignKind.LIMIT }.maxByOrNull { it.sidePx }?.let { signs.read(buffer, w, h, plane.rowStride, rotation, it) }
+            spots.filter { it.kind == SignKind.LIMIT }.maxByOrNull { it.sidePx }?.let { signs.read(buffer, w, h, rowStride, rotation, it) }
             if (spots.any { it.kind == SignKind.END }) signs.sawEnd()
         }
         val beforeLane = SystemClock.elapsedRealtimeNanos()
@@ -392,7 +399,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         val tilted = (PhoneHeading.tiltDeg ?: 0f) > Mount.MOVED_DEG
         val turned = (PhoneHeading.turnedDeg ?: 0f) >= Mount.MOVED_DEG / 2
         tiltedSince = if (!tilted) -1L else if (tiltedSince >= 0) tiltedSince else if (turned) now else -1L
-        val held = tiltedSince >= 0 && now - tiltedSince >= HELD_AFTER_MS
+        val held = !video && tiltedSince >= 0 && now - tiltedSince >= HELD_AFTER_MS
         if (held) rules.clear()
         val warning = if (held) null else rules.update(scene, null, false, now)
         warnHere(warning)
@@ -411,7 +418,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                     ThingKind.TRAFFIC_LIGHT -> s.copy(light = LightColour.of { fx, fy ->
                         val u = ((s.box.left + fx * s.box.width) * uprightW).toInt().coerceIn(0, uprightW - 1)
                         val v = ((s.box.top + fy * s.box.height) * uprightH).toInt().coerceIn(0, uprightH - 1)
-                        val i = Upright.index(u, v, w, h, plane.rowStride, rotation)
+                        val i = Upright.index(u, v, w, h, rowStride, rotation)
                         ((buffer.get(i).toInt() and 255) shl 16) or ((buffer.get(i + 1).toInt() and 255) shl 8) or (buffer.get(i + 2).toInt() and 255)
                     })
                     else -> s
@@ -527,6 +534,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val LUMA_WIDTH = 160
         const val SEND_EVERY_MS = 100L
         const val SPEED_FRESH_MS = 3_000L
+        /** The speed a video under test is taken to be driven at: enough for the lane and the horizon to be learned. */
+        const val VIDEO_KMH = 70f
         /** A place older than this is no place to draw a map around. */
         const val FIX_FRESH_MS = 5_000L
         const val MOVING_MPS = 2f

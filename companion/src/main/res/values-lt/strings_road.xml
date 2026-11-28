@@ -24,6 +24,7 @@
     <string name="road_warn_moved_off">Eismas pajudėjo</string>
     <string name="road_dim">Pritemdyti</string>
     <string name="road_view_drawn">Piešinys</string>
+    <string name="road_test_video">Išbandyti su vaizdo įrašu</string>
     <string name="road_view_scene">3D kelias</string>
     <string name="road_view_camera">Kamera</string>
     <string name="road_bright">Pašviesinti</string>

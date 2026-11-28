@@ -24,6 +24,7 @@
     <string name="road_warn_moved_off">El tráfico avanza</string>
     <string name="road_dim">Atenuar</string>
     <string name="road_view_drawn">Dibujo</string>
+    <string name="road_test_video">Probar con un vídeo</string>
     <string name="road_view_scene">Carretera 3D</string>
     <string name="road_view_camera">Cámara</string>
     <string name="road_bright">Iluminar</string>
