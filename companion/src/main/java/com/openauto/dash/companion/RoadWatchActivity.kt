@@ -1,6 +1,8 @@
 package com.openauto.dash.companion
 
 import android.Manifest
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -63,7 +65,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -410,7 +414,8 @@ private fun RoadWatchScreen(
     // Experimental, and only once the car says its Experimental features are on: the road drawn instead of filmed.
     val experimental by RoadTelemetry.experimental.collectAsState()
     val choice by RoadViewChoice.kind.collectAsState()
-    LaunchedEffect(Unit) { RoadViewChoice.load(context) }
+    // A test at a desk opens on the 3D road, which is what is being tried; the driver's own choice stays as it was kept.
+    LaunchedEffect(Unit) { RoadViewChoice.load(context); if (test) RoadViewChoice.show(RoadViewKind.SCENE) }
     val setDimmed: (Boolean) -> Unit = { on -> dimmed = on; onDim(on) }
     LaunchedEffect(linked, dimmed) {
         if (linked && !dimmed && !ROAD_WATCH_EXPERIMENTAL) {
@@ -474,7 +479,7 @@ private fun RoadWatchScreen(
         }
         RoadControls(
             watch, recorder, dimmed, setDimmed, battery, onModel, onClose, onPlace = { moved = false; placing = true },
-            shown = choice.takeIf { experimental }, onShown = { RoadViewChoice.set(context, it) }
+            shown = choice.takeIf { experimental }, onShown = { if (test) RoadViewChoice.show(it) else RoadViewChoice.set(context, it) }
         )
     }
 }
@@ -720,11 +725,18 @@ private fun RoadDrawing(watch: RoadWatch, shown: RoadViewKind, onTap: () -> Unit
                 )
             }
         }
-        warn?.let { RoadWarningBanner(it, Modifier.align(Alignment.Center)) }
+        // Over the camera's picture a warning takes the middle of the screen; over a drawn view, which shows it on the road
+        // itself, it stands at the top, small, and leaves the car in sight.
+        val tall = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+        warn?.let {
+            if (drawn) RoadWarningBanner(it, Modifier.align(Alignment.TopCenter).padding(top = if (tall) 170.dp else 14.dp), small = true)
+            else RoadWarningBanner(it, Modifier.align(Alignment.Center))
+        }
         val limit = view.signKmh
         when {
-            limit != null -> SignBadge(limit, Modifier.align(Alignment.TopEnd).padding(12.dp))
-            view.signEnd -> EndBadge(Modifier.align(Alignment.TopEnd).padding(12.dp))
+            // Under the recorder's badge, not on it.
+            limit != null -> SignBadge(limit, Modifier.align(Alignment.TopEnd).padding(top = 68.dp, end = 16.dp))
+            view.signEnd -> EndBadge(Modifier.align(Alignment.TopEnd).padding(top = 68.dp, end = 16.dp))
         }
     }
 }
@@ -750,7 +762,7 @@ private fun SignBadge(kmh: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun RoadWarningBanner(warning: RoadWarning, modifier: Modifier) {
+private fun RoadWarningBanner(warning: RoadWarning, modifier: Modifier, small: Boolean = false) {
     val text = stringResource(
         when (warning) {
             RoadWarning.COLLISION -> R.string.road_warn_collision
@@ -762,8 +774,8 @@ private fun RoadWarningBanner(warning: RoadWarning, modifier: Modifier) {
     val tint = if (warning == RoadWarning.COLLISION) CompanionColors.Red else CompanionColors.Amber
     Surface(color = tint, shape = RoundedCornerShape(18.dp), modifier = modifier) {
         Text(
-            text, color = CompanionColors.Background, style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 28.dp, vertical = 14.dp)
+            text, color = CompanionColors.Background, style = if (small) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold, modifier = if (small) Modifier.padding(horizontal = 20.dp, vertical = 8.dp) else Modifier.padding(horizontal = 28.dp, vertical = 14.dp)
         )
     }
 }
@@ -793,9 +805,11 @@ private fun RoadControls(
     val link by LinkServer.state.collectAsState()
     val model by RoadModel.state.collectAsState()
     LaunchedEffect(Unit) { RoadModel.check(context) }
+    val tall = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
     Box(Modifier.fillMaxSize().padding(16.dp)) {
         // What it reads, top left: the car it warns, the lane, the vehicle finder.
-        Surface(color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(12.dp), modifier = Modifier.align(Alignment.TopStart)) {
+        Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(12.dp)) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 val l = link
                 Text(
@@ -817,22 +831,15 @@ private fun RoadControls(
                 }
             }
         }
+        if (shown != null && tall) ViewPicker(shown, onShown)
+        }
         rec?.let { RecorderBadge(it, Modifier.align(Alignment.TopEnd)) }
-        // The buttons wrap onto a second line on an upright phone.
-        FlowRow(
-            Modifier.align(Alignment.BottomEnd),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        // The foot of the screen is where a drawn view has the car: the views' picker keeps to its left corner and the
+        // buttons, small and round, to its right one. Upright, where the foot is narrow, the picker goes under the status.
+        if (shown != null && !tall) ViewPicker(shown, onShown, Modifier.align(Alignment.BottomStart))
+        Row(Modifier.align(Alignment.BottomEnd), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val r = rec
             val recState = r?.state?.collectAsState()?.value
-            if (r != null && recState == RoadRecorder.State.RECORDING) {
-                FilledTonalButton(onClick = { r.keep("button") }) {
-                    Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.rec_keep))
-                }
-            }
             when (val m = model) {
                 RoadModel.State.Ready -> Unit
                 is RoadModel.State.Getting -> Text(
@@ -845,36 +852,33 @@ private fun RoadControls(
                     Text(stringResource(if (m == RoadModel.State.Failed) R.string.road_model_retry else R.string.road_model_get))
                 }
             }
-            // The three views side by side, the one shown filled in.
-            if (shown != null) Surface(color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(24.dp)) {
-                Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    RoadViewKind.entries.forEach { kind ->
-                        val label = stringResource(
-                            when (kind) {
-                                RoadViewKind.CAMERA -> R.string.road_view_camera
-                                RoadViewKind.DRAWN -> R.string.road_view_drawn
-                                RoadViewKind.SCENE -> R.string.road_view_scene
-                            }
-                        )
-                        if (kind == shown) FilledTonalButton(onClick = {}) { Text(label) }
-                        else TextButton(onClick = { onShown(kind) }) { Text(label, color = Color.White) }
+            if (r != null && recState == RoadRecorder.State.RECORDING) {
+                FilledTonalIconButton(onClick = { r.keep("button") }) { Icon(Icons.Filled.Videocam, contentDescription = stringResource(R.string.rec_keep)) }
+            }
+            FilledTonalIconButton(onClick = onPlace) { Icon(Icons.Filled.Straighten, contentDescription = stringResource(R.string.road_place_button)) }
+            FilledTonalIconButton(onClick = { setDimmed(!dimmed) }) {
+                Icon(if (dimmed) Icons.Filled.BrightnessHigh else Icons.Filled.BrightnessLow, contentDescription = stringResource(if (dimmed) R.string.road_bright else R.string.road_dim))
+            }
+            FilledIconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.road_stop)) }
+        }
+    }
+}
+
+/** The three views side by side, the one shown filled in. */
+@Composable
+private fun ViewPicker(shown: RoadViewKind, onShown: (RoadViewKind) -> Unit, modifier: Modifier = Modifier) {
+    Surface(color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(24.dp), modifier = modifier) {
+        Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            RoadViewKind.entries.forEach { kind ->
+                val label = stringResource(
+                    when (kind) {
+                        RoadViewKind.CAMERA -> R.string.road_view_camera
+                        RoadViewKind.DRAWN -> R.string.road_view_drawn
+                        RoadViewKind.SCENE -> R.string.road_view_scene
                     }
-                }
-            }
-            FilledTonalButton(onClick = onPlace) {
-                Icon(Icons.Filled.Straighten, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.road_place_button))
-            }
-            FilledTonalButton(onClick = { setDimmed(!dimmed) }) {
-                Icon(if (dimmed) Icons.Filled.BrightnessHigh else Icons.Filled.BrightnessLow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(if (dimmed) R.string.road_bright else R.string.road_dim))
-            }
-            Button(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.road_stop))
+                )
+                if (kind == shown) FilledTonalButton(onClick = {}) { Text(label) }
+                else TextButton(onClick = { onShown(kind) }) { Text(label, color = Color.White) }
             }
         }
     }

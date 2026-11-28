@@ -1,6 +1,8 @@
 package com.openauto.dash.companion
 
 import android.content.Context
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -75,6 +77,11 @@ object RoadViewChoice {
     fun load(context: Context) {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
         _kind.value = RoadViewKind.entries.firstOrNull { it.name == saved } ?: RoadViewKind.DRAWN
+    }
+
+    /** Shown now, not kept: a test's choice is not the driver's. */
+    fun show(kind: RoadViewKind) {
+        _kind.value = kind
     }
 
     fun set(context: Context, kind: RoadViewKind) {
@@ -163,7 +170,9 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier) {
         val things = view.picture.things
         val red = things.any { it.kind == ThingKind.TRAFFIC_LIGHT && it.light == LightColour.RED && it.z < RED_WITHIN_M }
         val person = things.any { it.kind == ThingKind.PERSON && abs(it.x) < RoadPicture.LANE_M / 2 && it.z < PERSON_WITHIN_M }
-        Row(Modifier.align(Alignment.TopCenter).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Under where a warning stands.
+        val tall = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+        Row(Modifier.align(Alignment.TopCenter).padding(top = if (tall) 226.dp else 70.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (person) Chip(stringResource(R.string.road_chip_person), CompanionColors.Red)
             if (red) Chip(stringResource(R.string.road_chip_red), Color(0xFFFF463C))
             if (hint && !person && !red) Chip(stringResource(R.string.road_zoom_hint), null)
