@@ -24,6 +24,11 @@
     <string name="road_warn_moved_off">Het verkeer rijdt</string>
     <string name="road_dim">Dimmen</string>
     <string name="road_view_drawn">Tekening</string>
+    <string name="road_test_desk">Aan een bureau testen</string>
+    <string name="road_test_hint">Testen zonder de auto: richt de camera op een wegvideo op een scherm, of kies een videobestand. Er wordt aangenomen dat de auto 70 km/u rijdt, en de getekende weergaven worden aangeboden.</string>
+    <string name="road_chip_red">Rood licht</string>
+    <string name="road_chip_person">Persoon vooruit</string>
+    <string name="road_zoom_hint">Knijp om te zoomen</string>
     <string name="road_test_video">Testen met een video</string>
     <string name="road_view_scene">3D-weg</string>
     <string name="road_view_camera">Camera</string>

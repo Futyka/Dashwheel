@@ -24,6 +24,11 @@
     <string name="road_warn_moved_off">Ruch rusza</string>
     <string name="road_dim">Przyciemnij</string>
     <string name="road_view_drawn">Rysunek</string>
+    <string name="road_test_desk">Test przy biurku</string>
+    <string name="road_test_hint">Test bez samochodu: skieruj kamerę na film z drogi na ekranie albo wybierz plik wideo. Przyjmuje się, że samochód jedzie 70 km/h, a rysowane widoki są dostępne.</string>
+    <string name="road_chip_red">Czerwone światło</string>
+    <string name="road_chip_person">Osoba z przodu</string>
+    <string name="road_zoom_hint">Uszczypnij, aby powiększyć</string>
     <string name="road_test_video">Wypróbuj na filmie</string>
     <string name="road_view_scene">Droga 3D</string>
     <string name="road_view_camera">Kamera</string>

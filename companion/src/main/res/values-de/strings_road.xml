@@ -24,6 +24,11 @@
     <string name="road_warn_moved_off">Es geht weiter</string>
     <string name="road_dim">Abdunkeln</string>
     <string name="road_view_drawn">Gezeichnet</string>
+    <string name="road_test_desk">Am Schreibtisch testen</string>
+    <string name="road_test_hint">Ohne Auto testen: Richten Sie die Kamera auf ein Straßenvideo auf einem Bildschirm oder wählen Sie eine Videodatei. Es wird angenommen, dass das Auto 70 km/h fährt, und die gezeichneten Ansichten werden angeboten.</string>
+    <string name="road_chip_red">Rote Ampel</string>
+    <string name="road_chip_person">Person voraus</string>
+    <string name="road_zoom_hint">Zum Zoomen zusammenziehen</string>
     <string name="road_test_video">Mit einem Video testen</string>
     <string name="road_view_scene">3D-Straße</string>
     <string name="road_view_camera">Kamera</string>

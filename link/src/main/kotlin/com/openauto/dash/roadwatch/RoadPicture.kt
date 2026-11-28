@@ -128,7 +128,9 @@ data class Thing(
     val z: Float,
     val sure: Boolean = true,
     val light: LightColour? = null,
-    val lead: Boolean = false
+    val lead: Boolean = false,
+    /** The same from frame to frame while the thing is followed, for a screen to move it smoothly; 0 when not followed. */
+    val id: Int = 0
 )
 
 /**
@@ -137,9 +139,10 @@ data class Thing(
  * kept a moment after the detector last saw it, so nothing flickers.
  */
 class ThingTracker {
-    private class Track(var box: Box, val kind: ThingKind, var x: Float, var z: Float, var sure: Boolean, var light: LightColour?, var seenAt: Long)
+    private class Track(val id: Int, var box: Box, val kind: ThingKind, var x: Float, var z: Float, var sure: Boolean, var light: LightColour?, var seenAt: Long)
 
     private val tracks = ArrayList<Track>()
+    private var made = 0
 
     /** [seen] with where each stands, in the frame at [now] (ms); [lead]: LeadTracker's, drawn at its own steadier distance. */
     fun update(seen: List<Pair<Seen, Placed>>, lead: Lead?, now: Long): List<Thing> {
@@ -147,7 +150,7 @@ class ThingTracker {
         for ((s, place) in seen) {
             val old = free.filter { it.kind == s.kind }.maxByOrNull { it.box.iou(s.box) }?.takeIf { it.box.iou(s.box) >= SAME_IOU }
             if (old == null) {
-                tracks += Track(s.box, s.kind, place.x, place.z, place.sure, s.light, now)
+                tracks += Track(FIRST_ID + made++, s.box, s.kind, place.x, place.z, place.sure, s.light, now)
             } else {
                 free -= old
                 old.box = s.box
@@ -162,7 +165,7 @@ class ThingTracker {
         tracks.removeAll { now - it.seenAt > KEEP_MS }
         return tracks.map {
             val isLead = lead != null && it.box == lead.box
-            Thing(it.kind, it.x, if (isLead) lead!!.distanceM else it.z, it.sure || isLead, it.light, isLead)
+            Thing(it.kind, it.x, if (isLead) lead!!.distanceM else it.z, it.sure || isLead, it.light, isLead, it.id)
         }
     }
 
@@ -173,6 +176,8 @@ class ThingTracker {
         /** How far a place moves towards each new sighting. */
         const val EASE = 0.4f
         const val KEEP_MS = 500L
+        /** Its ids start here, clear of the vehicle tracker's. */
+        const val FIRST_ID = 100_000
     }
 }
 

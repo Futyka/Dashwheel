@@ -24,6 +24,11 @@
     <string name="road_warn_moved_off">Trafik ilerliyor</string>
     <string name="road_dim">Karart</string>
     <string name="road_view_drawn">Çizim</string>
+    <string name="road_test_desk">Masada dene</string>
+    <string name="road_test_hint">Araba olmadan dene: kamerayı ekrandaki bir yol videosuna tutun veya bir video dosyası seçin. Arabanın 70 km/s gittiği varsayılır ve çizilmiş görünümler sunulur.</string>
+    <string name="road_chip_red">Kırmızı ışık</string>
+    <string name="road_chip_person">Önde yaya</string>
+    <string name="road_zoom_hint">Yakınlaştırmak için sıkıştırın</string>
     <string name="road_test_video">Bir videoda dene</string>
     <string name="road_view_scene">3B yol</string>
     <string name="road_view_camera">Kamera</string>

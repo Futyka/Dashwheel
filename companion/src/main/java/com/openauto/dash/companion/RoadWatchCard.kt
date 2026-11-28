@@ -121,7 +121,12 @@ internal fun RoadWatchCard(connected: Boolean) {
                     }
                 }
             }
-            OutlinedButton(onClick = { pickVideo.launch("video/*") }) { Text(stringResource(R.string.road_test_video)) }
+            // Trying it with no car: the camera on a road video playing on a screen, or a video file.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { RoadWatchActivity.open(context, test = true) }) { Text(stringResource(R.string.road_test_desk)) }
+                OutlinedButton(onClick = { pickVideo.launch("video/*") }) { Text(stringResource(R.string.road_test_video)) }
+            }
+            Text(stringResource(R.string.road_test_hint), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
             Text(stringResource(R.string.road_note), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
 
             // The road recorder: its switch, and what the driver should know before turning it on.

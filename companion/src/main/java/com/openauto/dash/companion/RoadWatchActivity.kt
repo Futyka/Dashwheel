@@ -166,12 +166,13 @@ class RoadWatchActivity : ComponentActivity() {
         watch = RoadWatch(this)
         frames = Executors.newSingleThreadExecutor()
         val video = intent.data
-        if (video != null) {
-            watch.video = true
+        val test = video != null || intent.getBooleanExtra(EXTRA_TEST, false)
+        if (test) {
+            watch.test = true
             // No car to say its Experimental features are on: a test is where the drawn views are wanted.
             RoadTelemetry.experimental.value = true
-            playVideo(video)
         }
+        if (video != null) playVideo(video)
         getSystemService(DisplayManager::class.java)?.registerDisplayListener(displays, null)
         setContent {
             CompanionTheme {
@@ -180,6 +181,7 @@ class RoadWatchActivity : ComponentActivity() {
                     recorder,
                     up,
                     videoFrame.takeIf { video != null },
+                    test,
                     onCamera = { view -> bind(view) },
                     onDim = { dim -> dim(dim) },
                     onModel = { onFrames { watch.modelArrived() } },
@@ -249,7 +251,7 @@ class RoadWatchActivity : ComponentActivity() {
         getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displays)
         videoOver = true
         // The test said so itself; the car says it again, truly, with its next word.
-        if (watch.video) RoadTelemetry.experimental.value = false
+        if (watch.test) RoadTelemetry.experimental.value = false
         analysis?.clearAnalyzer()
         recorder.value?.close()
         frames.execute { watch.close() }
@@ -362,13 +364,17 @@ class RoadWatchActivity : ComponentActivity() {
 
     companion object {
         /** [video]: a video file to watch in place of the camera, to try Road watch at a desk. */
-        fun open(context: Context, video: Uri? = null) {
+        fun open(context: Context, video: Uri? = null, test: Boolean = false) {
             context.startActivity(
                 Intent(context, RoadWatchActivity::class.java).apply {
                     if (video != null) { data = video; addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    putExtra(EXTRA_TEST, test)
                 }
             )
         }
+
+        /** Road watch tried at a desk, the camera on a road video: see [RoadWatch.test]. */
+        private const val EXTRA_TEST = "test"
 
         /** The video under test is read at most this wide and tall: about what the camera's frames are. */
         private const val VIDEO_WIDTH = 640
@@ -382,6 +388,8 @@ private fun RoadWatchScreen(
     up: StateFlow<FloatArray?>,
     /** The frames of a video under test, shown in place of the camera's picture; null with the camera. */
     video: StateFlow<Bitmap?>?,
+    /** A test at a desk: no placing the phone, which is in a hand. */
+    test: Boolean,
     onCamera: (PreviewView) -> Unit,
     onDim: (Boolean) -> Unit,
     onModel: () -> Unit,
@@ -422,7 +430,7 @@ private fun RoadWatchScreen(
     }
 
     // Placing the phone: the first time, when asked, and when it has turned in its holder (once the car stands).
-    var placing by remember { mutableStateOf(video == null && watch.placedUp() == null) }
+    var placing by remember { mutableStateOf(!test && watch.placedUp() == null) }
     var moved by remember { mutableStateOf(false) }
     var putOff by remember { mutableStateOf(false) }
     LaunchedEffect(placing) { watch.placing = placing }
@@ -435,7 +443,7 @@ private fun RoadWatchScreen(
             val turned = saved != null && now != null && Mount.turnedDeg(saved, now) > Mount.MOVED_DEG
             turnedFor = if (turned) turnedFor + 1 else 0
             val still = (watch.view.value.speedKmh ?: 0f) < STILL_KMH
-            if (video == null && turnedFor >= MOVED_SECONDS && still && !placing && !putOff) {
+            if (!test && turnedFor >= MOVED_SECONDS && still && !placing && !putOff) {
                 moved = true
                 placing = true
             }
@@ -837,21 +845,20 @@ private fun RoadControls(
                     Text(stringResource(if (m == RoadModel.State.Failed) R.string.road_model_retry else R.string.road_model_get))
                 }
             }
-            if (shown != null) {
-                // Names the view a tap brings: the camera's picture, the drawn road, the 3D road, and round again.
-                val next = RoadViewKind.entries[(shown.ordinal + 1) % RoadViewKind.entries.size]
-                FilledTonalButton(onClick = { onShown(next) }) {
-                    Icon(if (next == RoadViewKind.CAMERA) Icons.Filled.Videocam else Icons.Filled.DirectionsCar, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        stringResource(
-                            when (next) {
+            // The three views side by side, the one shown filled in.
+            if (shown != null) Surface(color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(24.dp)) {
+                Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    RoadViewKind.entries.forEach { kind ->
+                        val label = stringResource(
+                            when (kind) {
                                 RoadViewKind.CAMERA -> R.string.road_view_camera
                                 RoadViewKind.DRAWN -> R.string.road_view_drawn
                                 RoadViewKind.SCENE -> R.string.road_view_scene
                             }
                         )
-                    )
+                        if (kind == shown) FilledTonalButton(onClick = {}) { Text(label) }
+                        else TextButton(onClick = { onShown(kind) }) { Text(label, color = Color.White) }
+                    }
                 }
             }
             FilledTonalButton(onClick = onPlace) {

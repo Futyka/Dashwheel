@@ -275,11 +275,11 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     }
 
     /**
-     * Road watch tried on a video file, at a desk and with no car ([RoadWatchActivity]'s video test): the frames are the
-     * video's, the car is taken to drive at [VIDEO_KMH] (the phone's GPS stands still), the phone's tilt holds nothing
-     * back, and the drawn views are offered without a car to say so.
+     * Road watch tried at a desk, with no car: the camera pointed at a road video on a screen, or a video file in the
+     * camera's place ([RoadWatchActivity]). The car is taken to drive at [TEST_KMH] (the phone's GPS stands still), the
+     * phone's tilt holds nothing back, and the drawn views are offered without a car to say so.
      */
-    @Volatile var video = false
+    @Volatile var test = false
 
     /** A frame of the video under test: RGBA, upright, on the frames' thread like the camera's. */
     fun videoFrame(rgba: ByteBuffer, width: Int, height: Int, rowStride: Int) = read(rgba, width, height, rowStride, 0)
@@ -324,7 +324,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             dashboardTop = null
             pillar = null
         }
-        val speed = if (video) VIDEO_KMH else speedKmh?.takeIf { now - speedAt < SPEED_FRESH_MS }
+        val speed = if (test) TEST_KMH else speedKmh?.takeIf { now - speedAt < SPEED_FRESH_MS }
         val steady = speed != null && speed >= LEARN_KMH
         val vehicles = detector
         val beforeVehicles = SystemClock.elapsedRealtimeNanos()
@@ -399,7 +399,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         val tilted = (PhoneHeading.tiltDeg ?: 0f) > Mount.MOVED_DEG
         val turned = (PhoneHeading.turnedDeg ?: 0f) >= Mount.MOVED_DEG / 2
         tiltedSince = if (!tilted) -1L else if (tiltedSince >= 0) tiltedSince else if (turned) now else -1L
-        val held = !video && tiltedSince >= 0 && now - tiltedSince >= HELD_AFTER_MS
+        val held = !test && tiltedSince >= 0 && now - tiltedSince >= HELD_AFTER_MS
         if (held) rules.clear()
         val warning = if (held) null else rules.update(scene, null, false, now)
         warnHere(warning)
@@ -426,7 +426,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             }
             val aspect = uprightH.toFloat() / uprightW
             RoadPicture(
-                placed.map { Thing(ThingKind.of(it.kind), it.sideM, it.aheadM, lead = it.lead) } +
+                placed.map { Thing(ThingKind.of(it.kind), it.sideM, it.aheadM, lead = it.lead, id = it.id) } +
                     things.update(seen.map { it to GroundPlace.of(it.box, it.kind, band, lane, lanes.carX, hfov, aspect) }, null, now),
                 lane.offset, lane.left != null, lane.right != null, warning, travelledM, around = mapAround(speed, now)
             )
@@ -534,8 +534,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val LUMA_WIDTH = 160
         const val SEND_EVERY_MS = 100L
         const val SPEED_FRESH_MS = 3_000L
-        /** The speed a video under test is taken to be driven at: enough for the lane and the horizon to be learned. */
-        const val VIDEO_KMH = 70f
+        /** The speed a test at a desk is taken to be driven at: enough for the lane and the horizon to be learned. */
+        const val TEST_KMH = 70f
         /** A place older than this is no place to draw a map around. */
         const val FIX_FRESH_MS = 5_000L
         const val MOVING_MPS = 2f

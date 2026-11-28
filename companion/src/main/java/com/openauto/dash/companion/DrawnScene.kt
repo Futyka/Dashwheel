@@ -2,14 +2,33 @@ package com.openauto.dash.companion
 
 import android.content.Context
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -18,16 +37,23 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import com.openauto.dash.roadwatch.LightColour
 import com.openauto.dash.roadwatch.RoadLook
 import com.openauto.dash.roadwatch.RoadPainter
+import com.openauto.dash.roadwatch.RoadPicture
 import com.openauto.dash.roadwatch.RoadShape
+import com.openauto.dash.roadwatch.ThingKind
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.roundToInt
 
 /** Road watch's screen: the camera's picture, the road drawn ([RoadDrawn]), or the 3D road ([DrawnScene]). */
@@ -36,8 +62,8 @@ enum class RoadViewKind { CAMERA, DRAWN, SCENE }
 /**
  * Which of the drawn views the driver chose, kept from one drive to the next.
  * Both are experimental and offered only while the car's Experimental
- * features are on; the drawn road is the one shown until the driver picks
- * the other.
+ * features are on (or in a test at a desk); the drawn road is the one shown
+ * until the driver picks the other.
  */
 object RoadViewChoice {
     private const val PREFS = "road_watch"
@@ -64,6 +90,11 @@ object RoadViewChoice {
  * road's bends, the roads that meet it, the buildings). [RoadPainter]'s
  * shapes, painted as they come; the head unit's Drawn road tile paints the
  * same list (DrawnRoadTile.kt there: the two apps share no Compose code).
+ *
+ * Between two of the camera's frames the view goes on moving, thirty times a
+ * second at most: the lane's dashes pass under the car and each thing glides
+ * to where it was last seen. Two fingers zoom. A red light ahead and a person
+ * in the car's lane are also said in words, at the top.
  */
 @Composable
 internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier) {
@@ -71,49 +102,125 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier) {
     val label = view.lead?.let { stringResource(R.string.road_lead_m, it.distanceM.roundToInt()) }
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-    // Between two of the camera's frames the lane's dashes go on passing under the car, thirty times a second at most.
-    var rolled by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(view.picture) {
-        rolled = 0f
-        val mps = (view.speedKmh ?: 0f) / 3.6f
-        if (mps < 1f) return@LaunchedEffect
-        val start = withFrameNanos { it }
-        var shown = start
+    var zoom by rememberSaveable { mutableFloatStateOf(1f) }
+    // Shown until the first pinch, and no longer than a few seconds.
+    var hint by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(HINT_MS); hint = false }
+
+    val latest by rememberUpdatedState(view)
+    val motion = remember { SceneMotion() }
+    var tick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        var shown = 0L
         while (true) {
             val t = withFrameNanos { it }
-            if (t - shown < 33_000_000L) continue
+            if (t - shown < FRAME_NS) continue
+            motion.step(latest.picture, (latest.speedKmh ?: 0f) / 3.6f, if (shown == 0L) 0f else (t - shown) / 1e9f)
             shown = t
-            rolled = mps * ((t - start) / 1e9f).coerceAtMost(0.5f)
+            tick = t
         }
     }
-    Canvas(modifier) {
-        val picture = view.picture.copy(leadLabel = label, travelledM = view.picture.travelledM + rolled)
-        for (s in RoadPainter.paint(picture, size.width, size.height, look)) when (s) {
-            is RoadShape.Poly -> {
-                val p = s.points
-                val path = Path().apply {
-                    moveTo(p[0], p[1])
-                    for (i in 2 until p.size step 2) lineTo(p[i], p[i + 1])
-                    close()
-                }
-                if (s.argb == s.argbBelow) drawPath(path, Color(s.argb)) else {
-                    val ys = p.filterIndexed { i, _ -> i % 2 == 1 }
-                    drawPath(path, Brush.verticalGradient(listOf(Color(s.argb), Color(s.argbBelow)), ys.min(), ys.max()))
+
+    Box(modifier) {
+        Canvas(
+            Modifier.fillMaxSize().pointerInput(Unit) {
+                detectTransformGestures { _, _, change, _ ->
+                    if (change != 1f) { zoom = (zoom * change).coerceIn(MIN_ZOOM, MAX_ZOOM); hint = false }
                 }
             }
-            is RoadShape.Disc -> {
-                if (s.argb != 0) drawCircle(Color(s.argb), s.r, Offset(s.x, s.y))
-                if (s.ringWidth > 0f) drawCircle(Color(s.ringArgb), s.r, Offset(s.x, s.y), style = Stroke(s.ringWidth))
+        ) {
+            // Read so each step of the motion paints again.
+            tick
+            for (s in RoadPainter.paint(motion.shown(view.picture, label), size.width, size.height, look, zoom)) when (s) {
+                is RoadShape.Poly -> {
+                    val p = s.points
+                    val path = Path().apply {
+                        moveTo(p[0], p[1])
+                        for (i in 2 until p.size step 2) lineTo(p[i], p[i + 1])
+                        close()
+                    }
+                    if (s.argb == s.argbBelow) drawPath(path, Color(s.argb)) else {
+                        val ys = p.filterIndexed { i, _ -> i % 2 == 1 }
+                        drawPath(path, Brush.verticalGradient(listOf(Color(s.argb), Color(s.argbBelow)), ys.min(), ys.max()))
+                    }
+                }
+                is RoadShape.Disc -> {
+                    if (s.argb != 0) drawCircle(Color(s.argb), s.r, Offset(s.x, s.y))
+                    if (s.ringWidth > 0f) drawCircle(Color(s.ringArgb), s.r, Offset(s.x, s.y), style = Stroke(s.ringWidth))
+                }
+                is RoadShape.Label -> {
+                    val text = measurer.measure(s.text, style)
+                    val padX = 12.dp.toPx()
+                    val padY = 5.dp.toPx()
+                    val plate = Size(text.size.width + 2 * padX, text.size.height + 2 * padY)
+                    val at = Offset(s.x - plate.width / 2, s.y - plate.height)
+                    drawRoundRect(Color(s.argb), at, plate, CornerRadius(plate.height / 2))
+                    drawText(text, Color(s.textArgb), Offset(at.x + padX, at.y + padY))
+                }
             }
-            is RoadShape.Label -> {
-                val text = measurer.measure(s.text, style)
-                val padX = 12.dp.toPx()
-                val padY = 5.dp.toPx()
-                val plate = Size(text.size.width + 2 * padX, text.size.height + 2 * padY)
-                val at = Offset(s.x - plate.width / 2, s.y - plate.height)
-                drawRoundRect(Color(s.argb), at, plate, CornerRadius(plate.height / 2))
-                drawText(text, Color(s.textArgb), Offset(at.x + padX, at.y + padY))
-            }
+        }
+        // What the driver should not miss, in words too.
+        val things = view.picture.things
+        val red = things.any { it.kind == ThingKind.TRAFFIC_LIGHT && it.light == LightColour.RED && it.z < RED_WITHIN_M }
+        val person = things.any { it.kind == ThingKind.PERSON && abs(it.x) < RoadPicture.LANE_M / 2 && it.z < PERSON_WITHIN_M }
+        Row(Modifier.align(Alignment.TopCenter).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (person) Chip(stringResource(R.string.road_chip_person), CompanionColors.Red)
+            if (red) Chip(stringResource(R.string.road_chip_red), Color(0xFFFF463C))
+            if (hint && !person && !red) Chip(stringResource(R.string.road_zoom_hint), null)
         }
     }
 }
+
+@Composable
+private fun Chip(text: String, dot: Color?) {
+    Surface(color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(16.dp)) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (dot != null) {
+                Box(Modifier.size(10.dp).background(dot, CircleShape))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(text, color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/**
+ * What moves between two of the camera's frames: the road under the car, and
+ * each followed thing easing to where it was last seen, so nothing jumps.
+ */
+private class SceneMotion {
+    private var of: RoadPicture? = null
+    private var rolled = 0f
+    /** By thing: metres aside, metres ahead, as drawn now. */
+    private val at = HashMap<Int, FloatArray>()
+
+    fun step(picture: RoadPicture, mps: Float, dt: Float) {
+        // A new frame brings its own distance travelled: what was rolled on since the last one starts again.
+        if (picture !== of) { of = picture; rolled = 0f } else rolled = (rolled + mps * dt).coerceAtMost(mps * 0.5f)
+        val k = 1f - exp(-dt / EASE_S)
+        val seen = HashSet<Int>()
+        for (t in picture.things) {
+            if (t.id == 0) continue
+            seen += t.id
+            val p = at[t.id]
+            if (p == null) at[t.id] = floatArrayOf(t.x, t.z) else { p[0] += (t.x - p[0]) * k; p[1] += (t.z - p[1]) * k }
+        }
+        at.keys.retainAll(seen)
+    }
+
+    fun shown(picture: RoadPicture, label: String?): RoadPicture = picture.copy(
+        things = picture.things.map { t -> at[t.id]?.let { t.copy(x = it[0], z = it[1]) } ?: t },
+        travelledM = picture.travelledM + if (picture === of) rolled else 0f,
+        leadLabel = label
+    )
+}
+
+/** Thirty pictures a second: smooth to the eye, light on a phone that is also filming and looking. */
+private const val FRAME_NS = 33_000_000L
+/** A thing covers most of the way to where it was last seen in this long. */
+private const val EASE_S = 0.12f
+private const val MIN_ZOOM = 0.6f
+private const val MAX_ZOOM = 1.6f
+private const val HINT_MS = 6_000L
+private const val RED_WITHIN_M = 90f
+private const val PERSON_WITHIN_M = 45f

@@ -24,6 +24,11 @@
     <string name="road_warn_moved_off">Поток тронулся</string>
     <string name="road_dim">Затемнить</string>
     <string name="road_view_drawn">Рисунок</string>
+    <string name="road_test_desk">Проверить за столом</string>
+    <string name="road_test_hint">Проверка без машины: наведите камеру на видео дороги на экране или выберите видеофайл. Считается, что машина едет 70 км/ч, и рисованные виды доступны.</string>
+    <string name="road_chip_red">Красный свет</string>
+    <string name="road_chip_person">Человек впереди</string>
+    <string name="road_zoom_hint">Сведите пальцы для масштаба</string>
     <string name="road_test_video">Проверить на видео</string>
     <string name="road_view_scene">Дорога 3D</string>
     <string name="road_view_camera">Камера</string>
