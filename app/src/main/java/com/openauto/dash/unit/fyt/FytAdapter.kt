@@ -315,6 +315,8 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
             if (SystemClock.elapsedRealtime() - registeredAt < REPLAY_MS) return@FytCallback
             val key = ints?.firstOrNull() ?: return@FytCallback
             UnitPlatform.markUsed(Cap.UNIT_KEYS)
+            // The firmware gives CarPlay the same press: acted on here too, it fired twice (#152).
+            if (carPlay()) { Log.d(TAG, "unit key $key left to CarPlay"); return@FytCallback }
             Log.d(TAG, "unit key $key")
             onKey?.invoke(UnitKeyPress(key, down = true))
         }
@@ -332,6 +334,8 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
             val before = lastMute
             lastMute = now
             if (before == null || before == now) return@FytCallback
+            // CarPlay's music has no Android media session: a pause bound to mute started the unit's last player instead (#148).
+            if (carPlay()) return@FytCallback
             onKey?.invoke(UnitKeyPress(if (now == 1) FytSound.KEY_MUTED else FytSound.KEY_UNMUTED, down = true))
         }
     }
@@ -394,10 +398,14 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
         take()
     }
 
-    /** Sets `sys.carlink.type` to ours, a few tries; one at a time. */
+    private fun carPlay(): Boolean =
+        FytProtocol.carPlayRunning(SysProps.get(FytProtocol.PROP_CARLINK_TYPE), SysProps.get(FytProtocol.PROP_CARPLAY_MEDIA))
+
+    /** Sets `sys.carlink.type` to ours, a few tries; one at a time. Not over CarPlay: [watch] takes them once it ends. */
     private fun take() {
         if (takeJob?.isActive == true) return
         takeJob = scope.launch {
+            if (carPlay()) return@launch
             val was = SysProps.get(FytProtocol.PROP_CARLINK_TYPE).orEmpty()
             if (was == FytProtocol.CARLINK_TAKE_KEYS) { _listening.value = true; Log.i(TAG, "the unit's keys were already ours"); return@launch }
             // sys.* is gone after every reboot, and the root shell may not be up yet at boot: a few tries.
@@ -427,10 +435,11 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
     }
 
     /**
-     * The firmware's own apps set `sys.carlink.type` back when they open (the
-     * Bluetooth app to 0, Bluetooth music to 1), and a take at boot can miss
-     * the toolkit (#152): while the driver wants the keys, they are looked at
-     * every [WATCH_MS] and taken again.
+     * The firmware's phone-link app sets `sys.carlink.type` back (0 when it
+     * opens, closes or a session ends, 1 for CarPlay), and a take at boot can
+     * miss the toolkit (#152): while the driver wants the keys, they are looked
+     * at every [WATCH_MS] and taken again. CarPlay keeps them while it runs:
+     * written over, the two apps undid each other all session long.
      */
     private fun watch() = scope.launch {
         while (onKey != null) {
@@ -441,8 +450,16 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
                 if (toolkit.connected.value) toolkit.feed.post { if (_taking.value) subscribe() }
                 continue
             }
+            if (carPlay()) {
+                if (_listening.value) { _listening.value = false; Log.i(TAG, "CarPlay is running: the unit's keys are left to it") }
+                continue
+            }
             val now = SysProps.get(FytProtocol.PROP_CARLINK_TYPE).orEmpty()
-            if (now == FytProtocol.CARLINK_TAKE_KEYS) continue
+            if (now == FytProtocol.CARLINK_TAKE_KEYS) {
+                // Ours again after CarPlay played over our own value.
+                _listening.value = true
+                continue
+            }
             Log.w(TAG, "lost the unit's keys (${FytProtocol.PROP_CARLINK_TYPE} is now \"$now\"); taking them back")
             _listening.value = false
             toolkit.feed.post { if (_taking.value && module != null) take() }
@@ -465,7 +482,8 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
         private const val REPLAY_MS = 800L
         private const val TAKE_TRIES = 4
         private const val TAKE_RETRY_MS = 10_000L
-        private const val WATCH_MS = 5_000L
+        /** A 0 hands the keys back to the firmware (voice opens its assistant) until the next look. */
+        private const val WATCH_MS = 1_000L
         private const val FAILED_WAIT_MS = 120_000L
 
         fun enabled(context: Context): Boolean =

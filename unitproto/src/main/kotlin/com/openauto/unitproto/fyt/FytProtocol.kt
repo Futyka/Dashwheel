@@ -61,6 +61,14 @@ object FytProtocol {
     const val PROP_CARLINK_TYPE = "sys.carlink.type"
     const val CARLINK_TAKE_KEYS = "2"
 
+    /**
+     * CarPlay is running through the firmware's phone-link app (`com.syu.carlink`, read from the 2026 UIS8581A build):
+     * it writes [type] 1 at every step of a session and 0 when it ends, and [cpMedia] is true while CarPlay plays
+     * music, also once another app wrote the type over. Android Auto writes 2, the value we take the keys with: not told apart.
+     */
+    const val PROP_CARPLAY_MEDIA = "sys.carlink.7731_cp_media"
+    fun carPlayRunning(type: String?, cpMedia: String?): Boolean = type == "1" || cpMedia == "true"
+
     /** The firmware's own apps, for package visibility and the report. */
     val PACKAGES = setOf(PACKAGE, "com.syu.canbus", "com.syu.carlink", "com.syu.air", "com.syu.bt", "com.syu.radio", "com.android.launcher4", "com.android.launcher6")
 }

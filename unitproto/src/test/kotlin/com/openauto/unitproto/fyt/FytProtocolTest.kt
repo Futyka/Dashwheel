@@ -112,4 +112,14 @@ class FytProtocolTest {
         assertEquals(850, FytVw.rpm(intArrayOf(850)))
         assertTrue(FytVw.CODES.all { it in FytCanbus.SNIFF_RANGE && it !in FytCanbus.GENERIC })
     }
+
+    @Test
+    fun carPlayIsToldFromTheFirmwaresProperties() {
+        assertEquals(true, FytProtocol.carPlayRunning("1", null))
+        // Dashwheel's own 2 written over CarPlay's 1 while its music plays.
+        assertEquals(true, FytProtocol.carPlayRunning("2", "true"))
+        assertEquals(false, FytProtocol.carPlayRunning("2", "false"))
+        assertEquals(false, FytProtocol.carPlayRunning("0", null))
+        assertEquals(false, FytProtocol.carPlayRunning(null, null))
+    }
 }
