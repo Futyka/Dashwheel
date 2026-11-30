@@ -163,7 +163,7 @@ object CarBox {
         started = true
         flagSeenOn = systemProperty(REVERSE_FLAG) == "true"
         setReversing(flagSeenOn)
-        watchReverse()
+        watchReverse(app)
         fullLockDeg = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getFloat(PREF_FULL_LOCK, DEFAULT_FULL_LOCK_DEG)
         traceSteering(app)
         // Called on a binder thread: one settings read per step of the wheel.
@@ -216,16 +216,17 @@ object CarBox {
      * looked at, and [ReverseReads] ends it: a reverse on the bus never outlives its evidence. Ending it is the
      * car app saying "not reversing" and the taught signal withdrawn ([LearnedSignals.reverseEnded]).
      */
-    private fun watchReverse() {
+    private fun watchReverse(app: Context) {
         scope.launch {
             Vehicle.bus.value(K.REVERSE).map { it == true }.distinctUntilChanged().collectLatest { on ->
                 var reads = ReverseReads(seenOn = flagSeenOn)
                 while (on) {
                     delay(REVERSE_REREAD_MS)
-                    reads = reads.next(systemProperty(REVERSE_FLAG) == "true", Vehicle.bus.now(K.SPEED))
+                    reads = reads.next(systemProperty(REVERSE_FLAG) == "true", Vehicle.bus.now(K.SPEED), ReverseCamera.flagHeldOff)
                     flagSeenOn = reads.seenOn
                     if (reads.over) {
                         Log.w(TAG, "reverse ended without its broadcast")
+                        DebugLog.note(app, "Reverse ended without its broadcast: flag off ${reads.offInARow} looks, fast ${reads.fastInARow}")
                         setReversing(false)
                         LearnedSignals.reverseEnded()
                     }
@@ -281,10 +282,15 @@ object CarBox {
                 }.onFailure { Log.w(TAG, "unreadable radar", it) }
                 ACTION_REVERSE_ON -> {
                     traceSteering(context)
+                    // Both ends noted: a reverse signal that bounces, or a car app started over and over, shows in a report.
+                    DebugLog.note(context, "Reverse on (car app)")
                     setReversing(true)
                     logSteeringSource(context)
                 }
-                ACTION_REVERSE_OFF -> setReversing(false)
+                ACTION_REVERSE_OFF -> {
+                    DebugLog.note(context, "Reverse off (car app)")
+                    setReversing(false)
+                }
                 ACTION_STEERING -> if (intent.hasExtra(EXTRA_STEERING)) onSteeringBroadcast(context, intent)
             }
         }
@@ -378,10 +384,13 @@ internal fun traceIndexDegrees(index: Int, fullLockDeg: Float): Float? =
  * is not in reverse: the one end a unit without the flag has.
  */
 internal data class ReverseReads(val seenOn: Boolean = false, val offInARow: Int = 0, val fastInARow: Int = 0) {
-    /** [speedKmh]: the car's speed at this look, when it has one. */
-    fun next(on: Boolean, speedKmh: Double? = null) = ReverseReads(
+    /**
+     * [speedKmh]: the car's speed at this look, when it has one. [heldOff]: Dashwheel itself holds the flag off
+     * ([ReverseCamera.flagHeldOff]), so an off look says nothing; however long the car app takes to let go.
+     */
+    fun next(on: Boolean, speedKmh: Double? = null, heldOff: Boolean = false) = ReverseReads(
         seenOn || on,
-        if (on) 0 else offInARow + 1,
+        if (on || heldOff) 0 else offInARow + 1,
         if (speedKmh != null && speedKmh >= REVERSE_MAX_KMH) fastInARow + 1 else 0
     )
 
