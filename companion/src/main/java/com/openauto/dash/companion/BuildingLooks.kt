@@ -2,7 +2,13 @@ package com.openauto.dash.companion
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
 import com.openauto.dash.roadwatch.Facades
+import com.openauto.dash.roadwatch.WallPhoto
+import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * The look the 3D road gave each building it has driven past ([Facades]),
@@ -31,5 +37,72 @@ internal object BuildingLooks {
         val look = chooser.saw(id, rgb) ?: return
         known[id] = look
         prefs?.edit()?.putInt(id.toString(), look)?.apply()
+    }
+}
+
+/**
+ * The photos the camera took of buildings' walls ([WallPhoto]), kept on the
+ * phone as small JPEGs: one wall a building, the widest it was seen on the
+ * drive that took it, never taken again on a later one.
+ */
+internal object BuildingWalls {
+    private var dir: File? = null
+    /** By building: the wall it has a photo of, and how wide that wall was in the picture (a kept one: never beaten). */
+    private val wall = HashMap<Long, Int>()
+    private val width = HashMap<Long, Float>()
+    private val cache = LruCache<Long, Bitmap>(300)
+    private val loading = HashSet<Long>()
+    private val io = Executors.newSingleThreadExecutor()
+
+    @Synchronized
+    fun load(context: Context) {
+        if (dir != null) return
+        val d = File(context.applicationContext.filesDir, "road_walls").apply { mkdirs() }
+        for (name in d.list().orEmpty()) {
+            val parts = name.removeSuffix(".jpg").split('_')
+            val id = parts.getOrNull(0)?.toLongOrNull() ?: continue
+            wall[id] = parts.getOrNull(1)?.toIntOrNull() ?: continue
+            width[id] = Float.MAX_VALUE
+        }
+        dir = d
+    }
+
+    @Synchronized
+    fun wallOf(id: Long): Int = wall[id] ?: -1
+
+    /** Whether a photo of building [id] this wide in the picture is worth taking: none yet, or one half as wide again. */
+    @Synchronized
+    fun wanted(id: Long, wide: Float): Boolean = dir != null && wide > (width[id] ?: 0f) * 1.5f
+
+    @Synchronized
+    fun save(id: Long, of: Int, wide: Float, pixels: IntArray) {
+        val d = dir ?: return
+        val before = wall[id]
+        val photo = Bitmap.createBitmap(pixels, WallPhoto.SIZE, WallPhoto.SIZE, Bitmap.Config.ARGB_8888)
+        wall[id] = of
+        width[id] = wide
+        cache.put(id, photo)
+        io.execute {
+            runCatching {
+                if (before != null && before != of) File(d, "${id}_$before.jpg").delete()
+                File(d, "${id}_$of.jpg").outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            }
+        }
+    }
+
+    /** The photo of building [id]'s wall, or null while it is read from the phone's storage (asked on the screen's thread: never waits). */
+    @Synchronized
+    fun bitmap(id: Long): Bitmap? {
+        cache.get(id)?.let { return it }
+        val d = dir ?: return null
+        val of = wall[id] ?: return null
+        if (loading.add(id)) io.execute {
+            val read = runCatching { BitmapFactory.decodeFile(File(d, "${id}_$of.jpg").path) }.getOrNull()
+            synchronized(this) {
+                if (read != null) cache.put(id, read)
+                loading.remove(id)
+            }
+        }
+        return null
     }
 }

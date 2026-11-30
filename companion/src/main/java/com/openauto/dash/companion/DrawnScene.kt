@@ -51,6 +51,9 @@ import com.openauto.dash.roadwatch.RoadPainter
 import com.openauto.dash.roadwatch.RoadPicture
 import com.openauto.dash.roadwatch.RoadShape
 import com.openauto.dash.roadwatch.ThingKind
+import com.openauto.dash.roadwatch.WallPhoto
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -116,6 +119,8 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier) {
 
     val latest by rememberUpdatedState(view)
     val motion = remember { SceneMotion() }
+    val wallMatrix = remember { android.graphics.Matrix() }
+    val wallPaint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
     var tick by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         var shown = 0L
@@ -154,6 +159,11 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier) {
                 is RoadShape.Disc -> {
                     if (s.argb != 0) drawCircle(Color(s.argb), s.r, Offset(s.x, s.y))
                     if (s.ringWidth > 0f) drawCircle(Color(s.ringArgb), s.r, Offset(s.x, s.y), style = Stroke(s.ringWidth))
+                }
+                is RoadShape.Photo -> BuildingWalls.bitmap(s.id)?.let { photo ->
+                    // The square photo onto the wall's four corners, as the eye sees them.
+                    wallMatrix.setPolyToPoly(WALL_SQUARE, 0, s.points, 0, 4)
+                    drawIntoCanvas { it.nativeCanvas.drawBitmap(photo, wallMatrix, wallPaint) }
                 }
                 is RoadShape.Label -> {
                     val text = measurer.measure(s.text, style)
@@ -230,6 +240,8 @@ private class SceneMotion {
 
 /** Thirty pictures a second: smooth to the eye, light on a phone that is also filming and looking. */
 private const val FRAME_NS = 33_000_000L
+/** A wall's photo by its corners: top left, top right, bottom right, bottom left. */
+private val WALL_SQUARE = WallPhoto.SIZE.toFloat().let { floatArrayOf(0f, 0f, it, 0f, it, it, 0f, it) }
 /** A thing covers most of the way to where it was last seen in this long. */
 private const val EASE_S = 0.12f
 private const val MIN_ZOOM = 0.6f

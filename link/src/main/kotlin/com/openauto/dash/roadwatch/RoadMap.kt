@@ -34,7 +34,9 @@ data class SideRoad(val line: List<Float>, val halfWidth: Float)
 data class Block(
     val ring: List<Float>, val height: Float,
     /** Its wall among [Facades.SAMPLES] (0: plain), and what it is known by from one drive to the next (0: not known). */
-    val look: Int = 0, val id: Long = 0
+    val look: Int = 0, val id: Long = 0,
+    /** The wall the phone holds a photo of ([WallPhoto]), or -1: the phone's own, not sent to the car. */
+    val photo: Int = -1
 )
 
 /**

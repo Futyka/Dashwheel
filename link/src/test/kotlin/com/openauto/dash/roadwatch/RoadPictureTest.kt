@@ -252,4 +252,28 @@ class RoadPictureTest {
         fun shapes(look: Int) = RoadPainter.paint(RoadPicture(around = Surroundings(buildings = listOf(Block(listOf(8f, 20f, 18f, 20f, 18f, 30f, 8f, 30f), 9f, look)))), 1600f, 800f, RoadLook.DAY).size
         assertTrue(shapes(4) > shapes(0) + 6)
     }
+
+    @Test
+    fun aWallsPhotoIsCutFromWhereTheCameraSeesIt() {
+        // A house right of the road, 20 to 32 m ahead; the camera 80 degrees wide, its picture 16:9.
+        val house = Block(listOf(8f, 20f, 18f, 20f, 18f, 32f, 8f, 32f), 7f)
+        val view = WallPhoto.View(0.5f, 0.45f, 0.84f, 0.5625f)
+        val pick = WallPhoto.best(house, view)!!
+        // The wall along the road (from the last corner back to the first) is the one seen widest.
+        assertEquals(3, pick.wall)
+        assertTrue(pick.left > 0.5f && pick.right < 1f && pick.top < 0.45f && pick.bottom > 0.45f)
+        // Laid flat: the picture's left of the wall is the photo's far end, its top the photo's first rows.
+        val photo = WallPhoto.sample(house, pick.wall, view) { u, v -> ((u * 255).toInt() shl 16) or (v * 255).toInt() }
+        val n = WallPhoto.SIZE
+        fun red(i: Int) = photo[i] shr 16 and 255
+        fun blue(i: Int) = photo[i] and 255
+        assertTrue(red(0) < red(n - 1))
+        assertTrue(blue(0) < blue(n * (n - 1)))
+        // Too near, part of it is out of the picture: no photo.
+        assertNull(WallPhoto.best(Block(listOf(3f, 2f, 13f, 2f, 13f, 9f, 3f, 9f), 7f), view))
+        // Painted by day where the phone holds it, not by night.
+        fun photos(look: RoadLook) = RoadPainter.paint(RoadPicture(around = Surroundings(buildings = listOf(house.copy(id = 5L, photo = 3)))), 1600f, 800f, look).count { it is RoadShape.Photo }
+        assertEquals(1, photos(RoadLook.DAY))
+        assertEquals(0, photos(RoadLook.NIGHT))
+    }
 }

@@ -28,6 +28,7 @@ import com.openauto.dash.roadwatch.Thing
 import com.openauto.dash.roadwatch.ThingKind
 import com.openauto.dash.roadwatch.ThingTracker
 import com.openauto.dash.roadwatch.VehicleKind
+import com.openauto.dash.roadwatch.WallPhoto
 import com.openauto.dash.roadwatch.HorizonLearner
 import com.openauto.dash.roadwatch.LaneFinder
 import com.openauto.dash.roadwatch.Mount
@@ -229,6 +230,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     @SuppressLint("MissingPermission")
     fun start() {
         BuildingLooks.load(app)
+        BuildingWalls.load(app)
         val ok = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val lm = app.getSystemService(LocationManager::class.java)
         if (ok && lm != null && locations == null) {
@@ -461,7 +463,19 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                 lane.offset, lane.left != null, lane.right != null, warning, travelledM,
                 around = mapAround(speed, now)?.let { map ->
                     val half = Math.tan(Math.toRadians(hfov / 2.0)).toFloat()
+                    val view = WallPhoto.View(lanes.carX, band.horizonY, half, aspect)
+                    // A photo only by day and while the GPS knows where the car is and which way it heads.
+                    val clear = !dark && bearing != null && (fix?.takeIf { it.hasAccuracy() }?.accuracy ?: 99f) <= PHOTO_ACCURACY_M
                     map.copy(buildings = map.buildings.map { b ->
+                        if (clear && b.id != 0L) WallPhoto.best(b, view)?.let { p ->
+                            // Wider than the one held, and no vehicle before the wall.
+                            if (BuildingWalls.wanted(b.id, p.width) && found.orEmpty().none { it.box.right > p.left && it.box.left < p.right && it.box.bottom > p.top && it.box.top < p.bottom }) {
+                                BuildingWalls.save(b.id, p.wall, p.width, WallPhoto.sample(b, p.wall, view) { u, v ->
+                                    val i = Upright.index((u * uprightW).toInt().coerceIn(0, uprightW - 1), (v * uprightH).toInt().coerceIn(0, uprightH - 1), w, h, rowStride, rotation)
+                                    ((buffer.get(i).toInt() and 255) shl 16) or ((buffer.get(i + 1).toInt() and 255) shl 8) or (buffer.get(i + 2).toInt() and 255)
+                                })
+                            }
+                        }
                         if (b.id != 0L && BuildingLooks.of(b.id) == 0) {
                             // Where the map puts it in the camera's picture: its middle, two metres above the camera.
                             val x = b.ring.filterIndexed { i, _ -> i % 2 == 0 }.average().toFloat()
@@ -478,7 +492,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                                 BuildingLooks.saw(b.id, (r / 9 shl 16) or (g / 9 shl 8) or (bl / 9))
                             }
                         }
-                        b.copy(look = BuildingLooks.of(b.id))
+                        b.copy(look = BuildingLooks.of(b.id), photo = BuildingWalls.wallOf(b.id))
                     })
                 }
             )
@@ -495,7 +509,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         // To the linked car's Drawn road tile, a few times a second.
         if (RoadTelemetry.experimental.value && now - sketchAt >= SKETCH_EVERY_MS && LinkServer.state.value is LinkState.Connected) {
             sketchAt = now
-            LinkServer.send(RoadSketch(picture))
+            // Without the walls' photos: they are the phone's.
+            LinkServer.send(RoadSketch(picture.copy(around = picture.around?.let { a -> a.copy(buildings = a.buildings.map { it.copy(photo = -1) }) })))
         }
 
         val done = SystemClock.elapsedRealtimeNanos()
@@ -607,6 +622,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val SKETCH_EVERY_MS = 200L
         const val LANES_HOLD_MS = 6_000L
         /** A building's colour is taken while it is this far ahead: large in the picture, not yet beside the car. */
+        /** A wall's photo is taken while the GPS says it is no further off than this. */
+        const val PHOTO_ACCURACY_M = 10f
         const val LOOK_FROM_M = 12f
         const val LOOK_TO_M = 70f
         /** Driving steadily on: where the car is in its lane is where the driver keeps it. */

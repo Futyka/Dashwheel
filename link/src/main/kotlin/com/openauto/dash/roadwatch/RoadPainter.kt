@@ -13,6 +13,12 @@ sealed interface RoadShape {
     class Disc(val x: Float, val y: Float, val r: Float, val argb: Int, val ringArgb: Int = 0, val ringWidth: Float = 0f) : RoadShape
     /** Words on a rounded plate, its bottom middle at ([x], [y]). */
     class Label(val x: Float, val y: Float, val text: String, val argb: Int, val textArgb: Int) : RoadShape
+    /**
+     * The photo the screen holds of building [id]'s wall [wall] ([WallPhoto]), stretched over [points]: the wall's top at
+     * its first corner, its top at its second, its foot at its second, its foot at its first. A screen without the photo
+     * paints nothing: the plain wall is under it.
+     */
+    class Photo(val points: FloatArray, val id: Long, val wall: Int) : RoadShape
 }
 
 /**
@@ -203,13 +209,23 @@ object RoadPainter {
                 val mx = (ax + bx) / 2
                 val mz = (az + bz) / 2
                 if (nx * -mx + nz * -mz <= 0f) continue
-                walls += hypot(mx, mz) to floatArrayOf(ax, az, bx, bz, nx)
+                walls += hypot(mx, mz) to floatArrayOf(ax, az, bx, bz, nx, i.toFloat())
             }
             for ((_, wl) in walls.sortedByDescending { it.first }) {
                 // Walls that face the road a little lighter than those that face the car.
                 val wall = shade(col, -0.2f + 0.14f * abs(wl[4]))
                 // Lighter towards the roof, where the sky's light falls.
                 shaded(shade(wall, 0.14f), shade(wall, -0.1f), wl[0], 0f, wl[1], wl[2], 0f, wl[3], wl[2], b.height, wl[3], wl[0], b.height, wl[1])
+                // The camera's own photo of this wall, by day, and the haze over it; no drawn windows on it then.
+                if (wl[5].toInt() == b.photo && !c.lit) {
+                    val top = minOf(b.height, WallPhoto.TOP_M)
+                    out += RoadShape.Photo(
+                        floatArrayOf(sx(wl[0], wl[1]), sy(top, wl[1]), sx(wl[2], wl[3]), sy(top, wl[3]), sx(wl[2], wl[3]), sy(0f, wl[3]), sx(wl[0], wl[1]), sy(0f, wl[1])),
+                        b.id, b.photo
+                    )
+                    poly(alpha(c.fog, fog * 0.8f), wl[0], 0f, wl[1], wl[2], 0f, wl[3], wl[2], top, wl[3], wl[0], top, wl[1])
+                    continue
+                }
                 // Its windows, storey by storey, on the nearer buildings: far ones are too small to tell.
                 if (face == null || fog > WINDOWS_FOG) continue
                 val len = hypot(wl[2] - wl[0], wl[3] - wl[1])

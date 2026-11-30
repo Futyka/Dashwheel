@@ -86,6 +86,8 @@ internal fun DrawnRoadTile(modifier: Modifier = Modifier) {
                         if (s.argb != 0) drawCircle(Color(s.argb), s.r, Offset(s.x, s.y))
                         if (s.ringWidth > 0f) drawCircle(Color(s.ringArgb), s.r, Offset(s.x, s.y), style = Stroke(s.ringWidth))
                     }
+                    // The walls' photos are the phone's: none comes here.
+                    is RoadShape.Photo -> Unit
                     is RoadShape.Label -> {
                         val text = measurer.measure(s.text, style)
                         val padX = 12.dp.toPx()
