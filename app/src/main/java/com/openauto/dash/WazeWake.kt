@@ -66,7 +66,7 @@ object WazeWake {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Volatile private var loaded = false
     private var started = false
-    private var pending: Job? = null
+    @Volatile private var pending: Job? = null
     @Volatile private var wokeAt = 0L
 
     /** Whether Waze was installed when the setting was last loaded: for the settings search. */
@@ -116,6 +116,15 @@ object WazeWake {
             }
         }
     }
+
+    /**
+     * Whether [packageName] is Waze with its restart after a wake-up still to
+     * come: its tile leaves it open meanwhile ([EmbeddedApp]). Closed by the
+     * tile for a picture still black from the sleep, it was closed again here
+     * ten seconds later, in the middle of starting.
+     */
+    fun restartComing(packageName: String): Boolean =
+        packageName == WazeScreen.PACKAGE && pending?.isActive == true
 
     /** The unit woke up: Waze is restarted [Setting.delayS] seconds from now, when the switch is on. */
     fun carWoke(context: Context) {
