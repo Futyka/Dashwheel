@@ -216,6 +216,13 @@ The painter bends the car's road, its lines and the lit way along the path; what
 
 **Tested** on the JVM (`RoadPictureTest`, `RoadMapTest`, `MapTileTest`) and by painting a real Paris tile; not yet on a phone in a car. To try: people, lights and stop signs standing in the right place; a light's colour read wrong at dusk or against the sun; the map lagging in a bend; the phone's heat with the three running; the tile on the head unit over a weak hotspot.
 
+### After the second test (2026-11-30)
+
+- **Vehicles by kind.** A lorry is a cab and a load, a bus has its band of windows, a two-wheeler carries a rider, and a car whose outline stays as tall as it is wide over the frames it is followed is drawn as a van (`ThingKind.VAN`, `Oncoming.tall`): the detector has no class for it.
+- **Oncoming sooner.** Left of the car's lane a vehicle is taken to come towards the car after three steps and 2 m/s over the car's own speed, not four and 6 (`Oncoming.update`). At a desk the car's speed is a guess, so half of it is used. Not handled: countries that drive on the left.
+- **The road keeps its lanes.** A lane a vehicle was seen in is drawn for 6 s after the vehicle has gone (`RoadPicture.lanesLeft/Right`), and the car's place in its lane is eased on the phone, so the road no longer narrows, widens and shakes with the traffic.
+- **A test taken on the road.** While the GPS says the phone moves, a test uses the phone's own lens, the real speed and the map (roads, bends, buildings); only standing still is it a desk test with the video's angle and no map.
+
 ## The road recorder
 
 Off until the driver turns it on (Companion, Car tab, "Record the road"). While Road watch runs, `RoadRecorder` records the road beside it: 1080p at 6 Mbit/s, no sound, in 20-second segments in the app's cache, of which the last two minutes stay (`ClipRing`). A moment worth keeping locks the 30 seconds before and after it as a clip: the segments are joined into one MP4 without decoding (`MediaExtractor` → `MediaMuxer`), with `clip.json` beside it holding the moment, why, and twice a second the time, the GPS position and speed, and what the car said of itself through the new `CarTelemetry` link message (its own speed, rpm, indicators, hazards, lights). The same data is drawn into the picture by a CameraX `OverlayEffect` on the video, so it survives any player and any re-encoding. Clips live in `files/road_clips/<time>-<trigger>/`, never backed up, at most 25, shared from the Clips card.

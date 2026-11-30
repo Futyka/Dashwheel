@@ -200,6 +200,8 @@ private fun Chip(text: String, dot: Color?) {
 private class SceneMotion {
     private var of: RoadPicture? = null
     private var rolled = 0f
+    /** The car in its lane, as drawn now: the lane's reading steps from frame to frame. */
+    private var offset: Float? = null
     /** By thing: metres aside, metres ahead, as drawn now. */
     private val at = HashMap<Int, FloatArray>()
 
@@ -207,6 +209,7 @@ private class SceneMotion {
         // A new frame brings its own distance travelled: what was rolled on since the last one starts again.
         if (picture !== of) { of = picture; rolled = 0f } else rolled = (rolled + mps * dt).coerceAtMost(mps * 0.5f)
         val k = 1f - exp(-dt / EASE_S)
+        offset = picture.offset?.let { to -> offset?.let { it + (to - it) * k / 3 } ?: to }
         val seen = HashSet<Int>()
         for (t in picture.things) {
             if (t.id == 0) continue
@@ -220,6 +223,7 @@ private class SceneMotion {
     fun shown(picture: RoadPicture, label: String?): RoadPicture = picture.copy(
         things = picture.things.map { t -> at[t.id]?.let { t.copy(x = it[0], z = it[1]) } ?: t },
         travelledM = picture.travelledM + if (picture === of) rolled else 0f,
+        offset = offset ?: picture.offset,
         leadLabel = label
     )
 }

@@ -36,6 +36,10 @@ object RoadPainter {
     private const val MAX_AHEAD = 160f
     private const val DASH_EVERY = 9f
     private const val DASH = 3.2f
+    /** A lorry's load, and its cab, in metres of its length and height. */
+    private const val TRAILER = 7.8f
+    private const val CAB = 2.3f
+    private const val CAB_TOP = 2.9f
 
     private class Colours(
         val sky0: Int, val sky1: Int, val ground: Int, val road: Int, val fog: Int, val line: Int, val vehicle: Int, val glass: Int,
@@ -68,7 +72,9 @@ object RoadPainter {
     private class Body(val w: Float, val l: Float, val h: Float, val cabFrom: Float = 0f, val cabTo: Float = 0f, val cabTop: Float = 0f)
 
     private fun body(kind: ThingKind): Body = when (kind) {
-        ThingKind.TRUCK -> Body(2.5f, 9f, 3.2f)
+        // A lorry: its cab ahead of a load of TRAILER metres.
+        ThingKind.TRUCK -> Body(2.5f, 10.5f, 3.5f)
+        ThingKind.VAN -> Body(1.95f, 4.9f, 1.05f, 0.25f, 3.9f, 1.9f)
         ThingKind.BUS -> Body(2.5f, 11f, 3f)
         ThingKind.MOTORCYCLE -> Body(0.7f, 2f, 1f, 0.5f, 1.3f, 1.7f)
         ThingKind.BICYCLE -> Body(0.5f, 1.8f, 0.9f, 0.5f, 1.1f, 1.7f)
@@ -232,27 +238,49 @@ object RoadPainter {
             val xs = if (x + bend(z) + shift > 0) x0 else x1
             if (two) disc(x, 0.32f, z, 0.32f, tyre)
             else for (a in floatArrayOf(x0 + 0.05f, x1 - 0.3f)) poly(tyre, a, 0f, z, a + 0.25f, 0f, z, a + 0.25f, 0.3f, z, a, 0.3f, z)
-            box(x0, x1, 0.25f, b.h, z, z + b.l, body)
+            val dark = shade(body, -0.45f)
             when {
-                // A truck's doors and the bar under them.
-                kind == ThingKind.TRUCK -> {
-                    poly(shade(body, -0.3f), x - 0.03f, 0.55f, z, x + 0.03f, 0.55f, z, x + 0.03f, b.h - 0.1f, z, x - 0.03f, b.h - 0.1f, z)
-                    poly(tyre, x0, 0.25f, z, x1, 0.25f, z, x1, 0.55f, z, x0, 0.55f, z)
+                // A lorry coming: its load behind, then the cab and its windscreen.
+                kind == ThingKind.TRUCK && oncoming -> {
+                    box(x0 + 0.25f, x1 - 0.25f, 0.4f, 0.95f, z + CAB, z + b.l, dark)
+                    box(x0, x1, 0.95f, b.h, z + CAB + 0.4f, z + b.l, body)
+                    box(x0, x1, 0.4f, CAB_TOP, z, z + CAB, body)
+                    poly(glass, x0 + 0.15f, 1.75f, z, x1 - 0.15f, 1.75f, z, x1 - 0.15f, CAB_TOP - 0.3f, z, x0 + 0.15f, CAB_TOP - 0.3f, z)
                 }
-                // A bus's rear window and the band of windows along its side.
+                // A lorry ahead: the cab beyond, the load on its frame, the two doors' seam.
+                kind == ThingKind.TRUCK -> {
+                    box(x0, x1, 0.4f, CAB_TOP, z + b.l - CAB, z + b.l, body)
+                    box(x0 + 0.25f, x1 - 0.25f, 0.4f, 0.95f, z, z + TRAILER, dark)
+                    box(x0, x1, 0.95f, b.h, z, z + TRAILER, body)
+                    poly(shade(body, -0.3f), x - 0.03f, 1.05f, z, x + 0.03f, 1.05f, z, x + 0.03f, b.h - 0.1f, z, x - 0.03f, b.h - 0.1f, z)
+                }
+                // A bus's end window (its windscreen, taller, when it comes) and the band of windows along its side.
                 kind == ThingKind.BUS -> {
-                    poly(glass, x0 + 0.2f, 1.6f, z, x1 - 0.2f, 1.6f, z, x1 - 0.2f, b.h - 0.35f, z, x0 + 0.2f, b.h - 0.35f, z)
+                    box(x0, x1, 0.25f, b.h, z, z + b.l, body)
+                    poly(glass, x0 + 0.2f, if (oncoming) 1.15f else 1.6f, z, x1 - 0.2f, if (oncoming) 1.15f else 1.6f, z, x1 - 0.2f, b.h - 0.35f, z, x0 + 0.2f, b.h - 0.35f, z)
                     poly(glass, xs, 1.5f, z + 0.4f, xs, 1.5f, z + b.l - 0.4f, xs, b.h - 0.4f, z + b.l - 0.4f, xs, b.h - 0.4f, z + 0.4f)
                 }
-                two -> box(x0 + 0.1f, x1 - 0.1f, b.h, b.cabTop, z + b.cabFrom, z + b.cabTo, mix(body, c.glass, 0.6f))
-                // Coming towards the car, its bonnet is the long end and the windscreen is what faces the eye.
-                oncoming -> cabin(x0 + 0.12f, x1 - 0.12f, b.h, b.cabTop, z + b.l - b.cabTo, z + b.l - b.cabFrom, glass, body, 0.9f, 0.55f)
-                else -> cabin(x0 + 0.12f, x1 - 0.12f, b.h, b.cabTop, z + b.cabFrom, z + b.cabTo, glass, body)
+                // Two wheels: the machine, its rider, the rider's head.
+                two -> {
+                    box(x0, x1, 0.25f, b.h, z, z + b.l, shade(body, -0.35f))
+                    box(x0 - 0.08f, x1 + 0.08f, b.h, b.cabTop, z + b.cabFrom, z + b.cabTo, body)
+                    disc(x, b.cabTop + 0.1f, z + b.cabFrom, 0.15f, shade(body, -0.35f))
+                }
+                else -> {
+                    box(x0, x1, 0.25f, b.h, z, z + b.l, body)
+                    // A van's ends stand nearly upright, a car's lean; coming towards the car, the bonnet is the near end
+                    // and the windscreen is what faces the eye.
+                    val steep = if (kind == ThingKind.VAN) 0.2f else 0.55f
+                    val slope = if (kind == ThingKind.VAN) 0.75f else 0.9f
+                    if (oncoming) cabin(x0 + 0.12f, x1 - 0.12f, b.h, b.cabTop, z + b.l - b.cabTo, z + b.l - b.cabFrom, glass, body, slope, steep)
+                    else cabin(x0 + 0.12f, x1 - 0.12f, b.h, b.cabTop, z + b.cabFrom, z + b.cabTo, glass, body, steep, slope)
+                }
             }
             // Red lamps on a tail, white ones on a face.
             val lamp = if (oncoming) HEADLAMP else c.tail
             val tail = mix(lamp, c.fog, fog)
-            val y = if (kind == ThingKind.CAR) 0.55f else 0.75f
+            val small = kind == ThingKind.CAR || kind == ThingKind.VAN
+            val y = if (kind == ThingKind.CAR) 0.55f else if (kind == ThingKind.BUS) 0.75f else 0.62f
             if (two) {
                 if (c.lit) disc(x, y + 0.1f, z, 0.3f, alpha(lamp, 0.3f * (1 - fog)))
                 poly(tail, x - 0.15f, y, z, x + 0.15f, y, z, x + 0.15f, y + 0.2f, z, x - 0.15f, y + 0.2f, z)
@@ -261,7 +289,7 @@ object RoadPainter {
                     if (c.lit) disc(a + 0.22f, y + 0.1f, z, 0.3f, alpha(lamp, 0.22f * (1 - fog)))
                     poly(tail, a, y, z, a + 0.45f, y, z, a + 0.45f, y + 0.2f, z, a, y + 0.2f, z)
                 }
-                if (kind == ThingKind.CAR) poly(mix(WHITE, c.fog, maxOf(fog, 0.15f)), x - 0.26f, 0.34f, z, x + 0.26f, 0.34f, z, x + 0.26f, 0.47f, z, x - 0.26f, 0.47f, z)
+                if (small) poly(mix(WHITE, c.fog, maxOf(fog, 0.15f)), x - 0.26f, 0.34f, z, x + 0.26f, 0.34f, z, x + 0.26f, 0.47f, z, x - 0.26f, 0.47f, z)
             }
         }
 

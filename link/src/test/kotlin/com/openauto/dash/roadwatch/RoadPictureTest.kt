@@ -140,9 +140,9 @@ class RoadPictureTest {
         for (k in 0..10) {
             val t = k * 100L
             // 40 m/s nearer: it drives at the car. 19 m/s nearer, the car's own speed: it stands. No nearer: it drives ahead.
-            isComing = coming.update(1, 80f - 4f * k, own, t)
-            isParked = parked.update(1, 80f - 1.9f * k, own, t)
-            isAhead = ahead.update(1, 30f + (if (k % 2 == 0) 0.5f else -0.5f), own, t)
+            isComing = coming.update(1, 80f - 4f * k, 0f, own, t)
+            isParked = parked.update(1, 80f - 1.9f * k, -3.5f, own, t)
+            isAhead = ahead.update(1, 30f + (if (k % 2 == 0) 0.5f else -0.5f), 0f, own, t)
         }
         assertTrue(isComing)
         assertFalse(isParked)
@@ -195,5 +195,43 @@ class RoadPictureTest {
         val label = shapes.last() as RoadShape.Label
         assertEquals("10 m", label.text)
         assertEquals(500f, label.x, 0.5f)
+    }
+
+    @Test
+    fun inTheOtherLaneAVehicleIsSeenToComeSooner() {
+        val left = Oncoming()
+        val mine = Oncoming()
+        var l = false
+        var m = false
+        // 25 m/s nearer at 19 m/s: after four frames told in the other lane, not yet in the car's own.
+        for (k in 0..3) {
+            l = left.update(1, 80f - 2.5f * k, -3.5f, 19f, k * 100L)
+            m = mine.update(1, 80f - 2.5f * k, 0f, 19f, k * 100L)
+        }
+        assertTrue(l)
+        assertFalse(m)
+    }
+
+    @Test
+    fun aTallCarIsAVanOnceItsOutlineHasSaidSo() {
+        val shapes = Oncoming()
+        assertFalse(shapes.tall(1, 1.1f))
+        shapes.update(1, 30f, 0f, 19f, 0L)
+        assertTrue(shapes.tall(1, 1.05f))
+        shapes.update(2, 30f, 0f, 19f, 0L)
+        assertFalse(shapes.tall(2, 0.8f))
+        // One tall box among a saloon's does not turn it into a van.
+        assertFalse(shapes.tall(2, 1.1f))
+        assertTrue(ThingKind.VAN.vehicle)
+        assertFalse(ThingKind.PERSON.vehicle)
+    }
+
+    @Test
+    fun aLaneSeenAMomentAgoIsKept() {
+        val now = RoadPicture(listOf(Thing(ThingKind.CAR, -3.5f, 30f)))
+        assertEquals(1, now.lanesBeside(-1))
+        assertEquals(0, now.lanesBeside(1))
+        assertEquals(1, RoadPicture(lanesLeft = 1).lanesBeside(-1))
+        assertEquals(0, RoadPicture(lanesLeft = 1).lanesNow(-1))
     }
 }

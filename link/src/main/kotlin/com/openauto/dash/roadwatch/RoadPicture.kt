@@ -20,12 +20,14 @@ enum class ThingKind(val widthM: Float, val heightM: Float) {
     BUS(2.55f, 3.1f),
     MOTORCYCLE(0.8f, 1.6f),
     BICYCLE(0.6f, 1.6f),
+    /** A car as tall as it is wide: a van, a people carrier, a big SUV. The detector calls it a car; its outline says which. */
+    VAN(1.95f, 1.9f),
     PERSON(0.5f, 1.7f),
     /** The housing of three lamps, not its pole. */
     TRAFFIC_LIGHT(0.35f, 1f),
     STOP_SIGN(0.75f, 0.75f);
 
-    val vehicle: Boolean get() = ordinal <= BICYCLE.ordinal
+    val vehicle: Boolean get() = ordinal <= VAN.ordinal
 
     companion object {
         fun of(kind: VehicleKind): ThingKind = valueOf(kind.name)
@@ -233,12 +235,18 @@ class Oncoming {
         var rate = 0f
         var steps = 0
         var towards = false
+        var shape = 0f
     }
 
     private val seen = HashMap<Int, Seen>()
 
-    /** Vehicle [id] is [z] metres ahead at [now] (ms), the car driving at [ownMps]. */
-    fun update(id: Int, z: Float, ownMps: Float, now: Long): Boolean {
+    /**
+     * Vehicle [id] is [z] metres ahead and [x] aside (left negative) at [now] (ms), the car driving at [ownMps].
+     * Left of the car's lane, where the other way's traffic drives, it is taken to come towards the car sooner and on
+     * less: there the box is small and soon gone.
+     */
+    // shortcut: the other way's traffic is taken to be on the left, wrong where one drives on the left; upgrade with the country's side when a tester there asks.
+    fun update(id: Int, z: Float, x: Float, ownMps: Float, now: Long): Boolean {
         seen.values.removeAll { now - it.at > FORGET_MS }
         val s = seen[id] ?: return false.also { seen[id] = Seen(z, now) }
         val dt = (now - s.at) / 1000f
@@ -248,13 +256,28 @@ class Oncoming {
         s.steps++
         s.z = z
         s.at = now
-        if (s.steps >= MIN_STEPS && s.rate < -(ownMps + MARGIN_MPS)) s.towards = true
+        val left = x < -RoadPicture.LANE_M / 2
+        if (s.steps >= (if (left) LEFT_STEPS else MIN_STEPS) && s.rate < -(ownMps + if (left) LEFT_MARGIN_MPS else MARGIN_MPS)) s.towards = true
         return s.towards
+    }
+
+    /**
+     * Whether car [id]'s outline, [ratio] its height over its width, has been a van's rather than a saloon's, over
+     * the frames it was followed (one frame's box shakes). After [update], which starts following it.
+     */
+    fun tall(id: Int, ratio: Float): Boolean {
+        val s = seen[id] ?: return false
+        s.shape = if (s.shape == 0f) ratio else s.shape + (ratio - s.shape) * 0.2f
+        return s.shape > TALL
     }
 
     fun reset() = seen.clear()
 
     private companion object {
+        const val LEFT_STEPS = 3
+        const val LEFT_MARGIN_MPS = 2f
+        /** A saloon's tail is 0.8 as tall as wide, a van's as tall as wide. */
+        const val TALL = 0.95f
         const val FORGET_MS = 2_000L
         const val MIN_DT_S = 0.03f
         const val EASE = 0.3f
@@ -281,10 +304,16 @@ data class RoadPicture(
     val warning: RoadWarning? = null,
     val travelledM: Float = 0f,
     val leadLabel: String? = null,
-    val around: Surroundings? = null
+    val around: Surroundings? = null,
+    /** Lanes beside the car's own that vehicles were seen in a moment ago: the road keeps them, and does not narrow and widen as vehicles pass. */
+    val lanesLeft: Int = 0,
+    val lanesRight: Int = 0
 ) {
     /** The lanes drawn left and right of the car's own: as many as a vehicle was seen in, and no more. */
-    fun lanesBeside(side: Int): Int =
+    fun lanesBeside(side: Int): Int = maxOf(if (side < 0) lanesLeft else lanesRight, lanesNow(side))
+
+    /** As [lanesBeside], by this picture's vehicles alone. */
+    fun lanesNow(side: Int): Int =
         things.filter { it.kind.vehicle && it.x * side > LANE_M / 2 }.maxOfOrNull { ((abs(it.x) + LANE_M / 2) / LANE_M).toInt() }?.coerceAtMost(3) ?: 0
 
     companion object {
