@@ -1190,6 +1190,19 @@ internal object EmbeddedApp {
     fun keptInside(here: Set<String>, other: Set<String>, windows: Set<String>): Set<String> =
         here + (other - windows)
 
+    /** A display with no tile to draw on is looked at this often ([restsHidden]). */
+    private const val REST_CHECK_MS = 5_000L
+
+    /**
+     * Whether an app no tile shows loses its picture, so that Android stops it drawing: parked on the K706,
+     * YouTube Music paused on a page off screen took half a core and a third of the screen composition
+     * (2026-11-30). Never while it [playing] (music must go on with its tile off screen, and Android stops
+     * an app whose display is off), never a navigation app (Google Maps wakes black, and guidance goes on),
+     * never while its picture is [copied] to the second screen.
+     */
+    fun restsHidden(packageName: String, playing: Boolean, copied: Boolean): Boolean =
+        !playing && !copied && packageName !in NavDirections.PACKAGES
+
     /** Closes the displays of the apps not in [keep]; each app closes with its display. */
     fun releaseUnless(keep: Set<String>) {
         val gone = hosts.keys - keep
@@ -1275,6 +1288,36 @@ internal object EmbeddedApp {
          */
         private var spareTexture: SurfaceTexture? = null
         private var spare: Surface? = null
+
+        /** While no tile shows the app: gives or takes its picture as [restsHidden] says. */
+        private var resting: Job? = null
+
+        /** Playing or about to; true when it can't be known (no notification access): the app then keeps its picture. */
+        private fun playing(): Boolean = runCatching {
+            context.getSystemService(android.media.session.MediaSessionManager::class.java)
+                .getActiveSessions(android.content.ComponentName(context, MediaNotificationListenerService::class.java))
+                .any { c ->
+                    c.packageName == packageName && c.playbackState?.state.let {
+                        it == android.media.session.PlaybackState.STATE_PLAYING || it == android.media.session.PlaybackState.STATE_BUFFERING
+                    }
+                }
+        }.getOrDefault(true)
+
+        // shortcut: playing is looked at every REST_CHECK_MS, so music started on a resting app gets its
+        // picture back up to 5 s later; listen to the session instead if an app proves to need its screen to start.
+        private fun restWhileHidden() {
+            if (resting?.isActive == true) return
+            resting = mainScope.launch {
+                while (true) {
+                    delay(REST_CHECK_MS)
+                    val vd = display ?: continue
+                    if (shownSurface != null) return@launch
+                    val rest = restsHidden(packageName, playing(), relay != null)
+                    if (rest && vd.surface != null) vd.surface = null
+                    else if (!rest && vd.surface == null) vd.surface = idlePicture(shownWidth, shownHeight)
+                }
+            }
+        }
 
         /**
          * Draws the app's frames on its tile and on copies of it (the second
@@ -1408,8 +1451,10 @@ internal object EmbeddedApp {
                 shownOn = null
                 shownSurface = null
                 display?.let { it.surface = idlePicture(shownWidth, shownHeight) }
+                restWhileHidden()
                 return
             }
+            resting?.cancel()
             if (next == shownOn && surface === shownSurface &&
                 t.width == shownWidth && t.height == shownHeight && t.dpi == shownDpi
             ) return
@@ -1628,6 +1673,7 @@ internal object EmbeddedApp {
 
         fun release() {
             settling?.cancel()
+            resting?.cancel()
             tiles.clear()
             shownOn = null
             shownSurface = null
