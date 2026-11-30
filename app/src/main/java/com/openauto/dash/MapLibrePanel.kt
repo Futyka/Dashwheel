@@ -178,8 +178,11 @@ fun MapLibrePanel(modifier: Modifier = Modifier, wallpaper: Boolean = false) {
     // A wallpaper under a car standing still barely changes, yet each fix
     // animated it at full pace, and every map frame redrew the whole
     // dashboard over it (a third of the K706's CPU parked): [HIDDEN_FPS] then.
-    val still = wallpaper && !rememberMoving(enabled = wallpaper, demo = false).value
-    val stillNow by rememberUpdatedState(still)
+    // Parked is read for the map in a tile too: its fixes were never held back, so on the K706 it followed
+    // every GPS wander, on screen or on the page beside it, its workers placing labels all the while (2026-11-30).
+    val parked = !rememberMoving(enabled = true, demo = false).value
+    val still = wallpaper && parked
+    val stillNow by rememberUpdatedState(parked)
     LaunchedEffect(pageActive, still) {
         mapView.setMaximumFps(if (!pageActive || still) HIDDEN_FPS else if (wallpaper) WALLPAPER_FPS else Int.MAX_VALUE)
         if (pageActive) mapRef?.triggerRepaint()
@@ -631,7 +634,7 @@ private fun enableLocation(
                 LocationFeed.location.collect { loc ->
                     if (loc == null) return@collect
                     val l = last
-                    if (l != null && still() && loc.distanceTo(l) < STILL_WANDER_M) return@collect
+                    if (l != null && isWander(still(), loc.distanceTo(l), loc.accuracy)) return@collect
                     last = loc
                     runCatching { lc.forceLocationUpdate(shownFix(loc, route(), LocationFeed.headingDeg.value)) }
                     // The first fix: tracking was turned on below with nowhere to fly to
@@ -705,6 +708,13 @@ private const val TRACKING_RESUME_MS = 10_000L
 
 /** A fix this close to the last one shown, with the car standing still, is GPS wander: the map keeps the last. */
 private const val STILL_WANDER_M = 3f
+
+/**
+ * Whether a fix [movedM] from the last one shown is only GPS wander: the car stands [still] and the fix
+ * moved less than its own [accuracyM] says it can be off by (10 m on the K706), [STILL_WANDER_M] at least.
+ */
+internal fun isWander(still: Boolean, movedM: Float, accuracyM: Float): Boolean =
+    still && movedM < maxOf(STILL_WANDER_M, accuracyM)
 
 /** Zoom last set by a pinch on each map; tracking resumes at it instead of the default. */
 private val userZooms = java.util.WeakHashMap<MapLibreMap, Double>()
