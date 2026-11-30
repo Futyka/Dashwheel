@@ -114,6 +114,15 @@ object RoadWatch {
                 if (on && _live.value) PhoneLink.send(KeepClip("hazard"))
             }
         }
+        // The phone starts watching: the driver's own car from behind, for its 3D road.
+        val app = context.applicationContext
+        scope.launch {
+            _live.collect { on ->
+                if (on) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MyCarLook.backPng(app) }?.let {
+                    PhoneLink.send(com.openauto.dash.link.OwnCarBack(java.util.Base64.getEncoder().encodeToString(it)))
+                }
+            }
+        }
         // The scenes stop coming when the phone stops: so do the warnings.
         scope.launch {
             _live.collectLatest { on ->

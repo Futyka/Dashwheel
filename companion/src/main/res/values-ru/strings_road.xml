@@ -30,6 +30,7 @@
     <string name="road_chip_red">Красный свет</string>
     <string name="road_chip_person">Человек впереди</string>
     <string name="road_zoom_hint">Сведите пальцы для масштаба</string>
+    <string name="road_own_car">Показать или скрыть свою машину</string>
     <string name="road_test_video">Проверить на видео</string>
     <string name="road_view_scene">Дорога 3D</string>
     <string name="road_view_camera">Камера</string>

@@ -83,6 +83,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size as GeoSize
@@ -865,6 +866,13 @@ private fun RoadControls(
             }
             if (r != null && recState == RoadRecorder.State.RECORDING) {
                 FilledTonalIconButton(onClick = { r.keep("button") }) { Icon(Icons.Filled.Videocam, contentDescription = stringResource(R.string.rec_keep)) }
+            }
+            // On the 3D road: the driver's own car, shown or left out.
+            if (shown == RoadViewKind.SCENE) {
+                val car by RoadViewChoice.car.collectAsState()
+                FilledTonalIconButton(onClick = { RoadViewChoice.setCar(context, !car) }) {
+                    Icon(Icons.Filled.DirectionsCar, contentDescription = stringResource(R.string.road_own_car), modifier = Modifier.alpha(if (car) 1f else 0.35f))
+                }
             }
             FilledTonalIconButton(onClick = onPlace) { Icon(Icons.Filled.Straighten, contentDescription = stringResource(R.string.road_place_button)) }
             FilledTonalIconButton(onClick = { setDimmed(!dimmed) }) {

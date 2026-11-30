@@ -87,3 +87,12 @@ data class KeepClip(val reason: String) : LinkMessage
 @Serializable
 @SerialName("road_sketch")
 data class RoadSketch(val picture: RoadPicture) : LinkMessage
+
+/**
+ * Head unit → phone, when the phone starts watching the road: the driver's own
+ * car from behind (its car pack's picture, a small PNG, base64), for the
+ * phone's 3D road to show in place of its drawn car.
+ */
+@Serializable
+@SerialName("own_car_back")
+data class OwnCarBack(val png: String) : LinkMessage

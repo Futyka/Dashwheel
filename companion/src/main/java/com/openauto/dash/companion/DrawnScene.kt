@@ -46,6 +46,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.openauto.dash.roadwatch.LightColour
+import com.openauto.dash.roadwatch.OwnCar
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.openauto.dash.roadwatch.RoadLook
 import com.openauto.dash.roadwatch.RoadPainter
 import com.openauto.dash.roadwatch.RoadPicture
@@ -73,13 +78,25 @@ enum class RoadViewKind { CAMERA, DRAWN, SCENE }
 object RoadViewChoice {
     private const val PREFS = "road_watch"
     private const val KEY = "view"
+    private const val KEY_CAR = "own_car"
 
     private val _kind = MutableStateFlow(RoadViewKind.DRAWN)
     val kind: StateFlow<RoadViewKind> = _kind
 
+    private val _car = MutableStateFlow(true)
+    /** The driver's own car shown on the 3D road. */
+    val car: StateFlow<Boolean> = _car
+
     fun load(context: Context) {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
         _kind.value = RoadViewKind.entries.firstOrNull { it.name == saved } ?: RoadViewKind.DRAWN
+        _car.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CAR, true)
+        OwnCarPicture.load(context)
+    }
+
+    fun setCar(context: Context, on: Boolean) {
+        _car.value = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_CAR, on).apply()
     }
 
     /** Shown now, not kept: a test's choice is not the driver's. */
@@ -90,6 +107,27 @@ object RoadViewChoice {
     fun set(context: Context, kind: RoadViewKind) {
         _kind.value = kind
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, kind.name).apply()
+    }
+}
+
+/**
+ * The driver's own car from behind, as the head unit's car pack has it
+ * (OwnCarBack, sent when Road watch starts with the car linked): kept on the
+ * phone, so it shows on later drives and in a test with no car.
+ */
+internal object OwnCarPicture {
+    private const val FILE = "own_car_back.png"
+    private val _picture = MutableStateFlow<android.graphics.Bitmap?>(null)
+    val picture: StateFlow<android.graphics.Bitmap?> = _picture
+
+    fun load(context: Context) {
+        if (_picture.value == null) _picture.value = android.graphics.BitmapFactory.decodeFile(java.io.File(context.filesDir, FILE).path)
+    }
+
+    fun receive(context: Context, png: String) {
+        val bytes = runCatching { java.util.Base64.getDecoder().decode(png) }.getOrNull() ?: return
+        _picture.value = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
+        runCatching { java.io.File(context.filesDir, FILE).writeBytes(bytes) }
     }
 }
 
@@ -119,6 +157,9 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier) {
 
     val latest by rememberUpdatedState(view)
     val motion = remember { SceneMotion() }
+    val showCar by RoadViewChoice.car.collectAsState()
+    val carPicture by OwnCarPicture.picture.collectAsState()
+    val own = if (!showCar) OwnCar.HIDDEN else if (carPicture != null) OwnCar.PICTURE else OwnCar.DRAWN
     val wallMatrix = remember { android.graphics.Matrix() }
     val wallPaint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
     var tick by remember { mutableLongStateOf(0L) }
@@ -143,7 +184,7 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier) {
         ) {
             // Read so each step of the motion paints again.
             tick
-            for (s in RoadPainter.paint(motion.shown(view.picture, label), size.width, size.height, look, zoom)) when (s) {
+            for (s in RoadPainter.paint(motion.shown(view.picture, label), size.width, size.height, look, zoom, own)) when (s) {
                 is RoadShape.Poly -> {
                     val p = s.points
                     val path = Path().apply {
@@ -164,6 +205,10 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier) {
                     // The square photo onto the wall's four corners, as the eye sees them.
                     wallMatrix.setPolyToPoly(WALL_SQUARE, 0, s.points, 0, 4)
                     drawIntoCanvas { it.nativeCanvas.drawBitmap(photo, wallMatrix, wallPaint) }
+                }
+                is RoadShape.Car -> carPicture?.let { car ->
+                    val tall = s.w * car.height / car.width
+                    drawImage(car.asImageBitmap(), dstOffset = IntOffset((s.x - s.w / 2).roundToInt(), (s.y - tall).roundToInt()), dstSize = IntSize(s.w.roundToInt(), tall.roundToInt()))
                 }
                 is RoadShape.Label -> {
                     val text = measurer.measure(s.text, style)

@@ -30,6 +30,7 @@
     <string name="road_chip_red">Semáforo vermelho</string>
     <string name="road_chip_person">Pessoa à frente</string>
     <string name="road_zoom_hint">Aperte para ampliar</string>
+    <string name="road_own_car">Mostrar ou ocultar o seu carro</string>
     <string name="road_test_video">Testar com um vídeo</string>
     <string name="road_view_scene">Estrada 3D</string>
     <string name="road_view_camera">Câmara</string>

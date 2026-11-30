@@ -276,4 +276,19 @@ class RoadPictureTest {
         assertEquals(1, photos(RoadLook.DAY))
         assertEquals(0, photos(RoadLook.NIGHT))
     }
+
+    @Test
+    fun theDriversOwnCarIsDrawnLeftOutOrAPicture() {
+        val road = RoadPicture(listOf(Thing(ThingKind.CAR, 0f, 20f, lead = true)), leadLabel = "20 m")
+        fun shapes(own: OwnCar) = RoadPainter.paint(road, 1600f, 800f, RoadLook.DAY, own = own)
+        assertTrue(shapes(OwnCar.HIDDEN).size < shapes(OwnCar.DRAWN).size)
+        assertEquals(0, shapes(OwnCar.DRAWN).count { it is RoadShape.Car })
+        val car = shapes(OwnCar.PICTURE).filterIsInstance<RoadShape.Car>().single()
+        // In the middle, low on the screen, about a lane's fifth... a car's width wide.
+        assertEquals(800f, car.x, 1f)
+        assertTrue(car.y > 600f && car.w in 120f..220f)
+        // The car's picture goes to the phone as any message does.
+        val sent = com.openauto.dash.link.LinkCodec.encode(com.openauto.dash.link.OwnCarBack("aGk="))
+        assertEquals(com.openauto.dash.link.OwnCarBack("aGk="), com.openauto.dash.link.LinkCodec.decode(sent))
+    }
 }

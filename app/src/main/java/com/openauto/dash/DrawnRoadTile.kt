@@ -88,6 +88,8 @@ internal fun DrawnRoadTile(modifier: Modifier = Modifier) {
                     }
                     // The walls' photos are the phone's: none comes here.
                     is RoadShape.Photo -> Unit
+                    // The tile draws the car: it asks for no picture of it.
+                    is RoadShape.Car -> Unit
                     is RoadShape.Label -> {
                         val text = measurer.measure(s.text, style)
                         val padX = 12.dp.toPx()

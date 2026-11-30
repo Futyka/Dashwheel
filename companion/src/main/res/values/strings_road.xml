@@ -31,6 +31,7 @@
     <string name="road_chip_red">Red light</string>
     <string name="road_chip_person">Person ahead</string>
     <string name="road_zoom_hint">Pinch to zoom</string>
+    <string name="road_own_car">Show or hide your car</string>
     <string name="road_test_video">Test on a video</string>
     <string name="road_view_scene">3D road</string>
     <string name="road_view_camera">Camera</string>

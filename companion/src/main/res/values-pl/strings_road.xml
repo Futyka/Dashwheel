@@ -30,6 +30,7 @@
     <string name="road_chip_red">Czerwone światło</string>
     <string name="road_chip_person">Osoba z przodu</string>
     <string name="road_zoom_hint">Uszczypnij, aby powiększyć</string>
+    <string name="road_own_car">Pokaż lub ukryj swój samochód</string>
     <string name="road_test_video">Wypróbuj na filmie</string>
     <string name="road_view_scene">Droga 3D</string>
     <string name="road_view_camera">Kamera</string>

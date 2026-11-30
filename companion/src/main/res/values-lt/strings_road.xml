@@ -30,6 +30,7 @@
     <string name="road_chip_red">Raudona šviesa</string>
     <string name="road_chip_person">Žmogus priekyje</string>
     <string name="road_zoom_hint">Suimkite, kad priartintumėte</string>
+    <string name="road_own_car">Rodyti arba slėpti savo automobilį</string>
     <string name="road_test_video">Išbandyti su vaizdo įrašu</string>
     <string name="road_view_scene">3D kelias</string>
     <string name="road_view_camera">Kamera</string>

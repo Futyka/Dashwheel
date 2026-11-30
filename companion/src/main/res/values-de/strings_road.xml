@@ -30,6 +30,7 @@
     <string name="road_chip_red">Rote Ampel</string>
     <string name="road_chip_person">Person voraus</string>
     <string name="road_zoom_hint">Zum Zoomen zusammenziehen</string>
+    <string name="road_own_car">Ihr Auto ein- oder ausblenden</string>
     <string name="road_test_video">Mit einem Video testen</string>
     <string name="road_view_scene">3D-Straße</string>
     <string name="road_view_camera">Kamera</string>

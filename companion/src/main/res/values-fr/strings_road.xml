@@ -30,6 +30,7 @@
     <string name="road_chip_red">Feu rouge</string>
     <string name="road_chip_person">Piéton devant</string>
     <string name="road_zoom_hint">Pincez pour zoomer</string>
+    <string name="road_own_car">Afficher ou masquer votre voiture</string>
     <string name="road_test_video">Tester sur une vidéo</string>
     <string name="road_view_scene">Route 3D</string>
     <string name="road_view_camera">Caméra</string>

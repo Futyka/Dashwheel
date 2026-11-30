@@ -6,6 +6,9 @@ import kotlin.math.hypot
 /** The drawn road's two looks: the issue's first picture by day, its second by night. */
 enum class RoadLook { DAY, NIGHT }
 
+/** The driver's own car on the 3D road: left out, drawn as any car, or the screen's own picture of it from behind. */
+enum class OwnCar { HIDDEN, DRAWN, PICTURE }
+
 /** What a screen paints, in its own pixels, in the order given. Colours are ARGB. */
 sealed interface RoadShape {
     /** A filled outline, [points] as x, y pairs; shaded from [argb] at its top to [argbBelow] at its bottom. */
@@ -19,6 +22,8 @@ sealed interface RoadShape {
      * paints nothing: the plain wall is under it.
      */
     class Photo(val points: FloatArray, val id: Long, val wall: Int) : RoadShape
+    /** The screen's picture of the driver's car from behind ([OwnCar.PICTURE]): [w] pixels wide, the middle of its foot at ([x], [y]). */
+    class Car(val x: Float, val y: Float, val w: Float) : RoadShape
 }
 
 /**
@@ -29,13 +34,21 @@ sealed interface RoadShape {
  */
 object RoadPainter {
     /** [zoom]: 1 the usual view; less shows more of the road around the car, more brings the car nearer. */
-    fun paint(picture: RoadPicture, w: Float, h: Float, look: RoadLook, zoom: Float = 1f): List<RoadShape> =
-        Scene(picture, w, h, if (look == RoadLook.DAY) DAY else NIGHT, zoom.coerceIn(0.5f, 2f)).shapes()
+    fun paint(picture: RoadPicture, w: Float, h: Float, look: RoadLook, zoom: Float = 1f, own: OwnCar = OwnCar.DRAWN): List<RoadShape> =
+        Scene(picture, w, h, if (look == RoadLook.DAY) DAY else NIGHT, zoom.coerceIn(0.5f, 2f), own).shapes()
 
     private const val LANE = RoadPicture.LANE_M
     /** The car's tail this far from the eye, and the car this long: things [z] metres ahead stand at ZC + CAR + z. */
     private const val ZC = 20f
     private const val CAR = 4.4f
+    /**
+     * The camera looks from the windscreen, this far behind the car's nose: a distance is the camera's, so on the road
+     * a thing stands that much nearer the drawn car's nose, or every gap would show two metres too long.
+     */
+    private const val NOSE = 1.8f
+
+    /** Where a thing the camera has [z] metres ahead stands, from the eye. */
+    private fun ahead(z: Float): Float = ZC + CAR + maxOf(z - NOSE, 0.5f)
     private const val NEAR = 5f
     private const val FAR = 330f
     /** Things further than this are not drawn. */
@@ -102,7 +115,7 @@ object RoadPainter {
 
     private fun shade(argb: Int, k: Float): Int = mix(argb, if (k > 0) WHITE else BLACK, abs(k))
 
-    private class Scene(val p: RoadPicture, val w: Float, val h: Float, val c: Colours, zoom: Float) {
+    private class Scene(val p: RoadPicture, val w: Float, val h: Float, val c: Colours, zoom: Float, val own: OwnCar) {
         private val out = ArrayList<RoadShape>()
         private val wide = w > h
         private val horizon = h * if (wide) 0.3f else 0.38f
@@ -418,7 +431,7 @@ object RoadPainter {
             val lead = things.firstOrNull { it.lead }
             // The car's way, lit up to the vehicle ahead.
             val from = ZC + CAR + 0.8f
-            val to = ZC + CAR + (lead?.z?.minus(0.6f) ?: 95f)
+            val to = lead?.let { ahead(it.z) - 0.6f } ?: (ZC + CAR + 95f)
             // Strong at the car, fading up the road.
             var a = from
             while (a < to) {
@@ -439,7 +452,7 @@ object RoadPainter {
             for (t in things) standing += t.z to {
                 // Far things fade into the haze; a thing whose distance is a guess is fainter still.
                 val fog = maxOf(((t.z - 40f) / 70f).coerceIn(0f, 0.88f), if (t.sure) 0f else 0.5f)
-                val z = ZC + CAR + maxOf(t.z, 0.5f)
+                val z = ahead(t.z)
                 shift = bend(z)
                 bent = false
                 when (t.kind) {
@@ -452,11 +465,19 @@ object RoadPainter {
                 bent = true
             }
             standing.sortedByDescending { it.first }.forEach { it.second() }
-            vehicle(ThingKind.CAR, (p.offset ?: 0f) * LANE, ZC, c.own, 0f)
+            val x = (p.offset ?: 0f) * LANE
+            when (own) {
+                OwnCar.DRAWN -> vehicle(ThingKind.CAR, x, ZC, c.own, 0f)
+                OwnCar.PICTURE -> {
+                    poly(alpha(c.shadow, 0.34f), x - 1.2f, 0f, ZC - 0.5f, x + 1.2f, 0f, ZC - 0.5f, x + 1.2f, 0f, ZC + CAR, x - 1.2f, 0f, ZC + CAR)
+                    out += RoadShape.Car(sx(x, ZC), sy(0f, ZC), 1.9f * f / ZC)
+                }
+                OwnCar.HIDDEN -> Unit
+            }
             val text = p.leadLabel
             if (lead != null && text != null) {
                 val b = body(lead.kind)
-                val z = ZC + CAR + maxOf(lead.z, 0.5f)
+                val z = ahead(lead.z)
                 out += RoadShape.Label(sx(lead.x, z), sy(maxOf(b.h, b.cabTop) + 0.6f, z), text, alpha(if (danger) c.crit else c.chip, 0.94f), if (danger) WHITE else c.chipText)
             }
             return out
