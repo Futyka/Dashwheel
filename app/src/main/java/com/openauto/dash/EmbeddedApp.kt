@@ -1693,7 +1693,9 @@ internal object EmbeddedApp {
                 val live = found.filterNot { it.empty }
                 val onTile = live.isNotEmpty() && live.all { it.displayId == id && it.visible }
                 val now = SystemClock.elapsedRealtime()
-                val mayReopen = now - startedAt > FRESH_MS && (reopenedAt == 0L || now - reopenedAt > REOPEN_EVERY_MS)
+                // Waze about to be restarted for the wake-up is not closed here first: twice in ten seconds.
+                val mayReopen = now - startedAt > FRESH_MS && (reopenedAt == 0L || now - reopenedAt > REOPEN_EVERY_MS) &&
+                    !WazeWake.restartComing(packageName)
                 // Its stacks listed, its process gone: not running either. Not asked
                 // of an app just started, so one pidof wrong about it can't close it again and again.
                 val gone = live.isNotEmpty() && !(onTile && !black) && now - startedAt > FRESH_MS && processGone()
@@ -1750,7 +1752,7 @@ internal object EmbeddedApp {
             if (display !== vd || blankAndStill() != true) return
             val now = SystemClock.elapsedRealtime()
             if (reopenedAt != 0L && now - reopenedAt < REOPEN_EVERY_MS) return
-            if (settling?.isActive == true) return
+            if (settling?.isActive == true || WazeWake.restartComing(packageName)) return
             Log.w(TAG, "$packageName still blank on its tile: opened afresh")
             settling = scope.launch {
                 reopen(vd)
@@ -1944,6 +1946,8 @@ internal object EmbeddedApp {
         private suspend fun shell(cmd: String, what: String) {
             val out = runGuarded { DockShell.shell(context, cmd) }.getOrElse { "failed: ${it.message}" }
             Log.i(TAG, "$what: ${out.trim()}")
+            // An app closed under the driver is kept in the event log: logcat had dropped it by the time a log was sent.
+            if (cmd.startsWith("am force-stop")) DebugLog.note(context, what)
         }
 
         private suspend fun start(vd: TileDisplay) {
