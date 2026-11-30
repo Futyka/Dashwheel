@@ -65,6 +65,9 @@ object RoadPainter {
     private const val LAMP_OFF = 0xFF3C424E.toInt()
     private const val TYRE = 0xFF15181E.toInt()
     private const val HEADLAMP = 0xFFFFF6D8.toInt()
+    private const val LIT_WINDOW = 0xFFFFE9A8.toInt()
+    /** Windows are drawn on buildings less hazed than this: those within some 70 m. */
+    private const val WINDOWS_FOG = 0.7f
     private const val STOP_RED = 0xFFD42A20.toInt()
     private val LAMPS = intArrayOf(0xFFFF463C.toInt(), 0xFFFFBE28.toInt(), 0xFF3CE182.toInt())
 
@@ -184,7 +187,9 @@ object RoadPainter {
                 area += r[i * 2] * r[j * 2 + 1] - r[j * 2] * r[i * 2 + 1]
             }
             val turn = if (area > 0) 1f else -1f
-            val col = mix(c.block, c.fog, fog)
+            // Dressed as the camera saw it, toned towards the scene so it sits in it; by night only its windows tell.
+            val face = Facades.of(b.look)
+            val col = mix(if (face == null) c.block else mix(face.wall, c.block, if (c.lit) 0.75f else 0.1f), c.fog, fog)
             val walls = ArrayList<Pair<Float, FloatArray>>()
             for (i in 0 until n) {
                 val j = (i + 1) % n
@@ -205,6 +210,23 @@ object RoadPainter {
                 val wall = shade(col, -0.2f + 0.14f * abs(wl[4]))
                 // Lighter towards the roof, where the sky's light falls.
                 shaded(shade(wall, 0.14f), shade(wall, -0.1f), wl[0], 0f, wl[1], wl[2], 0f, wl[3], wl[2], b.height, wl[3], wl[0], b.height, wl[1])
+                // Its windows, storey by storey, on the nearer buildings: far ones are too small to tell.
+                if (face == null || fog > WINDOWS_FOG) continue
+                val len = hypot(wl[2] - wl[0], wl[3] - wl[1])
+                val bays = (len / face.bayM).toInt().coerceAtMost(6)
+                val floors = (b.height / face.floorM).toInt().coerceAtMost(6)
+                val glass = mix(if (c.lit) LIT_WINDOW else face.glass, c.fog, fog)
+                for (fl in 0 until floors) for (k in 0 until bays) {
+                    // By night some are lit, the same ones each frame.
+                    if (c.lit && (fl * 7 + k * 3 + b.id.toInt()) % 3 != 0) continue
+                    val t0 = (k + 0.25f) / bays
+                    val t1 = (k + 0.75f) / bays
+                    val y0 = fl * face.floorM + 1f
+                    val y1 = y0 + face.floorM * 0.45f
+                    val x0 = wl[0] + (wl[2] - wl[0]) * t0; val z0 = wl[1] + (wl[3] - wl[1]) * t0
+                    val x1 = wl[0] + (wl[2] - wl[0]) * t1; val z1 = wl[1] + (wl[3] - wl[1]) * t1
+                    poly(glass, x0, y0, z0, x1, y0, z1, x1, y1, z1, x0, y1, z0)
+                }
             }
             if (b.height < eye) {
                 val roof = FloatArray(n * 3)

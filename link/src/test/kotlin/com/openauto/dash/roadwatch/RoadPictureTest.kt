@@ -234,4 +234,22 @@ class RoadPictureTest {
         assertEquals(1, RoadPicture(lanesLeft = 1).lanesBeside(-1))
         assertEquals(0, RoadPicture(lanesLeft = 1).lanesNow(-1))
     }
+
+    @Test
+    fun aBuildingIsDressedAsTheCameraSawIt() {
+        // Brick is brick, white is white, whatever the exposure did to them a little.
+        assertEquals(4, Facades.nearest(0xA05840))
+        assertEquals(3, Facades.nearest(0xF5F5F5))
+        // Chosen on the mean of several looks, not on the first.
+        val chooser = Facades.Chooser()
+        var look: Int? = null
+        for (k in 0 until 6) {
+            assertNull(look)
+            look = chooser.saw(7L, if (k == 2) 0x8A5A50 else 0xA05840)
+        }
+        assertEquals(4, look)
+        // Dressed, it has windows: more to paint than the plain block.
+        fun shapes(look: Int) = RoadPainter.paint(RoadPicture(around = Surroundings(buildings = listOf(Block(listOf(8f, 20f, 18f, 20f, 18f, 30f, 8f, 30f), 9f, look)))), 1600f, 800f, RoadLook.DAY).size
+        assertTrue(shapes(4) > shapes(0) + 6)
+    }
 }

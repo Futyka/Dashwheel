@@ -228,6 +228,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
 
     @SuppressLint("MissingPermission")
     fun start() {
+        BuildingLooks.load(app)
         val ok = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val lm = app.getSystemService(LocationManager::class.java)
         if (ok && lm != null && locations == null) {
@@ -457,7 +458,29 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                     seen.map { it to GroundPlace.of(it.box, it.kind, band, lane, lanes.carX, hfov, aspect) }.filter { (s, at) -> s.kind != ThingKind.PERSON || at.sure },
                     null, now
                 ),
-                lane.offset, lane.left != null, lane.right != null, warning, travelledM, around = mapAround(speed, now)
+                lane.offset, lane.left != null, lane.right != null, warning, travelledM,
+                around = mapAround(speed, now)?.let { map ->
+                    val half = Math.tan(Math.toRadians(hfov / 2.0)).toFloat()
+                    map.copy(buildings = map.buildings.map { b ->
+                        if (b.id != 0L && BuildingLooks.of(b.id) == 0) {
+                            // Where the map puts it in the camera's picture: its middle, two metres above the camera.
+                            val x = b.ring.filterIndexed { i, _ -> i % 2 == 0 }.average().toFloat()
+                            val z = b.ring.filterIndexed { i, _ -> i % 2 == 1 }.average().toFloat()
+                            val u = lanes.carX + x / (z * 2 * half)
+                            val v = band.horizonY - 2f / (z * 2 * half) / aspect
+                            // Near enough to fill some of the picture, in it, and no vehicle in front of it.
+                            if (z in LOOK_FROM_M..LOOK_TO_M && u in 0.04f..0.96f && v > 0.04f && found.orEmpty().none { u in it.box.left..it.box.right && v in it.box.top..it.box.bottom }) {
+                                var r = 0; var g = 0; var bl = 0
+                                for (dy in -1..1) for (dx in -1..1) {
+                                    val i = Upright.index(((u + dx * 0.01f) * uprightW).toInt().coerceIn(0, uprightW - 1), ((v + dy * 0.01f) * uprightH).toInt().coerceIn(0, uprightH - 1), w, h, rowStride, rotation)
+                                    r += buffer.get(i).toInt() and 255; g += buffer.get(i + 1).toInt() and 255; bl += buffer.get(i + 2).toInt() and 255
+                                }
+                                BuildingLooks.saw(b.id, (r / 9 shl 16) or (g / 9 shl 8) or (bl / 9))
+                            }
+                        }
+                        b.copy(look = BuildingLooks.of(b.id))
+                    })
+                }
             )
             // A lane a vehicle was seen in stays a few seconds after it has gone: the road does not narrow and widen as traffic passes.
             for (k in 0..1) {
@@ -583,6 +606,9 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         /** The drawing goes to the car this often: enough to look alive, light on the link. */
         const val SKETCH_EVERY_MS = 200L
         const val LANES_HOLD_MS = 6_000L
+        /** A building's colour is taken while it is this far ahead: large in the picture, not yet beside the car. */
+        const val LOOK_FROM_M = 12f
+        const val LOOK_TO_M = 70f
         /** Driving steadily on: where the car is in its lane is where the driver keeps it. */
         const val LEARN_KMH = 50f
         /** Signs are looked for on every this many frames: a sign stays in view for a second or more. */

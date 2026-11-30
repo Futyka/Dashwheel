@@ -31,7 +31,11 @@ data class SideRoad(val line: List<Float>, val halfWidth: Float)
 
 /** A building: its outline [ring] as x, z pairs. */
 @Serializable
-data class Block(val ring: List<Float>, val height: Float)
+data class Block(
+    val ring: List<Float>, val height: Float,
+    /** Its wall among [Facades.SAMPLES] (0: plain), and what it is known by from one drive to the next (0: not known). */
+    val look: Int = 0, val id: Long = 0
+)
 
 /**
  * The map around the car, in its frame (x metres right, z metres ahead, the
@@ -159,7 +163,8 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
                 nearest = minOf(nearest, hypot(x, z))
                 ring += round(x); ring += round(z)
             }
-            if (nearest > BUILDINGS_M) null else nearest to Block(ring, b.heightM)
+            // Known by where its outline starts on the map, to the metre.
+            if (nearest > BUILDINGS_M) null else nearest to Block(ring, b.heightM, id = (b.xs[0] * ID_UNITS).toLong() * 31 + (b.ys[0] * ID_UNITS).toLong())
         }.sortedBy { it.first }.take(MAX_BUILDINGS).map { it.second }
 
         return Surroundings(path.map(::round), sides, blocks)
@@ -204,6 +209,8 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
         private const val BEHIND_M = -15f
         private const val AHEAD_M = 260f
         private const val BUILDINGS_M = 220f
+        /** The world is this many steps across for a building's id: under a metre each. */
+        const val ID_UNITS = 67_108_864.0
         /** The nearest buildings drawn and sent to the car. */
         private const val MAX_BUILDINGS = 60
     }
