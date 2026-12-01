@@ -39,6 +39,9 @@ import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
 import com.openauto.dash.link.CarTelemetry
+import com.openauto.dash.link.LinkCodec
+import com.openauto.dash.link.RoadSketch
+import com.openauto.dash.roadwatch.RoadPicture
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -99,6 +102,12 @@ data class ClipInfo(
 ) {
     val video: File get() = File(dir, "clip.mp4")
     val notes: File get() = File(dir, "clip.json")
+    /** The 3D road as it was drawn through the clip, when it was on ([RoadRecorder.picture]). */
+    val road: File get() = File(dir, ROAD_FILE)
+
+    companion object {
+        const val ROAD_FILE = "road.jsonl"
+    }
 }
 
 /** The clips on the phone, and the recorder's switch. */
@@ -214,6 +223,23 @@ class RoadRecorder(context: Context) {
     )
 
     private val samples = ArrayDeque<Sample>()
+
+    /** The 3D road at one moment, and how the camera saw the road then: enough to lay the drawing over the video later. */
+    private class Drawn(val elapsedMs: Long, val picture: RoadPicture, val horizonY: Float, val carX: Float, val hfov: Float)
+
+    private val drawn = ArrayDeque<Drawn>()
+    @Volatile private var drawnAt = 0L
+
+    /** The 3D road Road watch just drew, kept [DRAWN_EVERY_MS] apart: a clip gets those of its minute beside its video. */
+    fun picture(picture: RoadPicture, horizonY: Float, carX: Float, hfov: Float) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - drawnAt < DRAWN_EVERY_MS) return
+        drawnAt = now
+        handler.post {
+            drawn.addLast(Drawn(now, picture, horizonY, carX, hfov))
+            while (now - drawn.first().elapsedMs > RING_MS + AFTER_MS) drawn.removeFirst()
+        }
+    }
     @Volatile private var location: Location? = null
     @Volatile private var locationAt = 0L
     @Volatile private var rotation = 0
@@ -523,6 +549,8 @@ class RoadRecorder(context: Context) {
         }
         val wallAt = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - clip.atMs)
         val rows = samples.filter { it.elapsedMs in (clip.atMs - BEFORE_MS)..(clip.atMs + AFTER_MS) }.toList()
+        val first = clip.segments.first().startMs
+        val roads = drawn.filter { it.elapsedMs in first..clip.segments.last().endMs }
         worker.execute {
             try {
                 val dir = File(RoadClips.dir(app), SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(wallAt)) + "-" + clip.trigger)
@@ -530,6 +558,14 @@ class RoadRecorder(context: Context) {
                 val video = File(dir, "clip.mp4")
                 val part = File(dir, "clip.mp4.part")
                 val durationMs = concat(parts, part)
+                // The 3D road, one line a drawing, timed like the notes' samples: from the video's start.
+                if (roads.isNotEmpty()) File(dir, ClipInfo.ROAD_FILE).bufferedWriter().use { out ->
+                    for (d in roads) {
+                        out.write("{\"offsetMs\":${d.elapsedMs - first},\"horizonY\":${d.horizonY},\"carX\":${d.carX},\"hfov\":${d.hfov},\"sketch\":")
+                        out.write(LinkCodec.encode(RoadSketch(d.picture)).decodeToString())
+                        out.write("}\n")
+                    }
+                }
                 File(dir, "clip.json").writeText(notes(clip, wallAt, durationMs, rows, parts).toString(2))
                 // Listed, shared and fetched by its name: it gets the name only once it is whole, notes beside it.
                 check(part.renameTo(video)) { "could not rename ${part.name}" }
@@ -598,6 +634,8 @@ class RoadRecorder(context: Context) {
         const val BEFORE_MS = 30_000L
         const val AFTER_MS = 30_000L
         const val SAMPLE_MS = 500L
+        /** The 3D road is kept this often: as the car gets it. */
+        const val DRAWN_EVERY_MS = 200L
         /** 1080p at this rate: about 45 MB a minute, plates readable. */
         const val BIT_RATE = 6_000_000
         const val MIN_FREE_BYTES = 400L * 1024 * 1024

@@ -214,7 +214,7 @@ internal fun ClipsCard() {
                             style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted
                         )
                     }
-                    IconButton(onClick = { share(context, listOf(clip.video, clip.notes)) }) {
+                    IconButton(onClick = { share(context, listOf(clip.video, clip.notes, clip.road)) }) {
                         Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.rec_share), tint = CompanionColors.Blue)
                     }
                     TextButton(onClick = { scope.launch(Dispatchers.IO) { RoadClips.delete(context, clip) } }) { Text(stringResource(R.string.rec_delete), color = CompanionColors.Red) }

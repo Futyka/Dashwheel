@@ -23,7 +23,7 @@ import kotlin.concurrent.thread
  * Lets the driver's own computer fetch the kept clips over Tailscale, off
  * until turned on. Only connections reaching this phone on its Tailscale
  * address and carrying the key get an answer: GET /clips lists the clips,
- * GET /clips/<name>/clip.mp4 (or clip.json) sends one, from a byte offset
+ * GET /clips/<name>/clip.mp4 (or clip.json, or road.jsonl: the 3D road drawn through it) sends one, from a byte offset
  * when asked with a Range header, so a fetch cut off on mobile data resumes.
  * GET /cameras says what the phone's cameras can do ([CameraReport]), GET /roadwatch how
  * Road watch last ran ([RoadStats]), GET /signs the signs it tried to read
@@ -38,7 +38,7 @@ object ClipServer {
     private const val KEY_KEY = "key"
     private const val READ_TIMEOUT_MS = 30_000
     private const val MAX_HEADERS = 50
-    private val FILES = setOf("clip.mp4", "clip.json")
+    private val FILES = setOf("clip.mp4", "clip.json", ClipInfo.ROAD_FILE)
 
     private val _on = MutableStateFlow(false)
     val on: StateFlow<Boolean> = _on

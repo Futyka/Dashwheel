@@ -506,6 +506,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             }
             drawn.copy(lanesLeft = lanesHeld[0], lanesRight = lanesHeld[1])
         }
+        // To the recorder, for a clip to hold the drawing beside the video.
+        if (RoadTelemetry.experimental.value) recorder?.picture(picture, band.horizonY, lanes.carX, hfov)
         // To the linked car's Drawn road tile, a few times a second.
         if (RoadTelemetry.experimental.value && now - sketchAt >= SKETCH_EVERY_MS && LinkServer.state.value is LinkState.Connected) {
             sketchAt = now

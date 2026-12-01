@@ -43,6 +43,10 @@ class ClipServerTest {
     fun sendsAClipFile() {
         assertEquals(Route.Send(File(clip, "clip.mp4"), 0), get("/clips/${clip.name}/clip.mp4?k=abc"))
         assertEquals(Route.Send(File(clip, "clip.json"), 0), get("/clips/${clip.name}/clip.json?k=abc"))
+        // The 3D road drawn through it, when the clip has it.
+        assertEquals(Route.Refused("404 Not Found"), get("/clips/${clip.name}/road.jsonl?k=abc"))
+        File(clip, "road.jsonl").writeText("{}")
+        assertEquals(Route.Send(File(clip, "road.jsonl"), 0), get("/clips/${clip.name}/road.jsonl?k=abc"))
     }
 
     @Test
