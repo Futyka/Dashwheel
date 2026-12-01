@@ -54,6 +54,20 @@ data class Surroundings(
     /** The car is off the road: no road is its own (no [path]), all the map is where it stands around the car. */
     val offRoad: Boolean = false
 ) {
+    /** How far right the car's road has bent [ahead] metres on, along its [path]; none without one. */
+    fun bendAt(ahead: Float): Float {
+        if (path.size < 4 || ahead <= 0f) return 0f
+        var i = 0
+        while (true) {
+            val x0 = path[i]; val z0 = path[i + 1]; val x1 = path[i + 2]; val z1 = path[i + 3]
+            // Turning back on itself (a hairpin): no further than where it turns.
+            if (z1 <= z0) return x0
+            val last = i + 4 >= path.size
+            if (ahead <= z1 || last) return x0 + (x1 - x0) * ((ahead - z0) / (z1 - z0)).coerceAtMost(if (last) 4f else 1f)
+            i += 2
+        }
+    }
+
     /**
      * The same map once the car has driven [m] metres on: for the moment the map drops out (the GPS between two
      * roads at a junction, a tile still coming), so the road keeps its bend rather than snapping straight.

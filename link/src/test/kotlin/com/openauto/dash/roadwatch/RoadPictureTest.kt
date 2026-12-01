@@ -203,10 +203,10 @@ class RoadPictureTest {
         val mine = Oncoming()
         var l = false
         var m = false
-        // 25 m/s nearer at 19 m/s: after three steps told in the other lane, not yet in the car's own.
+        // 30 m/s nearer at 19 m/s: after three steps told in the other lane, not yet in the car's own.
         for (k in 0..3) {
-            l = left.update(1, 60f - 5f * k, -3.5f, 19f, k * 200L)
-            m = mine.update(1, 60f - 5f * k, 0f, 19f, k * 200L)
+            l = left.update(1, 44f - 6f * k, -3.5f, 19f, k * 200L)
+            m = mine.update(1, 44f - 6f * k, 0f, 19f, k * 200L)
         }
         assertTrue(l)
         assertFalse(m)
@@ -411,7 +411,7 @@ class RoadPictureTest {
             val t = k * 100L
             o.update(1, 40f - k, 3.5f, 10f, t)
             o.update(2, 30f - 0.1f * k, 3.5f, 10f, t)
-            o.update(3, 60f - 2.5f * k, -3.5f, 10f, t)
+            o.update(3, 44f - 2.5f * k, -3.5f, 10f, t)
         }
         assertFalse(o.drives(1, 10f))
         assertTrue(o.drives(2, 10f))
@@ -484,5 +484,31 @@ class RoadPictureTest {
         // The road, its two edges and its lit way are gone; the map's road beside the car park is still there.
         assertTrue(polys(Surroundings(roads = side, offRoad = true)) < polys(Surroundings(path = listOf(0f, 0f, 0f, 100f), roads = side)) - 3)
         assertTrue(polys(Surroundings(roads = side, offRoad = true)) > polys(Surroundings(offRoad = true)))
+    }
+
+    @Test
+    fun fromTheDrivesOf20261201ParkedCarsStandAndATruckComes() {
+        fun share(own: Float, seen: List<Pair<Int, Float>>): Float {
+            val o = Oncoming()
+            return seen.count { (t, z) -> o.update(1, z, -3.5f, own, t.toLong()) } / seen.size.toFloat()
+        }
+        // Waiting at a red light, a car parked across the junction, 45 m off: its distance jumps by 8 m in a step.
+        assertEquals(0f, share(0f, listOf(
+            56638 to 46.8f, 56871 to 44.7f, 57091 to 45.3f, 57319 to 44.9f, 57553 to 45.1f, 57782 to 45.0f, 58004 to 44.3f, 58233 to 42.3f,
+            58923 to 34.8f, 59154 to 41.9f, 59388 to 45.0f, 59620 to 45.5f, 59857 to 45.1f, 60072 to 44.7f, 60299 to 44.8f, 60539 to 45.9f,
+            60772 to 49.6f, 60996 to 46.8f, 61206 to 45.9f, 61418 to 45.5f, 61642 to 44.9f, 61877 to 45.2f, 62100 to 45.8f, 62341 to 46.8f,
+            62573 to 46.7f, 63048 to 38.5f, 63262 to 44.0f, 63497 to 46.1f, 63727 to 47.4f, 63958 to 46.4f, 64190 to 46.4f, 64423 to 45.6f
+        )), 0f)
+        // A car parked on the left kerb, passed at 36 km/h: from 70 m to 44 m its distance fell at three times that.
+        assertTrue(share(10f, listOf(
+            22357 to 83.9f, 22561 to 82.0f, 23147 to 70.5f, 23446 to 68.4f, 23649 to 66.6f, 23854 to 68.5f, 24146 to 58.7f, 24351 to 50.2f,
+            24654 to 43.9f, 24945 to 49.3f, 25151 to 50.7f, 25749 to 40.7f, 26043 to 32.7f, 26256 to 34.1f, 26457 to 37.2f, 26665 to 36.8f,
+            26869 to 36.9f, 27169 to 34.6f, 27384 to 33.7f, 27588 to 31.8f, 27795 to 29.9f, 28096 to 28.8f, 28310 to 27.7f, 28517 to 25.2f,
+            28723 to 23.3f, 28930 to 21.8f, 29131 to 20.4f, 29339 to 18.5f, 29556 to 16.6f, 29770 to 14.5f, 29974 to 12.4f, 30181 to 10.7f
+        )) < 0.1f)
+        // A truck that came, in sight for under two seconds: told for most of them.
+        assertTrue(share(8.8f, listOf(
+            16086 to 45.0f, 16312 to 39.3f, 16528 to 34.5f, 16749 to 30.1f, 16959 to 24.8f, 17179 to 19.4f, 17387 to 14.9f, 17608 to 11.2f, 17826 to 7.8f
+        )) > 0.6f)
     }
 }

@@ -92,4 +92,13 @@ class RoadMapTest {
         assertNull(around(0f, east = -60.0))
         assertTrue(assertNotNullAnd(map.around(lat, lon - 60.0 * unit * 360, 0f, off = true)).offRoad)
     }
+
+    @Test
+    fun theRoadsBendIsReadOffItsPath() {
+        // Straight for 20 m, then 10 m to the left over the next 20.
+        val s = Surroundings(path = listOf(0f, 0f, 0f, 20f, -10f, 40f))
+        assertEquals(0f, s.bendAt(10f), 0f)
+        assertEquals(-5f, s.bendAt(30f), 0.01f)
+        assertEquals(0f, Surroundings().bendAt(30f), 0f)
+    }
 }

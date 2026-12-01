@@ -461,35 +461,40 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             // At a desk the speed is a guess, and the video's car may well drive slower: half of it, so a car that comes is not
             // taken for a parked one.
             val ownMps = (speed ?: 0f) / 3.6f * if (desk) 0.5f else 1f
+            val mapNow = mapAround(speed, now)
             val drawn = RoadPicture(
                 placed.map { p ->
                     // Aside by the lane's own lines where they are seen: the bearing times the distance puts a car a lane off
                     // as soon as the camera is turned a little. The vehicle the warnings follow is in the lane by definition.
                     val lined = boxes[p.id]?.let { GroundPlace.aside(it.box, band, lane) }
-                    val side = lined ?: if (p.lead) 0f else p.sideM
+                    // Straight on where the map's road has bent well away, it stands beside the road (in a drive, on a verge):
+                    // not the vehicle ahead, and drawn where it stands rather than on the bend.
+                    val bend = if (p.lead && lined == null) mapNow?.bendAt(p.aheadM) ?: 0f else 0f
+                    val leads = p.lead && kotlin.math.abs(bend) <= OFF_BEND_M
+                    val side = lined ?: if (leads) 0f else if (p.lead) -bend else p.sideM
                     // The vehicle ahead is taken to come only when it closes much faster than a stopped one would.
                     // Turned across the road (crossing, turning off, parked aslant), by how wide its outline is.
                     val kind = ThingKind.of(p.kind)
                     val turn = boxes[p.id]?.let { oncoming.turn(p.id, kind, it.box.width / (it.box.height * aspect) * kind.heightM, side, p.aheadM, now) } ?: 0f
                     // Its distance was read off its width as a tail's: turned, it shows more, and is that much further.
-                    val wider = if (p.lead) 1f else com.openauto.dash.roadwatch.Turned.wider(kind, turn)
+                    val wider = if (leads) 1f else com.openauto.dash.roadwatch.Turned.wider(kind, turn)
                     val ahead = p.aheadM * wider
                     // Aside by its bearing, it is that much further aside too: a bus side-on across a car park is not in the car's lane.
                     val aside = if (lined == null) side * wider else side
                     // Off the road, in a car park, nothing is traffic: none comes, none is the vehicle ahead.
-                    val towards = oncoming.update(p.id, ahead, aside, if (p.lead) (speed ?: 0f) / 3.6f * 1.5f else ownMps, now) && !offRoad
+                    val towards = oncoming.update(p.id, ahead, aside, if (leads) (speed ?: 0f) / 3.6f * 1.5f else ownMps, now) && !offRoad
                     val van = p.kind == VehicleKind.CAR && boxes[p.id]?.let { oncoming.tall(p.id, it.box.height / it.box.width * aspect, it.box.left < 0.01f || it.box.right > 0.99f) } == true
                     // One that comes drives the other lane, wherever its small far box seemed to stand; it is not the vehicle ahead.
                     // (Not one seen side-on: it crosses the road where it is.)
                     val lane = towards && kotlin.math.abs(turn) < 0.5f
-                    Thing(if (van) ThingKind.VAN else kind, if (lane) minOf(aside, -RoadPicture.LANE_M) else aside, ahead, lead = p.lead && !towards && !offRoad, oncoming = towards, turn = turn, id = p.id)
+                    Thing(if (van) ThingKind.VAN else kind, if (lane) minOf(aside, -RoadPicture.LANE_M) else aside, ahead, lead = leads && !towards && !offRoad, oncoming = towards, turn = turn, id = p.id)
                 } + things.update(
                     // A person whose height and feet give different distances is not one to draw on the road.
                     seen.map { it to GroundPlace.of(it.box, it.kind, band, lane, lanes.carX, hfov, aspect) }.filter { (s, at) -> s.kind != ThingKind.PERSON || at.sure },
                     null, now
                 ),
                 lane.offset, lane.left != null, lane.right != null, warning, travelledM,
-                around = mapAround(speed, now)?.let { map ->
+                around = mapNow?.let { map ->
                     val half = Math.tan(Math.toRadians(hfov / 2.0)).toFloat()
                     val view = WallPhoto.View(lanes.carX, band.horizonY, half, aspect)
                     // A photo only by day and while the GPS knows where the car is and which way it heads.
@@ -690,6 +695,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val FIX_FRESH_MS = 5_000L
         /** Off the road: this much further from its middle than the road is wide and the GPS unsure, slower than this, for this long. */
         const val OFF_ROAD_M = 8f
+        /** The road bent this far from straight on, a lane and a half: what the camera has straight ahead there is not on it. */
+        const val OFF_BEND_M = 5.25f
         const val OFF_ROAD_KMH = 20f
         const val OFF_ROAD_AFTER_MS = 2_000L
         const val MOVING_MPS = 2f

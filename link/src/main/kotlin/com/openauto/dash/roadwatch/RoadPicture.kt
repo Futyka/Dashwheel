@@ -272,6 +272,7 @@ class Oncoming {
     private class Seen(var z: Float, var at: Long) {
         var rate = 0f
         var steps = 0
+        val last = FloatArray(5)
         var towards = false
         var shape = 0f
         var side = Float.NaN
@@ -299,13 +300,17 @@ class Oncoming {
         s.at = now
         // Far off its box is a few pixels wide and its distance jumps by tens of metres: nothing is told from that.
         if (z > JUDGE_WITHIN_M) return s.towards
-        s.rate = if (s.steps == 0) rate else s.rate + (rate - s.rate) * EASE
+        // The middle one of the last steps: one wild step, as when it first comes into sight, does not hang on.
+        s.last[s.steps % s.last.size] = rate
         s.steps++
+        s.rate = s.last.copyOf(minOf(s.steps, s.last.size)).sorted().let { it[it.size / 2] }
         val left = x < -RoadPicture.LANE_M / 2
-        val margin = if (left) LEFT_MARGIN_MPS else MARGIN_MPS
+        // Its distance is read off a box a few pixels high, so it shakes with the distance squared: further off, more is asked.
+        val margin = (if (left) LEFT_MARGIN_MPS else MARGIN_MPS) + z * z * SHAKE
         // Taken back when it turns out to near no faster than a standing thing: a parked car's first shaky steps are not for good.
         if (s.steps >= (if (left) LEFT_STEPS else MIN_STEPS)) {
-            if (s.rate < -(ownMps + margin)) s.towards = true else if (s.rate > -(ownMps + margin / 2)) s.towards = false
+            // Not on the memory of a first wild step alone: this step has to near faster than a standing thing too.
+            if (s.rate < -(ownMps + margin) && rate < -(ownMps + margin / 2)) s.towards = true else if (s.rate > -(ownMps + margin / 2)) s.towards = false
         }
         return s.towards
     }
@@ -361,7 +366,8 @@ class Oncoming {
         const val TELLING_MPS = 4f
         const val DRIVES_MPS = 3f
         const val LEFT_MARGIN_MPS = 4f
-        const val JUDGE_WITHIN_M = 60f
+        const val JUDGE_WITHIN_M = 45f
+        const val SHAKE = 1 / 250f
         /** A saloon's tail is 0.8 as tall as wide, a van's as tall as wide. */
         const val TALL = 0.95f
         const val FORGET_MS = 2_000L

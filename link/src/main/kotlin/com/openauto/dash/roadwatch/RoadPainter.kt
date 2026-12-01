@@ -147,20 +147,7 @@ object RoadPainter {
         private var bent = true
 
         /** How far right the car's lane has bent, a scene z from the eye. */
-        private fun bend(z: Float): Float {
-            val path = path ?: return 0f
-            val ahead = z - ZC - CAR
-            if (!bent || ahead <= 0f) return 0f
-            var i = 0
-            while (true) {
-                val x0 = path[i]; val z0 = path[i + 1]; val x1 = path[i + 2]; val z1 = path[i + 3]
-                // Turning back on itself (a hairpin): drawn no further than where it turns.
-                if (z1 <= z0) return x0
-                val last = i + 4 >= path.size
-                if (ahead <= z1 || last) return x0 + (x1 - x0) * ((ahead - z0) / (z1 - z0)).coerceAtMost(if (last) 4f else 1f)
-                i += 2
-            }
-        }
+        private fun bend(z: Float): Float = if (bent) p.around?.bendAt(z - ZC - CAR) ?: 0f else 0f
 
         /** What stands on the car's road is moved aside whole by the bend where it stands, not bent along its length. */
         private var shift = 0f
