@@ -213,6 +213,11 @@ internal object ReverseView {
      */
     val secondScreen: StateFlow<ReverseLayout?> = _secondScreen.asStateFlow()
 
+    /** For a report: a reverse with no picture of Dashwheel's is this view off, or its own camera off, as often as a fault. */
+    fun describe(): String =
+        "${if (_on.value) "on" else "off"}, layout ${_layout.value}, own camera ${_ownCamera.value}, " +
+            "car app's lines hidden ${_hideStock.value}, second screen ${_secondScreen.value ?: "its page"}, shown now ${_covering.value}"
+
     private val _radarLook = MutableStateFlow(ReverseRadarLook.GROUND)
     val radarLook: StateFlow<ReverseRadarLook> = _radarLook.asStateFlow()
 
