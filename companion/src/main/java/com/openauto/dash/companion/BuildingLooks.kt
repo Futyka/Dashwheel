@@ -111,3 +111,39 @@ internal object BuildingWalls {
         return null
     }
 }
+
+/**
+ * The lanes the 3D road learned each stretch of road to have ([com.openauto.dash.roadwatch.LaneLearner]), kept on the
+ * phone: the next drive there starts with them. A stretch is a square of the map some 100 m across, by which of eight
+ * ways the car heads through it (the other way has the same lanes on the other side).
+ */
+// shortcut: every stretch ever learned is kept (a few bytes each), upgrade to dropping the oldest when a tester's phone holds tens of thousands.
+internal object RoadLanes {
+    private var prefs: SharedPreferences? = null
+    private val known = HashMap<String, Int>()
+
+    @Synchronized
+    fun load(context: Context) {
+        if (prefs != null) return
+        val p = context.applicationContext.getSharedPreferences("road_lanes", Context.MODE_PRIVATE)
+        for ((k, v) in p.all) known[k] = v as? Int ?: continue
+        prefs = p
+    }
+
+    fun sector(bearingDeg: Float): Int = (((bearingDeg % 360 + 360) % 360 + 22.5f) / 45f).toInt() % 8
+
+    fun key(lat: Double, lon: Double, bearingDeg: Float): String = "${Math.round(lat * 1000)}_${Math.round(lon * 1000)}_${sector(bearingDeg)}"
+
+    /** The lanes left and right of the car's own on this stretch, when it was driven before. */
+    @Synchronized
+    fun of(key: String): Pair<Int, Int>? = known[key]?.let { it / 4 to it % 4 }
+
+    @Synchronized
+    fun learned(key: String, left: Int, right: Int) {
+        val v = left * 4 + right
+        // More lanes than known: kept at once. Fewer: only what the learner still holds after its long fade.
+        if (known[key] == v) return
+        known[key] = v
+        prefs?.edit()?.putInt(key, v)?.apply()
+    }
+}

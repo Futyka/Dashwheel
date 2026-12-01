@@ -380,4 +380,43 @@ class RoadPictureTest {
         assertFalse(RoadPicture(listOf(light.copy(light = LightColour.RED))).greenAhead)
         assertFalse(RoadPicture(listOf(light.copy(z = 120f))).greenAhead)
     }
+
+    @Test
+    fun theRoadsLanesAreLearnedFromWhereTrafficDrives() {
+        val learner = LaneLearner()
+        val beside = listOf(Thing(ThingKind.CAR, 3.5f, 20f))
+        // A glimpse of a car to the right is not a lane; a second and a half of it is.
+        for (t in 0L..1_000L step 100) learner.update(beside, t)
+        assertEquals(0, learner.lanes(1))
+        for (t in 1_100L..2_000L step 100) learner.update(beside, t)
+        assertEquals(1, learner.lanes(1))
+        assertEquals(0, learner.lanes(-1))
+        // It is still there a minute after the car has gone, and the drawing takes it over what stands there now.
+        for (t in 2_100L..62_000L step 100) learner.update(emptyList(), t)
+        assertEquals(1, learner.lanes(1))
+        assertEquals(1, RoadPicture(lanesRight = learner.lanes(1), lanesLearned = true, around = Surroundings(halfWidth = 2f)).lanesBeside(1))
+        assertEquals(0, RoadPicture(listOf(Thing(ThingKind.CAR, -3.5f, 20f)), lanesLearned = true).lanesBeside(-1))
+        // A stretch driven before starts with its lanes; another road with none.
+        learner.reset()
+        assertEquals(0, learner.lanes(1))
+        learner.known(1, 0)
+        assertEquals(1, learner.lanes(-1))
+    }
+
+    @Test
+    fun aParkedCarIsToldFromOneThatDrives() {
+        val o = Oncoming()
+        // At 10 m/s: one nears as fast as the car drives (it stands), one keeps its distance (it drives), one comes.
+        for (k in 0..8) {
+            val t = k * 100L
+            o.update(1, 40f - k, 3.5f, 10f, t)
+            o.update(2, 30f - 0.1f * k, 3.5f, 10f, t)
+            o.update(3, 60f - 2.5f * k, -3.5f, 10f, t)
+        }
+        assertFalse(o.drives(1, 10f))
+        assertTrue(o.drives(2, 10f))
+        assertTrue(o.drives(3, 10f))
+        // Standing oneself, a queue and a row of parked cars look alike: nothing is told.
+        assertFalse(o.drives(2, 0f))
+    }
 }

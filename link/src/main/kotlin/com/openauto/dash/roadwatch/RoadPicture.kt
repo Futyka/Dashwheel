@@ -263,6 +263,15 @@ class Oncoming {
     }
 
     /**
+     * Whether vehicle [id] drives rather than stands (parked, or stopped in a queue): it comes towards the car, or it
+     * nears the car slower than a standing thing would. Not told while the car itself is slow: then all look alike.
+     */
+    fun drives(id: Int, ownMps: Float): Boolean {
+        val s = seen[id] ?: return false
+        return s.towards || (ownMps >= TELLING_MPS && s.steps >= MIN_STEPS && s.rate > -ownMps + DRIVES_MPS)
+    }
+
+    /**
      * Whether car [id]'s outline, [ratio] its height over its width, has been a van's rather than a saloon's, over
      * the frames it was followed (one frame's box shakes). After [update], which starts following it.
      */
@@ -276,6 +285,9 @@ class Oncoming {
 
     private companion object {
         const val LEFT_STEPS = 3
+        /** Slower than this, the car cannot tell a parked vehicle from one that drives; and one drives that moves this fast. */
+        const val TELLING_MPS = 4f
+        const val DRIVES_MPS = 3f
         const val LEFT_MARGIN_MPS = 2f
         /** A saloon's tail is 0.8 as tall as wide, a van's as tall as wide. */
         const val TALL = 0.95f
@@ -286,6 +298,50 @@ class Oncoming {
         const val MIN_STEPS = 4
         /** Faster than the car's own speed by this much: something that moves towards it, not something parked. */
         const val MARGIN_MPS = 6f
+    }
+}
+
+/**
+ * How many lanes the road has beside the car's own, learned from where traffic drives: for roads with no lines on
+ * them, and none in the map. A lane is one a vehicle was seen to drive in for [NEED_S] seconds in all; it stays long
+ * after the traffic has gone, and fades only slowly while none uses it.
+ */
+class LaneLearner {
+    private val seconds = Array(2) { FloatArray(MAX) }
+    private var at = 0L
+
+    /** [driving]: the vehicles seen to drive in the frame at [now] (ms), parked ones left out. */
+    fun update(driving: List<Thing>, now: Long) {
+        val dt = (now - at).coerceIn(0L, 300L) / 1000f
+        at = now
+        val seen = RoadPicture(driving)
+        for (s in 0..1) {
+            val n = seen.lanesNow(if (s == 0) -1 else 1)
+            // Once seen long enough it is a lane for good: counted full, so it lasts its whole fade.
+            for (k in 0 until MAX) seconds[s][k] = if (k < n) (seconds[s][k] + dt).let { if (it >= NEED_S) KEEP_S else it } else maxOf(seconds[s][k] - dt * FADE, 0f)
+        }
+    }
+
+    /** The lanes on [side] (-1 left, 1 right) of the car's own. */
+    fun lanes(side: Int): Int = (MAX downTo 1).firstOrNull { seconds[if (side < 0) 0 else 1][it - 1] >= NEED_S } ?: 0
+
+    /** A stretch of road driven before had [left] and [right] lanes: they are there from the start. */
+    fun known(left: Int, right: Int) {
+        for (k in 0 until MAX) {
+            if (k < left) seconds[0][k] = KEEP_S
+            if (k < right) seconds[1][k] = KEEP_S
+        }
+    }
+
+    /** Another road: nothing learned on the last one holds. */
+    fun reset() = seconds.forEach { it.fill(0f) }
+
+    private companion object {
+        const val MAX = 3
+        const val NEED_S = 1.5f
+        /** A lane counts for this much, and unused it fades at a thirtieth of the pace: it lasts over two minutes without traffic. */
+        const val KEEP_S = 6f
+        const val FADE = 1 / 30f
     }
 }
 
@@ -308,10 +364,13 @@ data class RoadPicture(
     val around: Surroundings? = null,
     /** Lanes beside the car's own that vehicles were seen in a moment ago: the road keeps them, and does not narrow and widen as vehicles pass. */
     val lanesLeft: Int = 0,
-    val lanesRight: Int = 0
+    val lanesRight: Int = 0,
+    /** [lanesLeft] and [lanesRight] are learned from where traffic drives ([LaneLearner]): the road has those, whatever stands beside it now. */
+    val lanesLearned: Boolean = false
 ) {
     /** The lanes drawn left and right of the car's own: as many as a vehicle was seen in, and no more. */
     fun lanesBeside(side: Int): Int {
+        if (lanesLearned) return if (side < 0) lanesLeft else lanesRight
         val left = maxOf(lanesLeft, lanesNow(-1))
         val right = maxOf(lanesRight, lanesNow(1))
         // No more than the map's road has room for (its class's width: a street two lanes, a main road three), the left first.

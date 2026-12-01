@@ -170,9 +170,10 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     private var travelledM = 0f
     /** A test with the phone standing still: a video is watched, not the road. */
     private var desk = false
-    /** The lanes beside the car's own, left and right, and when a vehicle was last seen in them. */
-    private val lanesHeld = IntArray(2)
-    private val lanesAt = LongArray(2)
+    /** The lanes beside the car's own, learned from where traffic drives, and the stretch of road they are of. */
+    private val laneLearner = com.openauto.dash.roadwatch.LaneLearner()
+    private var lanesCell: String? = null
+    private var lanesSector = -1
     private var frameAt = 0L
     private var sketchAt = 0L
     private var locations: LocationManager? = null
@@ -231,6 +232,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     fun start() {
         BuildingLooks.load(app)
         BuildingWalls.load(app)
+        RoadLanes.load(app)
         val ok = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val lm = app.getSystemService(LocationManager::class.java)
         if (ok && lm != null && locations == null) {
@@ -260,6 +262,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         leads.forget()
         things.reset()
         oncoming.reset()
+        laneLearner.reset()
+        lanesCell = null
         beeper?.release()
         beeper = null
         shownWarning = null
@@ -506,15 +510,20 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                     })
                 }.let { steadied(it, lane, Math.tan(Math.toRadians(hfov / 2.0)).toFloat(), speed, now) }
             )
-            // A lane a vehicle was seen in stays a few seconds after it has gone: the road does not narrow and widen as traffic passes.
-            for (k in 0..1) {
-                val n = drawn.lanesNow(if (k == 0) -1 else 1)
-                if (n >= lanesHeld[k] || now - lanesAt[k] > LANES_HOLD_MS) {
-                    lanesHeld[k] = n
-                    lanesAt[k] = now
-                }
+            // The road's lanes, with or without lines on it: where vehicles were seen to drive, remembered by stretch of road.
+            val heading = bearing
+            val cell = if (desk || heading == null) null else fix?.let { RoadLanes.key(it.latitude, it.longitude, heading) }
+            if (cell != null && cell != lanesCell) {
+                // Turned onto another road: what the last one had does not hold here.
+                val sector = RoadLanes.sector(heading!!)
+                if (sector != lanesSector) laneLearner.reset()
+                lanesSector = sector
+                lanesCell = cell
+                RoadLanes.of(cell)?.let { laneLearner.known(it.first, it.second) }
             }
-            drawn.copy(lanesLeft = lanesHeld[0], lanesRight = lanesHeld[1])
+            laneLearner.update(drawn.things.filter { it.kind.vehicle && (it.oncoming || oncoming.drives(it.id, ownMps)) }, now)
+            if (cell != null) RoadLanes.learned(cell, laneLearner.lanes(-1), laneLearner.lanes(1))
+            drawn.copy(lanesLeft = laneLearner.lanes(-1), lanesRight = laneLearner.lanes(1), lanesLearned = true)
         }
         // To the recorder, for a clip to hold the drawing beside the video.
         if (RoadTelemetry.experimental.value) recorder?.picture(picture, band.horizonY, lanes.carX, hfov)
@@ -656,7 +665,6 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val MOVING_MPS = 2f
         /** The drawing goes to the car this often: enough to look alive, light on the link. */
         const val SKETCH_EVERY_MS = 200L
-        const val LANES_HOLD_MS = 6_000L
         /** The map dropped out: the last one is kept this long, moved on with the car. */
         const val MAP_HOLD_MS = 4_000L
         /** How fast the drawn bend follows the lane lines' lean, and the lean under which the road is drawn straight. */
