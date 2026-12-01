@@ -2,7 +2,12 @@ package com.openauto.dash.roadwatch
 
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.sin
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.math.tan
@@ -168,6 +173,8 @@ data class Thing(
     val lead: Boolean = false,
     /** A vehicle coming towards the car: drawn facing it. */
     val oncoming: Boolean = false,
+    /** How far a vehicle is turned off the road's direction, radians, its nose to the right when positive: 0 seen from behind (or in front), a quarter turn seen side-on. */
+    val turn: Float = 0f,
     /** The same from frame to frame while the thing is followed, for a screen to move it smoothly; 0 when not followed. */
     val id: Int = 0
 )
@@ -227,6 +234,36 @@ class ThingTracker {
 }
 
 /**
+ * How far a vehicle is turned off the road's direction, from how wide its outline is: seen from behind it is as wide
+ * as its tail, side-on as wide as it is long, and between the two as wide as both show.
+ */
+object Turned {
+    /**
+     * Radians, 0 to a quarter turn. [wideM]: the outline's width, metres (its width over its height in the frame,
+     * times the kind's height: no distance needed); [x], [z]: where it stands.
+     */
+    fun of(kind: ThingKind, wideM: Float, x: Float, z: Float): Float {
+        val w = kind.widthM
+        val l = RoadPainter.lengthM(kind)
+        // Beside the car's way, one that drives straight shows its flank too: no turn in that.
+        val flank = (abs(x) - w / 2).coerceAtLeast(0f) * l / (z + l)
+        // A lorry's height says little (a pickup is one to the detector): only plainly wider counts.
+        if (wideM < flank + w * if (l > 8f) 1.8f else MIN_WIDER) return 0f
+        val by = (asin((wideM / hypot(w, l)).coerceAtMost(1f)) - atan2(w, l)).coerceAtLeast(0f)
+        // Half turned it is as wide as side-on: as wide as it is long, it is taken side-on, the commoner of the two.
+        val t = ((wideM - 0.9f * l) / (0.1f * l)).coerceIn(0f, 1f)
+        return by + (QUARTER - by) * t
+    }
+
+    /** How wide the outline of a vehicle turned by [turn] is, in its own widths: its distance by its width is off by as much. */
+    fun wider(kind: ThingKind, turn: Float): Float = abs(cos(turn)) + RoadPainter.lengthM(kind) / kind.widthM * abs(sin(turn))
+
+    const val QUARTER = (Math.PI / 2).toFloat()
+    /** Narrower than this many of its widths, the outline is its tail's: boxes shake, and cars are not all as low. */
+    private const val MIN_WIDER = 1.35f
+}
+
+/**
  * Which of the followed vehicles come towards the car: one whose distance
  * falls faster than the car alone would close on something standing still.
  * Once seen coming, a vehicle stays so.
@@ -237,6 +274,11 @@ class Oncoming {
         var steps = 0
         var towards = false
         var shape = 0f
+        var side = Float.NaN
+        var sideAt = 0L
+        var drift = 0f
+        var right: Boolean? = null
+        var turn = 0f
     }
 
     private val seen = HashMap<Int, Seen>()
@@ -263,6 +305,26 @@ class Oncoming {
     }
 
     /**
+     * How far vehicle [id] is turned off the road's direction ([Thing.turn]), eased over the frames it is followed.
+     * How much: by how wide its outline is ([Turned.of]). Which way: the way it moves across the road; standing, its
+     * nose away from the car's way (one parked aslant, one turning off).
+     */
+    fun turn(id: Int, kind: ThingKind, wideM: Float, x: Float, z: Float, now: Long): Float {
+        val s = seen.getOrPut(id) { Seen(z, now) }
+        val dt = (now - s.sideAt) / 1000f
+        if (s.side.isNaN() || dt >= MIN_DT_S) {
+            if (!s.side.isNaN()) s.drift += ((x - s.side) / dt - s.drift) * EASE
+            s.side = x
+            s.sideAt = now
+        }
+        val by = Turned.of(kind, wideM, x, z)
+        // The way once taken is kept until it plainly moves the other: a turned car does not spin on a shaking box.
+        if (abs(s.drift) > DRIFT_MPS) s.right = s.drift > 0 else if (s.right == null && by > 0f) s.right = x >= 0
+        s.turn += ((if (s.right == false) -by else by) - s.turn) * TURN_EASE
+        return s.turn
+    }
+
+    /**
      * Whether vehicle [id] drives rather than stands (parked, or stopped in a queue): it comes towards the car, or it
      * nears the car slower than a standing thing would. Not told while the car itself is slow: then all look alike.
      */
@@ -285,6 +347,9 @@ class Oncoming {
 
     private companion object {
         const val LEFT_STEPS = 3
+        /** Moving across the road faster than this, a vehicle's nose is that way. */
+        const val DRIFT_MPS = 1.5f
+        const val TURN_EASE = 0.25f
         /** Slower than this, the car cannot tell a parked vehicle from one that drives; and one drives that moves this fast. */
         const val TELLING_MPS = 4f
         const val DRIVES_MPS = 3f

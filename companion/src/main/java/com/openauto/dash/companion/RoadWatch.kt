@@ -464,10 +464,17 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                     // as soon as the camera is turned a little. The vehicle the warnings follow is in the lane by definition.
                     val aside = boxes[p.id]?.let { GroundPlace.aside(it.box, band, lane) } ?: if (p.lead) 0f else p.sideM
                     // The vehicle ahead is taken to come only when it closes much faster than a stopped one would.
-                    val towards = oncoming.update(p.id, p.aheadM, aside, if (p.lead) (speed ?: 0f) / 3.6f * 1.5f else ownMps, now)
+                    // Turned across the road (crossing, turning off, parked aslant), by how wide its outline is.
+                    val kind = ThingKind.of(p.kind)
+                    val turn = boxes[p.id]?.let { oncoming.turn(p.id, kind, it.box.width / (it.box.height * aspect) * kind.heightM, aside, p.aheadM, now) } ?: 0f
+                    // Its distance was read off its width as a tail's: turned, it shows more, and is that much further.
+                    val ahead = if (p.lead) p.aheadM else p.aheadM * com.openauto.dash.roadwatch.Turned.wider(kind, turn)
+                    val towards = oncoming.update(p.id, ahead, aside, if (p.lead) (speed ?: 0f) / 3.6f * 1.5f else ownMps, now)
                     val van = p.kind == VehicleKind.CAR && boxes[p.id]?.let { oncoming.tall(p.id, it.box.height / it.box.width * aspect) } == true
                     // One that comes drives the other lane, wherever its small far box seemed to stand; it is not the vehicle ahead.
-                    Thing(if (van) ThingKind.VAN else ThingKind.of(p.kind), if (towards) minOf(aside, -RoadPicture.LANE_M) else aside, p.aheadM, lead = p.lead && !towards, oncoming = towards, id = p.id)
+                    // (Not one seen side-on: it crosses the road where it is.)
+                    val lane = towards && kotlin.math.abs(turn) < 0.5f
+                    Thing(if (van) ThingKind.VAN else kind, if (lane) minOf(aside, -RoadPicture.LANE_M) else aside, ahead, lead = p.lead && !towards, oncoming = towards, turn = turn, id = p.id)
                 } + things.update(
                     // A person whose height and feet give different distances is not one to draw on the road.
                     seen.map { it to GroundPlace.of(it.box, it.kind, band, lane, lanes.carX, hfov, aspect) }.filter { (s, at) -> s.kind != ThingKind.PERSON || at.sure },

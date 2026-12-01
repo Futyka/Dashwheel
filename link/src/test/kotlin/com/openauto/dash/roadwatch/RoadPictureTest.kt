@@ -419,4 +419,38 @@ class RoadPictureTest {
         // Standing oneself, a queue and a row of parked cars look alike: nothing is told.
         assertFalse(o.drives(2, 0f))
     }
+
+    @Test
+    fun aVehicleIsTurnedByHowWideItsOutlineIs() {
+        // A car's tail, 1.8 m wide: straight. As wide as it is long: side-on. Between: part turned.
+        assertEquals(0f, Turned.of(ThingKind.CAR, 1.9f, 0f, 20f), 0f)
+        assertEquals(Turned.QUARTER, Turned.of(ThingKind.CAR, 4.4f, 0f, 20f), 0.01f)
+        assertEquals(Math.toRadians(20.0).toFloat(), Turned.of(ThingKind.CAR, 3.2f, 0f, 20f), 0.03f)
+        // In the next lane and near, one that drives straight shows its flank: no turn in that.
+        assertEquals(0f, Turned.of(ThingKind.CAR, 2.7f, 3.5f, 8f), 0f)
+        // A pickup the detector calls a lorry is low for one: not turned for that.
+        assertEquals(0f, Turned.of(ThingKind.TRUCK, 3.7f, 0f, 20f), 0f)
+        // Its nose is the way it moves across the road; and it is further off than its width as a tail's said.
+        val o = Oncoming()
+        var turn = 0f
+        for (k in 0..20) turn = o.turn(1, ThingKind.CAR, 4.4f, 4f - 0.4f * k, 12f, k * 100L)
+        assertEquals(-Turned.QUARTER, turn, 0.1f)
+        assertEquals(4.4f / 1.8f, Turned.wider(ThingKind.CAR, turn), 0.1f)
+        // Standing aslant right of the road: nose away from it.
+        assertTrue(Oncoming().turn(2, ThingKind.CAR, 3.2f, 1f, 20f, 0L) > 0f)
+    }
+
+    @Test
+    fun aTurnedVehicleIsDrawnTurned() {
+        fun shapes(turn: Float, x: Float = 0f) = RoadPainter.paint(RoadPicture(listOf(Thing(ThingKind.CAR, x, 20f, turn = turn))), 800f, 480f, RoadLook.DAY, own = OwnCar.HIDDEN)
+        val road = RoadPainter.paint(RoadPicture(), 800f, 480f, RoadLook.DAY, own = OwnCar.HIDDEN).filterIsInstance<RoadShape.Poly>().map { it.points.toList() }.toSet()
+        val straight = shapes(0f)
+        val side = shapes(Turned.QUARTER)
+        // Side-on it shows its two wheels, and is the wider on the screen for it.
+        assertEquals(straight.size + 2, side.size)
+        fun car(all: List<RoadShape>) = all.filterIsInstance<RoadShape.Poly>().filter { it.points.toList() !in road }.flatMap { p -> p.points.filterIndexed { i, _ -> i % 2 == 0 } }.let { it.max() - it.min() }
+        assertTrue(car(side) > car(straight) * 1.8f)
+        // Left of the eye with its nose to the right, it is its nose end the eye sees: drawn all the same.
+        assertEquals(side.size, shapes(Turned.QUARTER, -2f).size)
+    }
 }

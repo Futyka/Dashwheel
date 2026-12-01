@@ -1,7 +1,9 @@
 package com.openauto.dash.roadwatch
 
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /** The drawn road's two looks: the issue's first picture by day, its second by night. */
 enum class RoadLook { DAY, NIGHT }
@@ -110,6 +112,9 @@ object RoadPainter {
         else -> Body(1.8f, CAR, 0.85f, 0.7f, 3f, 1.45f)
     }
 
+    /** How long a vehicle of [kind] is drawn, metres. */
+    fun lengthM(kind: ThingKind): Float = body(kind).l
+
     private fun mix(a: Int, b: Int, t: Float): Int {
         fun ch(shift: Int): Int {
             val x = a shr shift and 255
@@ -160,6 +165,18 @@ object RoadPainter {
         /** What stands on the car's road is moved aside whole by the bend where it stands, not bent along its length. */
         private var shift = 0f
 
+        /** A vehicle turned off the road's direction is drawn as one that is not, each corner then turned about its middle ([px], [pz]): the turn's sine and cosine. */
+        private var ys = 0f
+        private var yc = 1f
+        private var px = 0f
+        private var pz = 0f
+
+        /** Whether the eye sees the left side (rather than the right) of what has its middle at [x], [z] from the eye. */
+        private fun leftSeen(x: Float, z: Float): Boolean =
+            if (ys == 0f) x + bend(z) + shift > 0
+            // Where the eye is in the turned vehicle's own frame.
+            else x - px > yc * (aside - shift - px) - ys * (back - pz)
+
         private fun sx(x: Float, z: Float) = w / 2 + f * (x + bend(z) + shift - aside) / (z - back)
         private fun sy(y: Float, z: Float) = horizon + f * (eye - y) / (z - back)
 
@@ -169,6 +186,15 @@ object RoadPainter {
         /** As [poly], shaded from [argb] at its top on the screen to [below] at its bottom. */
         private fun shaded(argb: Int, below: Int, vararg corners: Float) {
             var xyz = corners
+            if (ys != 0f) {
+                xyz = corners.copyOf()
+                for (i in 0 until xyz.size / 3) {
+                    val dx = xyz[i * 3] - px
+                    val dz = xyz[i * 3 + 2] - pz
+                    xyz[i * 3] = px + yc * dx + ys * dz
+                    xyz[i * 3 + 2] = pz - ys * dx + yc * dz
+                }
+            }
             // Cut where it passes behind the eye: a wall or a road beside the driver's seat.
             val cut = back + CLIP
             if ((2 until xyz.size step 3).any { xyz[it] < cut }) {
@@ -299,20 +325,31 @@ object RoadPainter {
             }
         }
 
-        private fun disc(x: Float, y: Float, z: Float, r: Float, argb: Int, ring: Int = 0, ringWidth: Float = 0f) {
+        private fun disc(x0: Float, y: Float, z0: Float, r: Float, argb: Int, ring: Int = 0, ringWidth: Float = 0f) {
+            val x = if (ys == 0f) x0 else px + yc * (x0 - px) + ys * (z0 - pz)
+            val z = if (ys == 0f) z0 else pz - ys * (x0 - px) + yc * (z0 - pz)
             out += RoadShape.Disc(sx(x, z), sy(y, z), r * f / (z - back), argb, ring, ringWidth * f / (z - back))
         }
 
         /** The three faces the eye sees of a box: the side towards the middle, the top, the back. */
         private fun box(x0: Float, x1: Float, y0: Float, y1: Float, z0: Float, z1: Float, col: Int, top: Int = col) {
-            val xs = if ((x0 + x1) / 2 + bend(z0) + shift > 0) x0 else x1
+            val xs = if (leftSeen((x0 + x1) / 2, z0)) x0 else x1
             poly(shade(col, -0.28f), xs, y0, z0, xs, y0, z1, xs, y1, z1, xs, y1, z0)
             poly(shade(top, 0.12f), x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1)
             poly(shade(col, -0.1f), x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0)
         }
 
-        private fun vehicle(kind: ThingKind, x: Float, z: Float, col: Int, fog: Float, oncoming: Boolean = false) {
+        /** [yaw]: how far it is turned, radians, the end drawn nearest swinging to the left when positive. */
+        private fun vehicle(kind: ThingKind, x: Float, zNear: Float, col: Int, fog: Float, oncoming: Boolean = false, yaw: Float = 0f, flipped: Boolean = false) {
             val b = body(kind)
+            ys = sin(yaw)
+            yc = cos(yaw)
+            // Turned, its nearest corner stays where it was seen.
+            val z = if (ys == 0f) zNear else zNear + b.l / 2 * (abs(yc) - 1) + b.w / 2 * abs(ys)
+            px = x
+            pz = z + b.l / 2
+            // Turned so far that its near end faces away from the eye: the same vehicle, seen from its other end.
+            if (!flipped && ys != 0f && ys * (aside - shift - px) + yc * (back - pz) > 0f) return vehicle(kind, x, zNear, col, fog, !oncoming, -yaw, true)
             val x0 = x - b.w / 2
             val x1 = x + b.w / 2
             val body = mix(col, c.fog, fog)
@@ -321,7 +358,7 @@ object RoadPainter {
             val two = b.w < 1f
             poly(alpha(c.shadow, 0.34f * (1 - fog)), x0 - 0.3f, 0f, z - 0.5f, x1 + 0.3f, 0f, z - 0.5f, x1 + 0.3f, 0f, z + b.l + 0.3f, x0 - 0.3f, 0f, z + b.l + 0.3f)
             // The tyres first, so the body hides their tops.
-            val xs = if (x + bend(z) + shift > 0) x0 else x1
+            val xs = if (leftSeen(x, z)) x0 else x1
             if (two) disc(x, 0.32f, z, 0.32f, tyre)
             else for (a in floatArrayOf(x0 + 0.05f, x1 - 0.3f)) poly(tyre, a, 0f, z, a + 0.25f, 0f, z, a + 0.25f, 0.3f, z, a, 0.3f, z)
             val dark = shade(body, -0.45f)
@@ -362,6 +399,11 @@ object RoadPainter {
                     else cabin(x0 + 0.12f, x1 - 0.12f, b.h, b.cabTop, z + b.cabFrom, z + b.cabTo, glass, body, steep, slope)
                 }
             }
+            // Turned, it shows its flank: a wheel towards each end of it.
+            if (abs(ys) > 0.5f) {
+                val r = if (b.l > 8f) 0.5f else 0.32f
+                for (a in floatArrayOf(0.18f, 0.82f)) disc(if (two) x else xs, r, z + b.l * a, r, tyre)
+            }
             // Red lamps on a tail, white ones on a face.
             val lamp = if (oncoming) HEADLAMP else c.tail
             val tail = mix(lamp, c.fog, fog)
@@ -377,11 +419,13 @@ object RoadPainter {
                 }
                 if (small) poly(mix(WHITE, c.fog, maxOf(fog, 0.15f)), x - 0.26f, 0.34f, z, x + 0.26f, 0.34f, z, x + 0.26f, 0.47f, z, x - 0.26f, 0.47f, z)
             }
+            ys = 0f
+            yc = 1f
         }
 
         /** A car's cabin: narrower at the roof, its rear window leaning in, glass all round under a roof of the body's colour. */
         private fun cabin(x0: Float, x1: Float, y0: Float, y1: Float, z0: Float, z1: Float, glass: Int, roof: Int, near: Float = 0.55f, far: Float = 0.9f) {
-            val left = (x0 + x1) / 2 + bend(z0) + shift > 0
+            val left = leftSeen((x0 + x1) / 2, z0)
             val xs = if (left) x0 else x1
             val xt = if (left) x0 + 0.14f else x1 - 0.14f
             poly(shade(glass, -0.18f), xs, y0, z0, xs, y0, z1, xt, y1, z1 - far, xt, y1, z0 + near)
@@ -494,7 +538,8 @@ object RoadPainter {
                     ThingKind.PERSON -> person(t.x, z, fog)
                     ThingKind.TRAFFIC_LIGHT -> light(t.x, z, t.light, fog * 0.6f)
                     ThingKind.STOP_SIGN -> stopSign(t.x, z, fog * 0.6f)
-                    else -> vehicle(t.kind, t.x, z, if (t.lead && danger) c.crit else c.vehicle, fog, t.oncoming)
+                    // One that comes is drawn nose first: the same turn swings it the other way.
+                    else -> vehicle(t.kind, t.x, z, if (t.lead && danger) c.crit else c.vehicle, fog, t.oncoming, if (t.oncoming) -t.turn else t.turn)
                 }
                 shift = 0f
                 bent = true
