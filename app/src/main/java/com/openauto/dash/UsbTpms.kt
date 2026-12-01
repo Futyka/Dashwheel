@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
 import android.os.Bundle
 import android.os.SystemClock
@@ -65,6 +66,9 @@ internal object UsbTpms {
     private const val RETRY_MS = 10_000L
     private const val READ_CHUNK = 4096
     private const val READ_POLL_MS = 200
+    private const val CH34X_VENDOR = 0x1A86
+    /** A CH340 answers in a few ms; see [answers]. */
+    private const val ANSWER_MS = 250
 
     private val _device = MutableStateFlow<String?>(null)
     /** The receiver chosen ([UsbObd.keyOf]), null: none. */
@@ -191,12 +195,29 @@ internal object UsbTpms {
         }
     }
 
+    /**
+     * Whether a CH340 answers its version request, the first thing the serial
+     * library asks. The library waits 5 s for it, and Android 10 holds the
+     * whole app's memory collector for as long as a control request waits: a
+     * receiver on a failing hub froze the screen for 4 to 5 s at every try
+     * (K706, 2026-12-01). Asked here first, briefly.
+     */
+    private fun answers(adapter: UsbObdAdapter, connection: UsbDeviceConnection): Boolean =
+        adapter.device.vendorId != CH34X_VENDOR ||
+            connection.controlTransfer(0xC0, 0x5F, 0, 0, ByteArray(8), 8, ANSWER_MS) >= 0
+
     /** Reads [adapter] until it is unplugged, fails, or another receiver is chosen. */
     private suspend fun read(app: Context, adapter: UsbObdAdapter) {
         val manager = app.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return
         val port = UsbSerialProber.getDefaultProber().probeDevice(adapter.device)?.ports?.firstOrNull() ?: return
         val connection = runCatching { manager.openDevice(adapter.device) }.getOrNull()
         if (connection == null) {
+            _state.value = UsbTpmsState.BUSY
+            return
+        }
+        if (!answers(adapter, connection)) {
+            Log.w(TAG, "USB ${adapter.key}: no answer")
+            connection.close()
             _state.value = UsbTpmsState.BUSY
             return
         }
