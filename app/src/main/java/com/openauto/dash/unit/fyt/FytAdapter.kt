@@ -107,10 +107,14 @@ internal class FytAdapter(context: Context) : UnitAdapter {
 
 /** ACC on and off as the firmware broadcasts them; nothing to read in between. */
 internal object FytIgnition : IgnitionSource {
+    /** When ACC last came on (uptime), for what the firmware does by itself right after it. */
+    @Volatile var onAt = 0L
+        private set
+
     override fun read(): Boolean? = null
     override val actions: Set<String> = setOf(FytProtocol.ACTION_ACC_ON, FytProtocol.ACTION_ACC_OFF)
     override fun decode(intent: Intent): IgnitionEvent? = when (intent.action) {
-        FytProtocol.ACTION_ACC_ON -> IgnitionEvent.ON
+        FytProtocol.ACTION_ACC_ON -> { onAt = SystemClock.elapsedRealtime(); IgnitionEvent.ON }
         FytProtocol.ACTION_ACC_OFF -> IgnitionEvent.OFF
         else -> null
     }
@@ -301,6 +305,7 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
     private var module: FytToolkit.FytModule? = null
     private var sound: FytToolkit.FytModule? = null
     private var lastMute: Int? = null
+    private var volumeAt = 0L
     private var registeredAt = 0L
     /** Written by the take-over coroutine (IO), read by [release] on the feed thread. */
     @Volatile private var previousType: String? = null
@@ -329,13 +334,14 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
      */
     private val soundCallback by lazy {
         FytToolkit.FytCallback(toolkit.feed) { code, ints, _, _ ->
+            val at = SystemClock.elapsedRealtime()
+            if (code == FytSound.U_VOLUME) { volumeAt = at; return@FytCallback }
             if (code != FytSound.U_MUTE) return@FytCallback
             val now = ints?.firstOrNull() ?: return@FytCallback
             val before = lastMute
             lastMute = now
             if (before == null || before == now) return@FytCallback
-            // CarPlay's music has no Android media session: a pause bound to mute started the unit's last player instead (#148).
-            if (carPlay()) return@FytCallback
+            if (now == 0 && !FytSound.unmuteIsAPress(at - volumeAt, at - FytIgnition.onAt)) return@FytCallback
             onKey?.invoke(UnitKeyPress(if (now == 1) FytSound.KEY_MUTED else FytSound.KEY_UNMUTED, down = true))
         }
     }
@@ -347,7 +353,7 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
         toolkit.onConnection { up ->
             if (up) {
                 lastMute = null
-                sound = toolkit.module(FytModules.SOUND)?.also { it.register(soundCallback, FytSound.U_MUTE) }
+                sound = toolkit.module(FytModules.SOUND)?.also { it.register(soundCallback, FytSound.U_MUTE); it.register(soundCallback, FytSound.U_VOLUME, withValue = false) }
                 if (_taking.value) subscribe()
             } else {
                 module = null
@@ -464,6 +470,17 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
             _listening.value = false
             toolkit.feed.post { if (_taking.value && module != null) take() }
         }
+    }
+
+    /** Through module MAIN, which runs the key as a wheel key and so on to CarPlay; it comes back as a key left to CarPlay. */
+    override fun sendMediaKey(keyCode: Int): Boolean {
+        if (keyCode !in FytProtocol.CARLINK_MEDIA_KEYS || !toolkit.connected.value || !carPlay()) return false
+        // The binder call waits for the firmware: not on the caller's (main) thread.
+        toolkit.feed.post {
+            val sent = toolkit.module(FytModules.MAIN)?.cmd(FytMain.U_KEY, intArrayOf(keyCode)) == true
+            Log.d(TAG, "media key $keyCode to CarPlay${if (sent) "" else ": not taken"}")
+        }
+        return true
     }
 
     override fun nameRes(code: Int): Int? = when (code) {

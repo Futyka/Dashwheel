@@ -142,9 +142,9 @@ internal enum class SteeringWheelAction(
         when (this) {
             // Straight to the player when one is known, as the media tile does: on some
             // firmwares (FYT) a media key Dashwheel sends never reaches it (#148).
-            MEDIA_PLAY_PAUSE -> player(context)?.playPause() ?: dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-            MEDIA_PLAY -> player(context)?.play() ?: dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY)
-            MEDIA_PAUSE -> player(context)?.pause() ?: dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
+            MEDIA_PLAY_PAUSE -> if (!toPhoneLink(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) player(context)?.playPause() ?: dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            MEDIA_PLAY -> if (!toPhoneLink(KeyEvent.KEYCODE_MEDIA_PLAY)) player(context)?.play() ?: dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY)
+            MEDIA_PAUSE -> if (!toPhoneLink(KeyEvent.KEYCODE_MEDIA_PAUSE)) player(context)?.pause() ?: dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
             MEDIA_NEXT -> dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
             MEDIA_PREVIOUS -> dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
             VOLUME_UP -> MediaVolume.raise(context, show = true)
@@ -282,7 +282,11 @@ internal enum class SteeringWheelAction(
         runCatching { if (audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) audio.abandonAudioFocusRequest(focus) }
     }
 
+    /** CarPlay on the unit took the key: Android's own players are left alone. */
+    private fun toPhoneLink(keyCode: Int): Boolean = UnitPlatform.adapter.keys?.sendMediaKey(keyCode) == true
+
     private fun dispatchMediaKey(context: Context, keyCode: Int) {
+        if (toPhoneLink(keyCode)) return
         val audio = MediaVolume.audio(context)
         listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { action ->
             runCatching { audio.dispatchMediaKeyEvent(KeyEvent(action, keyCode)) }

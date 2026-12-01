@@ -69,6 +69,13 @@ object FytProtocol {
     const val PROP_CARPLAY_MEDIA = "sys.carlink.7731_cp_media"
     fun carPlayRunning(type: String?, cpMedia: String?): Boolean = type == "1" || cpMedia == "true"
 
+    /**
+     * The Android media keys the firmware passes on to its phone-link app when they are sent to module MAIN as
+     * command [FytMain.U_KEY] with ints[0] the key: play/pause, next, previous, play, pause. Tried on a 2026
+     * UIS8581A with wireless CarPlay (#148); the key comes back as a [FytMain.U_KEY] update.
+     */
+    val CARLINK_MEDIA_KEYS = setOf(85, 87, 88, 126, 127)
+
     /** The firmware's own apps, for package visibility and the report. */
     val PACKAGES = setOf(PACKAGE, "com.syu.canbus", "com.syu.carlink", "com.syu.air", "com.syu.bt", "com.syu.radio", "com.android.launcher4", "com.android.launcher6")
 }
@@ -126,6 +133,13 @@ object FytSound {
     /** Made-up key codes (no firmware key has them) for mute going on and off, so the wheel map can bind them. */
     const val KEY_MUTED = 100_401
     const val KEY_UNMUTED = 100_400
+
+    /**
+     * Whether mute going off was the driver's mute key. Not when the volume moved just before (Vol+ and Vol− unmute
+     * too, the volume update coming 4 to 6 ms ahead), nor just after ACC on (the firmware puts the saved mute back
+     * about 1.7 s after it): either would start the music of a Play bound to Unmute (#148).
+     */
+    fun unmuteIsAPress(sinceVolumeMs: Long, sinceAccOnMs: Long): Boolean = sinceVolumeMs > 100 && sinceAccOnMs > 5_000
 }
 
 /** Module BT's command and update codes (fyt-dialer, from the decompiled com.syu.bt). */

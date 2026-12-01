@@ -122,4 +122,11 @@ class FytProtocolTest {
         assertEquals(false, FytProtocol.carPlayRunning("0", null))
         assertEquals(false, FytProtocol.carPlayRunning(null, null))
     }
+
+    @Test
+    fun unmuteByTheVolumeKeysOrAtAccOnIsNotAPress() {
+        assertEquals(true, FytSound.unmuteIsAPress(sinceVolumeMs = 60_000, sinceAccOnMs = 60_000))
+        assertEquals(false, FytSound.unmuteIsAPress(sinceVolumeMs = 5, sinceAccOnMs = 60_000))
+        assertEquals(false, FytSound.unmuteIsAPress(sinceVolumeMs = 60_000, sinceAccOnMs = 1_700))
+    }
 }
