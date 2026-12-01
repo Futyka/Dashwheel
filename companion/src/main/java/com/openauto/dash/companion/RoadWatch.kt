@@ -173,6 +173,9 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     /** The lanes beside the car's own, learned from where traffic drives, and the stretch of road they are of. */
     private val laneLearner = com.openauto.dash.roadwatch.LaneLearner()
     private var lanesCell: String? = null
+    /** The car is off the road, in a car park or a yard ([Surroundings.offRoad]), and since when the GPS has had it far from any. */
+    @Volatile private var offRoad = false
+    private var farSince = 0L
     private var lanesSector = -1
     private var frameAt = 0L
     private var sketchAt = 0L
@@ -463,22 +466,23 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                     // Aside by the lane's own lines where they are seen: the bearing times the distance puts a car a lane off
                     // as soon as the camera is turned a little. The vehicle the warnings follow is in the lane by definition.
                     val lined = boxes[p.id]?.let { GroundPlace.aside(it.box, band, lane) }
-                    val bearing = lined ?: if (p.lead) 0f else p.sideM
+                    val side = lined ?: if (p.lead) 0f else p.sideM
                     // The vehicle ahead is taken to come only when it closes much faster than a stopped one would.
                     // Turned across the road (crossing, turning off, parked aslant), by how wide its outline is.
                     val kind = ThingKind.of(p.kind)
-                    val turn = boxes[p.id]?.let { oncoming.turn(p.id, kind, it.box.width / (it.box.height * aspect) * kind.heightM, bearing, p.aheadM, now) } ?: 0f
+                    val turn = boxes[p.id]?.let { oncoming.turn(p.id, kind, it.box.width / (it.box.height * aspect) * kind.heightM, side, p.aheadM, now) } ?: 0f
                     // Its distance was read off its width as a tail's: turned, it shows more, and is that much further.
                     val wider = if (p.lead) 1f else com.openauto.dash.roadwatch.Turned.wider(kind, turn)
                     val ahead = p.aheadM * wider
                     // Aside by its bearing, it is that much further aside too: a bus side-on across a car park is not in the car's lane.
-                    val aside = if (lined == null) bearing * wider else bearing
-                    val towards = oncoming.update(p.id, ahead, aside, if (p.lead) (speed ?: 0f) / 3.6f * 1.5f else ownMps, now)
+                    val aside = if (lined == null) side * wider else side
+                    // Off the road, in a car park, nothing is traffic: none comes, none is the vehicle ahead.
+                    val towards = oncoming.update(p.id, ahead, aside, if (p.lead) (speed ?: 0f) / 3.6f * 1.5f else ownMps, now) && !offRoad
                     val van = p.kind == VehicleKind.CAR && boxes[p.id]?.let { oncoming.tall(p.id, it.box.height / it.box.width * aspect, it.box.left < 0.01f || it.box.right > 0.99f) } == true
                     // One that comes drives the other lane, wherever its small far box seemed to stand; it is not the vehicle ahead.
                     // (Not one seen side-on: it crosses the road where it is.)
                     val lane = towards && kotlin.math.abs(turn) < 0.5f
-                    Thing(if (van) ThingKind.VAN else kind, if (lane) minOf(aside, -RoadPicture.LANE_M) else aside, ahead, lead = p.lead && !towards, oncoming = towards, turn = turn, id = p.id)
+                    Thing(if (van) ThingKind.VAN else kind, if (lane) minOf(aside, -RoadPicture.LANE_M) else aside, ahead, lead = p.lead && !towards && !offRoad, oncoming = towards, turn = turn, id = p.id)
                 } + things.update(
                     // A person whose height and feet give different distances is not one to draw on the road.
                     seen.map { it to GroundPlace.of(it.box, it.kind, band, lane, lanes.carX, hfov, aspect) }.filter { (s, at) -> s.kind != ThingKind.PERSON || at.sure },
@@ -532,7 +536,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                 lanesCell = cell
                 RoadLanes.of(cell)?.let { laneLearner.known(it.first, it.second) }
             }
-            laneLearner.update(drawn.things.filter { it.kind.vehicle && (it.oncoming || oncoming.drives(it.id, ownMps)) }, now)
+            laneLearner.update(if (offRoad) emptyList() else drawn.things.filter { it.kind.vehicle && (it.oncoming || oncoming.drives(it.id, ownMps)) }, now)
             if (cell != null) RoadLanes.learned(cell, laneLearner.lanes(-1), laneLearner.lanes(1))
             drawn.copy(lanesLeft = laneLearner.lanes(-1), lanesRight = laneLearner.lanes(1), lanesLearned = true)
         }
@@ -627,7 +631,18 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             lat += moved * Math.cos(rad) / 110_574.0
             lon += moved * Math.sin(rad) / (111_320.0 * Math.cos(Math.toRadians(lat)))
         }
-        return RoadTiles.around(app, lat, lon)?.around(lat, lon, heading)
+        val map = RoadTiles.around(app, lat, lon) ?: return null
+        val on = map.around(lat, lon, heading)
+        // Off the road: slow, and further from any road than the GPS can be wrong, for a moment. Back on it as soon as the car is near one.
+        val far = on == null || on.away > on.halfWidth + OFF_ROAD_M + (at.takeIf { it.hasAccuracy() }?.accuracy ?: OFF_ROAD_M)
+        if (far && (speedKmh ?: 0f) < OFF_ROAD_KMH) {
+            if (farSince == 0L) farSince = now
+            if (now - farSince > OFF_ROAD_AFTER_MS) offRoad = true
+        } else {
+            farSince = 0L
+            if (!far) offRoad = false
+        }
+        return if (offRoad) map.around(lat, lon, heading, off = true) else on
     }
 
     /** No car linked: the phone beeps for itself as a warning comes up. A linked car sounds its own. */
@@ -673,6 +688,10 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val TEST_HFOV = 115f
         /** A place older than this is no place to draw a map around. */
         const val FIX_FRESH_MS = 5_000L
+        /** Off the road: this much further from its middle than the road is wide and the GPS unsure, slower than this, for this long. */
+        const val OFF_ROAD_M = 8f
+        const val OFF_ROAD_KMH = 20f
+        const val OFF_ROAD_AFTER_MS = 2_000L
         const val MOVING_MPS = 2f
         /** The drawing goes to the car this often: enough to look alive, light on the link. */
         const val SKETCH_EVERY_MS = 200L

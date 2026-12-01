@@ -476,4 +476,13 @@ class RoadPictureTest {
         for (k in 1..10) towards = b.update(1, 20f - 2f * k, -3.5f, 10f, 1_200L + k * 200L)
         assertFalse(towards)
     }
+
+    @Test
+    fun offTheRoadNoRoadIsDrawnUnderTheCar() {
+        fun polys(around: Surroundings) = RoadPainter.paint(RoadPicture(around = around), 800f, 480f, RoadLook.DAY).count { it is RoadShape.Poly }
+        val side = listOf(SideRoad(listOf(-25f, -10f, -25f, 100f), 3f))
+        // The road, its two edges and its lit way are gone; the map's road beside the car park is still there.
+        assertTrue(polys(Surroundings(roads = side, offRoad = true)) < polys(Surroundings(path = listOf(0f, 0f, 0f, 100f), roads = side)) - 3)
+        assertTrue(polys(Surroundings(roads = side, offRoad = true)) > polys(Surroundings(offRoad = true)))
+    }
 }

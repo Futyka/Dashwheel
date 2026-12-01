@@ -481,13 +481,17 @@ object RoadPainter {
             bent = false
             p.around?.roads?.forEach(::sideRoad)
             bent = true
-            val left = p.lanesBeside(-1)
-            val right = p.lanesBeside(1)
+            // Off the road (a car park, a yard) there is no road under the car: open ground, and what stands on it.
+            val onRoad = p.around?.offRoad != true
+            val left = if (onRoad) p.lanesBeside(-1) else 0
+            val right = if (onRoad) p.lanesBeside(1) else -1
             val xl = -LANE * (left + 0.5f)
             val xr = LANE * (right + 0.5f)
-            strip((xl + xr) / 2, (xr - xl) / 2, near, FAR, c.road)
-            strip(xl, 0.1f, near, FAR, alpha(c.line, 0.6f))
-            strip(xr, 0.1f, near, FAR, alpha(c.line, 0.6f))
+            if (onRoad) {
+                strip((xl + xr) / 2, (xr - xl) / 2, near, FAR, c.road)
+                strip(xl, 0.1f, near, FAR, alpha(c.line, 0.6f))
+                strip(xr, 0.1f, near, FAR, alpha(c.line, 0.6f))
+            }
             val phase = p.travelledM % DASH_EVERY
             for (i in (1 - left)..right) {
                 val x = (i - 0.5f) * LANE
@@ -510,7 +514,7 @@ object RoadPainter {
             val lead = things.firstOrNull { it.lead }
             // The car's way, lit up to the vehicle ahead.
             val from = if (back > 0f) near else ZC + CAR + 0.8f
-            val to = lead?.let { ahead(it.z) - 0.6f } ?: (ZC + CAR + 95f)
+            val to = if (!onRoad) from else lead?.let { ahead(it.z) - 0.6f } ?: (ZC + CAR + 95f)
             // Strong at the car, fading up the road.
             var a = from
             while (a < to) {

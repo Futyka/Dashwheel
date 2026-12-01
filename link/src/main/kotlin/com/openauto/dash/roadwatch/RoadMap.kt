@@ -48,7 +48,11 @@ data class Block(
 data class Surroundings(
     val path: List<Float> = emptyList(), val roads: List<SideRoad> = emptyList(), val buildings: List<Block> = emptyList(),
     /** Half the width of the car's own road, metres (0: not known): how many lanes it has room for. */
-    val halfWidth: Float = 0f
+    val halfWidth: Float = 0f,
+    /** How far from its road's middle the GPS put the car, metres: far off, it is in a car park or a yard, not on the road. */
+    val away: Float = 0f,
+    /** The car is off the road: no road is its own (no [path]), all the map is where it stands around the car. */
+    val offRoad: Boolean = false
 ) {
     /**
      * The same map once the car has driven [m] metres on: for the moment the map drops out (the GPS between two
@@ -95,7 +99,7 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
      * (clockwise from north; null while not known, and the nearest road is
      * taken as it comes). Null when no road is near enough to be the car's.
      */
-    fun around(lat: Double, lon: Double, bearingDeg: Float?): Surroundings? {
+    fun around(lat: Double, lon: Double, bearingDeg: Float?, off: Boolean = false): Surroundings? {
         val x0 = worldX(lon)
         val y0 = worldY(lat)
         val scale = EARTH_M * cos(Math.toRadians(lat))
@@ -110,6 +114,7 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
         var best: MapRoad? = null
         var bestAt = 0
         var bestScore = Float.MAX_VALUE
+        var bestAway = 0f
         for (road in close) for (i in 0 until road.xs.size - 1) {
             val ax = east(road.xs[i]); val ay = north(road.ys[i])
             val bx = east(road.xs[i + 1]); val by = north(road.ys[i + 1])
@@ -123,32 +128,42 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
                 if (turn > MATCH_DEG) continue
             }
             val score = away + turn * M_PER_DEG
-            if (score < bestScore) { bestScore = score; best = road; bestAt = i }
+            if (score < bestScore) { bestScore = score; best = road; bestAt = i; bestAway = away }
         }
-        val own = best ?: return null
+        val own = best.takeIf { !off }
+        if (own == null && !off) return null
 
-        // Forward: along that stretch, the way the car heads.
-        var fx = east(own.xs[bestAt + 1]) - east(own.xs[bestAt])
-        var fy = north(own.ys[bestAt + 1]) - north(own.ys[bestAt])
-        val len = hypot(fx, fy).coerceAtLeast(0.01f)
-        fx /= len; fy /= len
+        var fx = 0f
+        var fy = 1f
         var forwards = true
-        if (heading != null && fx * sin(heading) + fy * cos(heading) < 0) { fx = -fx; fy = -fy; forwards = false }
-        // The car on the road's middle, not where the GPS puts it across the road.
-        val t = -(east(own.xs[bestAt]) * (if (forwards) fx else -fx) + north(own.ys[bestAt]) * (if (forwards) fy else -fy))
-        val ox = east(own.xs[bestAt]) + (if (forwards) fx else -fx) * t.coerceIn(0f, len)
-        val oy = north(own.ys[bestAt]) + (if (forwards) fy else -fy) * t.coerceIn(0f, len)
+        var ox = 0f
+        var oy = 0f
+        if (own == null) {
+            // Off the road the car is where the GPS puts it, heading as it heads.
+            if (heading != null) { fx = sin(heading).toFloat(); fy = cos(heading).toFloat() }
+        } else {
+            // Forward: along that stretch, the way the car heads.
+            fx = east(own.xs[bestAt + 1]) - east(own.xs[bestAt])
+            fy = north(own.ys[bestAt + 1]) - north(own.ys[bestAt])
+            val len = hypot(fx, fy).coerceAtLeast(0.01f)
+            fx /= len; fy /= len
+            if (heading != null && fx * sin(heading) + fy * cos(heading) < 0) { fx = -fx; fy = -fy; forwards = false }
+            // The car on the road's middle, not where the GPS puts it across the road.
+            val t = -(east(own.xs[bestAt]) * (if (forwards) fx else -fx) + north(own.ys[bestAt]) * (if (forwards) fy else -fy))
+            ox = east(own.xs[bestAt]) + (if (forwards) fx else -fx) * t.coerceIn(0f, len)
+            oy = north(own.ys[bestAt]) + (if (forwards) fy else -fy) * t.coerceIn(0f, len)
+        }
         fun carX(x: Double, y: Double) = (east(x) - ox) * fy - (north(y) - oy) * fx
         fun carZ(x: Double, y: Double) = (east(x) - ox) * fx + (north(y) - oy) * fy
 
         // Its middle line ahead, on along whichever road carries straightest on where one ends.
         val path = arrayListOf(0f, 0f)
         val used = HashSet<MapRoad>()
-        var road = own
+        var road: MapRoad = own ?: MapRoad(DoubleArray(0), DoubleArray(0), 0f)
         var at = if (forwards) bestAt + 1 else bestAt
         var step = if (forwards) 1 else -1
         var run = 0f
-        while (run < PATH_M && used.add(road)) {
+        while (own != null && run < PATH_M && used.add(road)) {
             while (at in road.xs.indices && run < PATH_M) {
                 val x = carX(road.xs[at], road.ys[at])
                 val z = carZ(road.xs[at], road.ys[at])
@@ -211,7 +226,7 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
             if (nearest > BUILDINGS_M) null else nearest to Block(ring, b.heightM, look = if (b.colour != 0) Facades.nearest(b.colour) else 0, id = (b.xs[0] * ID_UNITS).toLong() * 31 + (b.ys[0] * ID_UNITS).toLong())
         }.sortedBy { it.first }.take(MAX_BUILDINGS).map { it.second }
 
-        return Surroundings(path.map(::round), sides, blocks, own.halfWidthM)
+        return Surroundings(if (own == null) emptyList() else path.map(::round), sides, blocks, own?.halfWidthM ?: 0f, round(bestAway), own == null)
     }
 
     /** How far the car (at 0, 0) is from the stretch a..b, metres. */

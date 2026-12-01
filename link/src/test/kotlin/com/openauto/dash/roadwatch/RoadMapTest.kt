@@ -76,4 +76,20 @@ class RoadMapTest {
         assertNotNull(s)
         return s!!
     }
+
+    @Test
+    fun offTheRoadNoRoadIsTheCarsOwn() {
+        // 25 m east of the road, in a car park: the map still takes the road for the car's, and says how far off it is.
+        val on = assertNotNullAnd(around(0f, east = 25.0))
+        assertEquals(25f, on.away, 0.5f)
+        assertEquals(0f, assertNotNullAnd(around(0f, east = 0.0)).away, 0.5f)
+        // Told it is off the road: no path, and that road where it runs, 25 m to the car's left.
+        val off = assertNotNullAnd(map.around(lat, lon + 25.0 * unit * 360, 0f, off = true))
+        assertTrue(off.offRoad)
+        assertTrue(off.path.isEmpty())
+        assertTrue(off.roads.any { r -> r.line.filterIndexed { k, _ -> k % 2 == 0 }.all { kotlin.math.abs(it + 25f) < 0.5f } })
+        // Further than any road is taken for the car's, there is still the map around it.
+        assertNull(around(0f, east = -60.0))
+        assertTrue(assertNotNullAnd(map.around(lat, lon - 60.0 * unit * 360, 0f, off = true)).offRoad)
+    }
 }
