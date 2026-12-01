@@ -337,4 +337,14 @@ class RoadPictureTest {
         assertTrue(bent[bent.size - 2] > 5f)
         assertEquals(null, Surroundings.meet(LaneLine(0.2f, 0.3f), LaneLine(0.8f, 0.9f)))
     }
+
+    @Test
+    fun aPhotographedBuildingGetsNoInventedWindows() {
+        val house = Block(listOf(8f, 20f, 18f, 20f, 18f, 40f, 8f, 40f), 9f, look = 4, id = 7L)
+        fun shapes(b: Block, look: RoadLook = RoadLook.DAY) = RoadPainter.paint(RoadPicture(around = Surroundings(buildings = listOf(b))), 1600f, 800f, look).size
+        // With a photo of one wall: that photo, its haze, and no window on any wall.
+        assertTrue(shapes(house.copy(photo = 3)) < shapes(house) - 4)
+        // By night no photo is shown, and the lit windows are what tell the building.
+        assertEquals(shapes(house, RoadLook.NIGHT), shapes(house.copy(photo = 3), RoadLook.NIGHT))
+    }
 }

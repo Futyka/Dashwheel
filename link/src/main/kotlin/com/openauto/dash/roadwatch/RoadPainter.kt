@@ -273,7 +273,8 @@ object RoadPainter {
                     continue
                 }
                 // Its windows, storey by storey, on the nearer buildings: far ones are too small to tell.
-                if (face == null || fog > WINDOWS_FOG) continue
+                // None invented on a building the camera photographed: its other walls stay plain rather than get windows it may not have.
+                if (face == null || fog > WINDOWS_FOG || (b.photo >= 0 && !c.lit)) continue
                 val len = hypot(wl[2] - wl[0], wl[3] - wl[1])
                 // From the seat a wall is close and long: more of its windows, or each would be a shop front.
                 val bays = (len / face.bayM).toInt().coerceAtMost(if (back > 0f) 14 else 6)

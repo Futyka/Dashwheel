@@ -232,6 +232,7 @@ The painter bends the car's road, its lines and the lit way along the path; what
 - **A better wall photo replaces the one held.** How wide each wall was photographed is kept (prefs `road_walls`); a sight a fifth wider, on any drive, takes its place. Photos from before this are replaced by the first new sight.
 - **Dashboard view.** A fourth view (`RoadViewKind.SEAT`, `RoadPainter.paint(seat = true)`): the same 3D road from the camera's place in the car, 1.3 m up, the car itself never drawn, so lanes and vehicles sit as in the video. Shapes are cut where they pass behind the eye. Phone only; the head unit's tile keeps the view from behind.
 - **The road never snaps straight.** When the map drops out for a moment (the GPS between two roads at a junction, a tile still coming), the last one is kept up to 4 s, moved on by what the car drove since (`Surroundings.movedOn`). With no map at all (a test at a desk, no GPS) the road bends the way the lane's two lines lean: where they meet, aside of the car's own line, eased over a second or so (`Surroundings.bending`).
+- **No invented windows on a photographed building.** By day, a building the camera has a wall photo of gets no drawn windows on its other walls: the photo shows what the wall has. Buildings never photographed keep their sample's windows, and by night the lit windows stay.
 
 ## The road recorder
 
