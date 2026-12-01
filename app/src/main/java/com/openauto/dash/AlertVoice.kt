@@ -189,6 +189,7 @@ object AlertVoice {
         val text = when (warning) {
             RoadWarning.TOO_CLOSE -> R.string.road_say_close
             RoadWarning.MOVED_OFF -> R.string.road_say_moved_off
+            RoadWarning.GREEN_LIGHT -> R.string.road_say_green
             else -> return false
         }
         say(context, res.getString(text), force, urgent = warning == RoadWarning.TOO_CLOSE)

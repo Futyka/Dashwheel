@@ -22,6 +22,7 @@
     <string name="road_warn_lane">Atenção à faixa</string>
     <string name="road_warn_close">Demasiado perto</string>
     <string name="road_warn_moved_off">O trânsito avança</string>
+    <string name="road_warn_green">Semáforo verde</string>
     <string name="road_dim">Escurecer</string>
     <string name="road_view_drawn">Desenho</string>
     <string name="road_test_desk">Testar à secretária</string>

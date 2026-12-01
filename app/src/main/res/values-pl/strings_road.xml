@@ -14,6 +14,8 @@
     <string name="road_warn_lane_right">Uważaj na prawą linię</string>
     <string name="road_warn_close">Za blisko</string>
     <string name="road_warn_moved_off">Ruch rusza</string>
+    <string name="road_warn_green">Zielone światło</string>
     <string name="road_say_close">Zachowaj odstęp</string>
     <string name="road_say_moved_off">Ruch ruszył</string>
+    <string name="road_say_green">Jest zielone światło</string>
 </resources>

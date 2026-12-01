@@ -407,7 +407,9 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             speedKmh = speed,
             vehicles = vehicles != null,
             signKmh = RoadSigns.fresh(SIGN_SEND_MS, now),
-            signEnd = RoadSigns.endFresh(SIGN_SEND_MS, now)
+            signEnd = RoadSigns.endFresh(SIGN_SEND_MS, now),
+            // By the frame before's picture: the lights are read after the scene is made.
+            greenAhead = _view.value.picture.greenAhead
         )
         if (now - sentAt >= SEND_EVERY_MS) {
             sentAt = now
@@ -620,7 +622,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         when (warning) {
             RoadWarning.COLLISION -> tone.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 1_200)
             RoadWarning.LANE_LEFT, RoadWarning.LANE_RIGHT -> tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 300)
-            RoadWarning.TOO_CLOSE, RoadWarning.MOVED_OFF -> tone.startTone(ToneGenerator.TONE_PROP_ACK, 300)
+            RoadWarning.TOO_CLOSE, RoadWarning.MOVED_OFF, RoadWarning.GREEN_LIGHT -> tone.startTone(ToneGenerator.TONE_PROP_ACK, 300)
         }
     }
 

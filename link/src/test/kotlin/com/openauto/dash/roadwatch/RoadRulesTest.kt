@@ -221,4 +221,26 @@ class RoadRulesTest {
         val sent = RoadScene(offset = -0.12f, lines = 2, leadM = 23.5f, closingMps = 3.2f, ttcS = 7.3f, leadKind = "car", speedKmh = 88f)
         assertEquals(sent, LinkCodec.decode(LinkCodec.encode(sent)))
     }
+
+    @Test
+    fun standingOnAGreenLightIsSaidAfterThreeSeconds() {
+        val r = RoadRules()
+        val green = RoadScene(greenAhead = true)
+        // Driven up to the light and stopped at red.
+        assertEquals(null, r.update(RoadScene(), 30f, false, 0))
+        assertEquals(null, r.update(RoadScene(), 0f, false, 1_000))
+        // Green: nothing for three seconds, a frame of glare on the lamp notwithstanding, then the word, once.
+        assertEquals(null, r.update(green, 0f, false, 2_000))
+        assertEquals(null, r.update(RoadScene(), 0f, false, 2_500))
+        assertEquals(null, r.update(green, 0f, false, 3_300))
+        assertEquals(null, r.update(green, 0f, false, 4_900))
+        assertEquals(RoadWarning.GREEN_LIGHT, r.update(green, 0f, false, 5_000))
+        assertEquals(null, r.update(green, 0f, false, 8_100))
+        assertEquals(null, r.update(green, 0f, false, 20_000))
+        // Driven on, and standing at the next one behind a queue (the phone then says no green ahead): nothing.
+        assertEquals(null, r.update(RoadScene(), 30f, false, 21_000))
+        for (t in 22_000L..30_000L step 500) assertEquals(null, r.update(RoadScene(), 0f, false, t))
+        // Driving through a green light is not standing on it.
+        for (t in 31_000L..36_000L step 500) assertEquals(null, r.update(green, 40f, false, t))
+    }
 }

@@ -22,6 +22,7 @@
     <string name="road_warn_lane">Saugokite juostą</string>
     <string name="road_warn_close">Per arti</string>
     <string name="road_warn_moved_off">Eismas pajudėjo</string>
+    <string name="road_warn_green">Dega žalia</string>
     <string name="road_dim">Pritemdyti</string>
     <string name="road_view_drawn">Piešinys</string>
     <string name="road_test_desk">Išbandyti prie stalo</string>

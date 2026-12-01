@@ -44,7 +44,12 @@ data class RoadScene(
      * seconds after it is seen. The car drops the sign's limit and goes back
      * to the map's. A car too old to know it keeps the limit, as before.
      */
-    val signEnd: Boolean = false
+    val signEnd: Boolean = false,
+    /**
+     * A traffic light ahead shows green and no more than one vehicle stands before the car ([RoadPicture.greenAhead]):
+     * a car that stays put on it is told so (RoadWarning.GREEN_LIGHT). A car too old to know it says nothing.
+     */
+    val greenAhead: Boolean = false
 ) : LinkMessage
 
 /**

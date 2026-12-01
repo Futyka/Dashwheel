@@ -22,6 +22,7 @@
     <string name="road_warn_lane">Spur halten</string>
     <string name="road_warn_close">Zu dicht</string>
     <string name="road_warn_moved_off">Es geht weiter</string>
+    <string name="road_warn_green">Ampel ist grün</string>
     <string name="road_dim">Abdunkeln</string>
     <string name="road_view_drawn">Gezeichnet</string>
     <string name="road_test_desk">Am Schreibtisch testen</string>

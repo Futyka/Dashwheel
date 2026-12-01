@@ -22,6 +22,7 @@
     <string name="road_warn_lane">Figyeljen a sávra</string>
     <string name="road_warn_close">Túl közel</string>
     <string name="road_warn_moved_off">Indul a forgalom</string>
+    <string name="road_warn_green">Zöld a lámpa</string>
     <string name="road_dim">Sötétítés</string>
     <string name="road_view_drawn">Rajz</string>
     <string name="road_test_desk">Próba az asztalnál</string>

@@ -22,6 +22,7 @@
     <string name="road_warn_lane">Следите за полосой</string>
     <string name="road_warn_close">Слишком близко</string>
     <string name="road_warn_moved_off">Поток тронулся</string>
+    <string name="road_warn_green">Зелёный свет</string>
     <string name="road_dim">Затемнить</string>
     <string name="road_view_drawn">Рисунок</string>
     <string name="road_test_desk">Проверить за столом</string>

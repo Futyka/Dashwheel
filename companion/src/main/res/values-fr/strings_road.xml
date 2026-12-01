@@ -22,6 +22,7 @@
     <string name="road_warn_lane">Attention à la voie</string>
     <string name="road_warn_close">Trop près</string>
     <string name="road_warn_moved_off">Ça avance</string>
+    <string name="road_warn_green">Feu vert</string>
     <string name="road_dim">Assombrir</string>
     <string name="road_view_drawn">Dessin</string>
     <string name="road_test_desk">Tester au bureau</string>

@@ -22,6 +22,7 @@
     <string name="road_warn_lane">Şeridinize dikkat</string>
     <string name="road_warn_close">Çok yakın</string>
     <string name="road_warn_moved_off">Trafik ilerliyor</string>
+    <string name="road_warn_green">Yeşil ışık</string>
     <string name="road_dim">Karart</string>
     <string name="road_view_drawn">Çizim</string>
     <string name="road_test_desk">Masada dene</string>

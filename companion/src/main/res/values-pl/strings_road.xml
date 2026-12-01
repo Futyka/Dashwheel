@@ -22,6 +22,7 @@
     <string name="road_warn_lane">Uważaj na pas</string>
     <string name="road_warn_close">Za blisko</string>
     <string name="road_warn_moved_off">Ruch rusza</string>
+    <string name="road_warn_green">Zielone światło</string>
     <string name="road_dim">Przyciemnij</string>
     <string name="road_view_drawn">Rysunek</string>
     <string name="road_test_desk">Test przy biurku</string>

@@ -22,6 +22,7 @@
     <string name="road_warn_lane">Let op je rijstrook</string>
     <string name="road_warn_close">Te dichtbij</string>
     <string name="road_warn_moved_off">Het verkeer rijdt</string>
+    <string name="road_warn_green">Licht is groen</string>
     <string name="road_dim">Dimmen</string>
     <string name="road_view_drawn">Tekening</string>
     <string name="road_test_desk">Aan een bureau testen</string>

@@ -319,6 +319,14 @@ data class RoadPicture(
         return if (side < 0) minOf(left, room) else minOf(right, room - minOf(left, room))
     }
 
+    /**
+     * A green light stands ahead and the way to it is clear: no more than one vehicle before the car in its lane
+     * (two or more are a queue that has yet to move, and the driver waits for them, not for the light).
+     */
+    val greenAhead: Boolean
+        get() = things.any { it.kind == ThingKind.TRAFFIC_LIGHT && it.light == LightColour.GREEN && it.z <= GREEN_WITHIN_M } &&
+            things.count { it.kind.vehicle && !it.oncoming && abs(it.x) < LANE_M * 0.65f && it.z <= QUEUE_WITHIN_M } < 2
+
     /** As [lanesBeside], by this picture's vehicles alone. */
     fun lanesNow(side: Int): Int =
         // Near, where its place aside is sure, and well into the lane: one astride the line or parked by it makes none.
@@ -327,5 +335,7 @@ data class RoadPicture(
     companion object {
         const val LANE_M = 3.5f
         const val LANES_WITHIN_M = 50f
+        const val GREEN_WITHIN_M = 70f
+        const val QUEUE_WITHIN_M = 45f
     }
 }

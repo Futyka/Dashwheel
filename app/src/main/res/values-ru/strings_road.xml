@@ -14,6 +14,8 @@
     <string name="road_warn_lane_right">Осторожно, правая линия</string>
     <string name="road_warn_close">Слишком близко</string>
     <string name="road_warn_moved_off">Поток тронулся</string>
+    <string name="road_warn_green">Зелёный свет</string>
     <string name="road_say_close">Держите дистанцию</string>
     <string name="road_say_moved_off">Поток тронулся</string>
+    <string name="road_say_green">Горит зелёный</string>
 </resources>

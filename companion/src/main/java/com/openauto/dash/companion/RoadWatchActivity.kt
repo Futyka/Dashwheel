@@ -773,6 +773,7 @@ private fun RoadWarningBanner(warning: RoadWarning, modifier: Modifier, small: B
             RoadWarning.LANE_LEFT, RoadWarning.LANE_RIGHT -> R.string.road_warn_lane
             RoadWarning.TOO_CLOSE -> R.string.road_warn_close
             RoadWarning.MOVED_OFF -> R.string.road_warn_moved_off
+            RoadWarning.GREEN_LIGHT -> R.string.road_warn_green
         }
     )
     val tint = if (warning == RoadWarning.COLLISION) CompanionColors.Red else CompanionColors.Amber

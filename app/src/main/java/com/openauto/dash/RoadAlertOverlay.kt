@@ -243,7 +243,7 @@ object RoadAlertOverlay {
         when (warning) {
             RoadWarning.COLLISION -> tone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 1_200)
             RoadWarning.LANE_LEFT, RoadWarning.LANE_RIGHT -> tone(ToneGenerator.TONE_PROP_BEEP2, 300)
-            RoadWarning.TOO_CLOSE, RoadWarning.MOVED_OFF ->
+            RoadWarning.TOO_CLOSE, RoadWarning.MOVED_OFF, RoadWarning.GREEN_LIGHT ->
                 if (!AlertVoice.sayRoad(context, warning, force)) tone(ToneGenerator.TONE_PROP_ACK, 250)
         }
     }
@@ -263,6 +263,7 @@ internal val RoadWarning.text: Int
         RoadWarning.LANE_RIGHT -> R.string.road_warn_lane_right
         RoadWarning.TOO_CLOSE -> R.string.road_warn_close
         RoadWarning.MOVED_OFF -> R.string.road_warn_moved_off
+        RoadWarning.GREEN_LIGHT -> R.string.road_warn_green
     }
 
 private val RoadWarning.icon: ImageVector
@@ -270,7 +271,7 @@ private val RoadWarning.icon: ImageVector
         RoadWarning.COLLISION -> Icons.Filled.Warning
         RoadWarning.LANE_LEFT, RoadWarning.LANE_RIGHT -> Icons.Filled.SwapHoriz
         RoadWarning.TOO_CLOSE -> Icons.Filled.DirectionsCar
-        RoadWarning.MOVED_OFF -> Icons.Filled.Traffic
+        RoadWarning.MOVED_OFF, RoadWarning.GREEN_LIGHT -> Icons.Filled.Traffic
     }
 
 /** The collision in red, the rest amber: the driver sees at a glance which one must be acted on now. */

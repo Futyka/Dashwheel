@@ -23,6 +23,7 @@
     <string name="road_warn_lane">Mind your lane</string>
     <string name="road_warn_close">Too close</string>
     <string name="road_warn_moved_off">Traffic is moving</string>
+    <string name="road_warn_green">Green light</string>
     <string name="road_dim">Dim</string>
     <string name="road_view_drawn">Drawn</string>
     <string name="road_test_desk">Test at a desk</string>

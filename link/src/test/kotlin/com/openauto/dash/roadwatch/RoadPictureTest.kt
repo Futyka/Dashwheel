@@ -367,4 +367,17 @@ class RoadPictureTest {
         val looks = map.around(0.0, 0.0, null)!!.buildings.map { it.look }.sorted()
         assertEquals(listOf(0, 4), looks)
     }
+
+    @Test
+    fun aGreenLightIsWaitedOnOnlyWhenTheWayIsClear() {
+        val light = Thing(ThingKind.TRAFFIC_LIGHT, 4f, 25f, light = LightColour.GREEN)
+        assertTrue(RoadPicture(listOf(light)).greenAhead)
+        // One car before the driver's: it may be the one asleep.
+        assertTrue(RoadPicture(listOf(light, Thing(ThingKind.CAR, 0f, 6f, lead = true))).greenAhead)
+        // Two: a queue that has yet to move. Cars in the other lanes and those that come don't count.
+        assertFalse(RoadPicture(listOf(light, Thing(ThingKind.CAR, 0f, 6f, lead = true), Thing(ThingKind.CAR, 0.3f, 13f))).greenAhead)
+        assertTrue(RoadPicture(listOf(light, Thing(ThingKind.CAR, 0f, 6f, lead = true), Thing(ThingKind.CAR, 3.5f, 8f), Thing(ThingKind.CAR, -3.5f, 20f, oncoming = true))).greenAhead)
+        assertFalse(RoadPicture(listOf(light.copy(light = LightColour.RED))).greenAhead)
+        assertFalse(RoadPicture(listOf(light.copy(z = 120f))).greenAhead)
+    }
 }
