@@ -66,8 +66,8 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
-/** Road watch's screen: the camera's picture, the road drawn ([RoadDrawn]), or the 3D road ([DrawnScene]). */
-enum class RoadViewKind { CAMERA, DRAWN, SCENE }
+/** Road watch's screen: the camera's picture, the road drawn ([RoadDrawn]), the 3D road ([DrawnScene]), or the 3D road from the driver's seat. */
+enum class RoadViewKind { CAMERA, DRAWN, SCENE, SEAT }
 
 /**
  * Which of the drawn views the driver chose, kept from one drive to the next.
@@ -145,7 +145,7 @@ internal object OwnCarPicture {
  * in the car's lane are also said in words, at the top.
  */
 @Composable
-internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier) {
+internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boolean = false) {
     val look = if (view.dark) RoadLook.NIGHT else RoadLook.DAY
     val label = view.lead?.let { stringResource(R.string.road_lead_m, it.distanceM.roundToInt()) }
     val measurer = rememberTextMeasurer()
@@ -184,7 +184,7 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier) {
         ) {
             // Read so each step of the motion paints again.
             tick
-            for (s in RoadPainter.paint(motion.shown(view.picture, label), size.width, size.height, look, zoom, own)) when (s) {
+            for (s in RoadPainter.paint(motion.shown(view.picture, label), size.width, size.height, look, zoom, own, seat)) when (s) {
                 is RoadShape.Poly -> {
                     val p = s.points
                     val path = Path().apply {

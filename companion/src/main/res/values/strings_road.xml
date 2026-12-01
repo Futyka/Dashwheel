@@ -34,6 +34,7 @@
     <string name="road_own_car">Show or hide your car</string>
     <string name="road_test_video">Test on a video</string>
     <string name="road_view_scene">3D road</string>
+    <string name="road_view_seat">Dashboard</string>
     <string name="road_view_camera">Camera</string>
     <string name="road_bright">Brighten</string>
     <string name="road_stop">Stop</string>

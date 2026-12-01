@@ -45,7 +45,11 @@ data class Block(
  * (0, 0), as x, z pairs; the other [roads]; the [buildings], nearest first.
  */
 @Serializable
-data class Surroundings(val path: List<Float> = emptyList(), val roads: List<SideRoad> = emptyList(), val buildings: List<Block> = emptyList())
+data class Surroundings(
+    val path: List<Float> = emptyList(), val roads: List<SideRoad> = emptyList(), val buildings: List<Block> = emptyList(),
+    /** Half the width of the car's own road, metres (0: not known): how many lanes it has room for. */
+    val halfWidth: Float = 0f
+)
 
 class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
     /**
@@ -169,7 +173,7 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
             if (nearest > BUILDINGS_M) null else nearest to Block(ring, b.heightM, id = (b.xs[0] * ID_UNITS).toLong() * 31 + (b.ys[0] * ID_UNITS).toLong())
         }.sortedBy { it.first }.take(MAX_BUILDINGS).map { it.second }
 
-        return Surroundings(path.map(::round), sides, blocks)
+        return Surroundings(path.map(::round), sides, blocks, own.halfWidthM)
     }
 
     /** How far the car (at 0, 0) is from the stretch a..b, metres. */

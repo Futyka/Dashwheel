@@ -42,12 +42,13 @@ internal object BuildingLooks {
 
 /**
  * The photos the camera took of buildings' walls ([WallPhoto]), kept on the
- * phone as small JPEGs: one wall a building, the widest it was seen on the
- * drive that took it, never taken again on a later one.
+ * phone as small JPEGs: one wall a building, the widest it was ever seen;
+ * a wider sight of it, on this drive or a later one, replaces it.
  */
 internal object BuildingWalls {
     private var dir: File? = null
-    /** By building: the wall it has a photo of, and how wide that wall was in the picture (a kept one: never beaten). */
+    /** By building: the wall it has a photo of, and how wide that wall was in the picture. */
+    private var widths: SharedPreferences? = null
     private val wall = HashMap<Long, Int>()
     private val width = HashMap<Long, Float>()
     private val cache = LruCache<Long, Bitmap>(300)
@@ -58,11 +59,14 @@ internal object BuildingWalls {
     fun load(context: Context) {
         if (dir != null) return
         val d = File(context.applicationContext.filesDir, "road_walls").apply { mkdirs() }
+        val p = context.applicationContext.getSharedPreferences("road_walls", Context.MODE_PRIVATE)
+        widths = p
         for (name in d.list().orEmpty()) {
             val parts = name.removeSuffix(".jpg").split('_')
             val id = parts.getOrNull(0)?.toLongOrNull() ?: continue
             wall[id] = parts.getOrNull(1)?.toIntOrNull() ?: continue
-            width[id] = Float.MAX_VALUE
+            // One from before widths were kept: any new sight of it is taken as better.
+            width[id] = p.getFloat(id.toString(), 0f)
         }
         dir = d
     }
@@ -70,9 +74,9 @@ internal object BuildingWalls {
     @Synchronized
     fun wallOf(id: Long): Int = wall[id] ?: -1
 
-    /** Whether a photo of building [id] this wide in the picture is worth taking: none yet, or one half as wide again. */
+    /** Whether a photo of building [id] this wide in the picture is worth taking: none yet, or one a fifth wider than the one held. */
     @Synchronized
-    fun wanted(id: Long, wide: Float): Boolean = dir != null && wide > (width[id] ?: 0f) * 1.5f
+    fun wanted(id: Long, wide: Float): Boolean = dir != null && wide > (width[id] ?: 0f) * 1.2f
 
     @Synchronized
     fun save(id: Long, of: Int, wide: Float, pixels: IntArray) {
@@ -81,6 +85,7 @@ internal object BuildingWalls {
         val photo = Bitmap.createBitmap(pixels, WallPhoto.SIZE, WallPhoto.SIZE, Bitmap.Config.ARGB_8888)
         wall[id] = of
         width[id] = wide
+        widths?.edit()?.putFloat(id.toString(), wide)?.apply()
         cache.put(id, photo)
         io.execute {
             runCatching {

@@ -427,7 +427,10 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         // beside them put on the road in metres, a traffic light's lit lamp read off the frame, and the map under it all.
         travelledM = (travelledM + (speed ?: 0f) / 3.6f * ((now - frameAt).coerceIn(0L, 500L) / 1000f)) % 9_000f
         frameAt = now
-        val placed = DrawnRoad.place(found.orEmpty(), lead, band, lanes.carX, hfov)
+        // The car's own bonnet or dashboard, taken for a vehicle (low in the picture, or wide and at its foot): not drawn,
+        // or the 3D road shows a second car on the driver's own.
+        val own = found.orEmpty().filter { (it.box.top + it.box.bottom) / 2 > band.bonnetY || (it.box.width > 0.6f && it.box.bottom > 0.97f) }.map { it.id }.toSet()
+        val placed = DrawnRoad.place(found.orEmpty(), lead, band, lanes.carX, hfov).filter { it.id !in own }
         val picture = if (!RoadTelemetry.experimental.value) RoadPicture() else {
             val aspect = uprightH.toFloat() / uprightW
             val boxes = found.orEmpty().associateBy { it.id }
@@ -452,9 +455,11 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                     // Aside by the lane's own lines where they are seen: the bearing times the distance puts a car a lane off
                     // as soon as the camera is turned a little. The vehicle the warnings follow is in the lane by definition.
                     val aside = boxes[p.id]?.let { GroundPlace.aside(it.box, band, lane) } ?: if (p.lead) 0f else p.sideM
-                    val towards = oncoming.update(p.id, p.aheadM, aside, ownMps, now) && !p.lead
+                    // The vehicle ahead is taken to come only when it closes much faster than a stopped one would.
+                    val towards = oncoming.update(p.id, p.aheadM, aside, if (p.lead) (speed ?: 0f) / 3.6f * 1.5f else ownMps, now)
                     val van = p.kind == VehicleKind.CAR && boxes[p.id]?.let { oncoming.tall(p.id, it.box.height / it.box.width * aspect) } == true
-                    Thing(if (van) ThingKind.VAN else ThingKind.of(p.kind), aside, p.aheadM, lead = p.lead, oncoming = towards, id = p.id)
+                    // One that comes drives the other lane, wherever its small far box seemed to stand; it is not the vehicle ahead.
+                    Thing(if (van) ThingKind.VAN else ThingKind.of(p.kind), if (towards) minOf(aside, -RoadPicture.LANE_M) else aside, p.aheadM, lead = p.lead && !towards, oncoming = towards, id = p.id)
                 } + things.update(
                     // A person whose height and feet give different distances is not one to draw on the road.
                     seen.map { it to GroundPlace.of(it.box, it.kind, band, lane, lanes.carX, hfov, aspect) }.filter { (s, at) -> s.kind != ThingKind.PERSON || at.sure },

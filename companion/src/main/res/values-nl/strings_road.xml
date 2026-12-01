@@ -33,6 +33,7 @@
     <string name="road_own_car">Uw auto tonen of verbergen</string>
     <string name="road_test_video">Testen met een video</string>
     <string name="road_view_scene">3D-weg</string>
+    <string name="road_view_seat">Dashboard</string>
     <string name="road_view_camera">Camera</string>
     <string name="road_bright">Helderder</string>
     <string name="road_stop">Stoppen</string>

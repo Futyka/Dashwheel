@@ -33,6 +33,7 @@
     <string name="road_own_car">Показать или скрыть свою машину</string>
     <string name="road_test_video">Проверить на видео</string>
     <string name="road_view_scene">Дорога 3D</string>
+    <string name="road_view_seat">Из салона</string>
     <string name="road_view_camera">Камера</string>
     <string name="road_bright">Ярче</string>
     <string name="road_stop">Стоп</string>

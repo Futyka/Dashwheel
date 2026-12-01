@@ -291,4 +291,30 @@ class RoadPictureTest {
         val sent = com.openauto.dash.link.LinkCodec.encode(com.openauto.dash.link.OwnCarBack("aGk="))
         assertEquals(com.openauto.dash.link.OwnCarBack("aGk="), com.openauto.dash.link.LinkCodec.decode(sent))
     }
+
+    @Test
+    fun theRoadHasNoMoreLanesThanItHasRoomFor() {
+        // Astride the line, or far off where its place aside is a guess: no lane for it.
+        assertEquals(0, RoadPicture(listOf(Thing(ThingKind.CAR, 2.2f, 20f))).lanesBeside(1))
+        assertEquals(0, RoadPicture(listOf(Thing(ThingKind.CAR, 3.5f, 80f))).lanesBeside(1))
+        // A street of the map has two lanes: the one that comes, and no third for the cars parked on the right.
+        val street = RoadPicture(listOf(Thing(ThingKind.CAR, -3.5f, 30f), Thing(ThingKind.CAR, 4f, 20f), Thing(ThingKind.CAR, -7f, 25f)), around = Surroundings(halfWidth = 3f))
+        assertEquals(1, street.lanesBeside(-1))
+        assertEquals(0, street.lanesBeside(1))
+        // A main road has room for one more.
+        assertEquals(1, street.copy(things = listOf(Thing(ThingKind.CAR, 3.5f, 20f)), around = Surroundings(halfWidth = 4.5f)).lanesBeside(1))
+    }
+
+    @Test
+    fun fromTheSeatTheRoadIsDrawnWithoutTheCar() {
+        val house = Block(listOf(6f, -10f, 14f, -10f, 14f, 30f, 6f, 30f), 9f)
+        val road = RoadPicture(listOf(Thing(ThingKind.CAR, 0f, 25f, lead = true)), leftSeen = true, rightSeen = true, around = Surroundings(buildings = listOf(house)))
+        val behind = RoadPainter.paint(road, 1600f, 800f, RoadLook.DAY)
+        val seat = RoadPainter.paint(road, 1600f, 800f, RoadLook.DAY, seat = true)
+        // The driver's own car is not in it, whatever the screen asks for.
+        assertEquals(RoadPainter.paint(road, 1600f, 800f, RoadLook.DAY, own = OwnCar.HIDDEN, seat = true).size, seat.size)
+        assertTrue(behind.size > RoadPainter.paint(road, 1600f, 800f, RoadLook.DAY, own = OwnCar.HIDDEN).size)
+        // The house passes beside the seat: cut there, not drawn inside out across the screen.
+        for (s in seat.filterIsInstance<RoadShape.Poly>()) for (v in s.points) assertTrue(v.isFinite() && kotlin.math.abs(v) < 60_000f)
+    }
 }

@@ -44,6 +44,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -673,7 +675,7 @@ private fun RoadDrawing(watch: RoadWatch, shown: RoadViewKind, onTap: () -> Unit
         val frame = frameRect(w, h, view.frameW, view.frameH)
         fun at(x: Float, y: Float) = Offset(frame.left + x * frame.width, frame.top + y * frame.height)
         val warn = view.warning
-        if (shown == RoadViewKind.SCENE) DrawnScene(view, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap() } })
+        if (shown == RoadViewKind.SCENE || shown == RoadViewKind.SEAT) DrawnScene(view, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap() } }, seat = shown == RoadViewKind.SEAT)
         else if (drawn) RoadDrawn(view, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap() } })
         else Canvas(
             Modifier.fillMaxSize()
@@ -883,17 +885,18 @@ private fun RoadControls(
     }
 }
 
-/** The three views side by side, the one shown filled in. */
+/** The views side by side, the one shown filled in; slid sideways where the screen is too narrow for them all. */
 @Composable
 private fun ViewPicker(shown: RoadViewKind, onShown: (RoadViewKind) -> Unit, modifier: Modifier = Modifier) {
     Surface(color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(24.dp), modifier = modifier) {
-        Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             RoadViewKind.entries.forEach { kind ->
                 val label = stringResource(
                     when (kind) {
                         RoadViewKind.CAMERA -> R.string.road_view_camera
                         RoadViewKind.DRAWN -> R.string.road_view_drawn
                         RoadViewKind.SCENE -> R.string.road_view_scene
+                        RoadViewKind.SEAT -> R.string.road_view_seat
                     }
                 )
                 if (kind == shown) FilledTonalButton(onClick = {}) { Text(label) }

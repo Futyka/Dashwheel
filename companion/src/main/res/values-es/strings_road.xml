@@ -33,6 +33,7 @@
     <string name="road_own_car">Mostrar u ocultar su coche</string>
     <string name="road_test_video">Probar con un vídeo</string>
     <string name="road_view_scene">Carretera 3D</string>
+    <string name="road_view_seat">Salpicadero</string>
     <string name="road_view_camera">Cámara</string>
     <string name="road_bright">Iluminar</string>
     <string name="road_stop">Detener</string>

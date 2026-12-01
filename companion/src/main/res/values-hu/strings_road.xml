@@ -33,6 +33,7 @@
     <string name="road_own_car">Saját autó megjelenítése vagy elrejtése</string>
     <string name="road_test_video">Kipróbálás videón</string>
     <string name="road_view_scene">3D út</string>
+    <string name="road_view_seat">Műszerfal</string>
     <string name="road_view_camera">Kamera</string>
     <string name="road_bright">Világosítás</string>
     <string name="road_stop">Leállítás</string>

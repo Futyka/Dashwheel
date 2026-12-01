@@ -3,6 +3,7 @@ package com.openauto.dash.roadwatch
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.math.tan
 
@@ -310,13 +311,21 @@ data class RoadPicture(
     val lanesRight: Int = 0
 ) {
     /** The lanes drawn left and right of the car's own: as many as a vehicle was seen in, and no more. */
-    fun lanesBeside(side: Int): Int = maxOf(if (side < 0) lanesLeft else lanesRight, lanesNow(side))
+    fun lanesBeside(side: Int): Int {
+        val left = maxOf(lanesLeft, lanesNow(-1))
+        val right = maxOf(lanesRight, lanesNow(1))
+        // No more than the map's road has room for (its class's width: a street two lanes, a main road three), the left first.
+        val room = around?.halfWidth?.takeIf { it > 0f }?.let { (2 * it / LANE_M).roundToInt() - 1 } ?: return if (side < 0) left else right
+        return if (side < 0) minOf(left, room) else minOf(right, room - minOf(left, room))
+    }
 
     /** As [lanesBeside], by this picture's vehicles alone. */
     fun lanesNow(side: Int): Int =
-        things.filter { it.kind.vehicle && it.x * side > LANE_M / 2 }.maxOfOrNull { ((abs(it.x) + LANE_M / 2) / LANE_M).toInt() }?.coerceAtMost(3) ?: 0
+        // Near, where its place aside is sure, and well into the lane: one astride the line or parked by it makes none.
+        things.filter { it.kind.vehicle && it.z < LANES_WITHIN_M && it.x * side > LANE_M * 0.75f }.maxOfOrNull { ((abs(it.x) + LANE_M / 4) / LANE_M).toInt() }?.coerceAtMost(3) ?: 0
 
     companion object {
         const val LANE_M = 3.5f
+        const val LANES_WITHIN_M = 50f
     }
 }
