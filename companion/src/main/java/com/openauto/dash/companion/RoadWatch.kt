@@ -254,6 +254,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         edit.apply()
         rules.clear()
         lanes.reset()
+        mapHeld = null
+        lean = 0f
         tracks.forget()
         leads.forget()
         things.reset()
@@ -499,7 +501,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                         }
                         b.copy(look = BuildingLooks.of(b.id), photo = BuildingWalls.wallOf(b.id))
                     })
-                }
+                }.let { steadied(it, lane, Math.tan(Math.toRadians(hfov / 2.0)).toFloat(), speed, now) }
             )
             // A lane a vehicle was seen in stays a few seconds after it has gone: the road does not narrow and widen as traffic passes.
             for (k in 0..1) {
@@ -563,6 +565,30 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
      * between two fixes the car is carried on along its heading at its speed,
      * so the buildings pass smoothly.
      */
+    /** The map last drawn and when, and how the camera's lane has been leaning. */
+    private var mapHeld: Surroundings? = null
+    private var mapHeldAt = 0L
+    private var lean = 0f
+
+    /**
+     * The road never snaps straight: the map as just read; when it drops out for a moment, the last one moved on by
+     * what the car drove since; with no map at all (a test at a desk, no GPS), the bend the lane's lines show.
+     */
+    private fun steadied(fresh: Surroundings?, lane: LaneState, half: Float, speedKmh: Float?, now: Long): Surroundings? {
+        // The lines' lean is followed all along, slowly: one frame's lines shake.
+        val l = lane.left
+        val r = lane.right
+        val seen = if (l != null && r != null) Surroundings.meet(l, r)?.let { (it - lanes.carX) * 2 * half } else null
+        lean += ((seen ?: 0f) - lean) * if (seen != null) LEAN_EASE else LEAN_EASE / 4
+        if (fresh != null) {
+            mapHeld = fresh
+            mapHeldAt = now
+            return fresh
+        }
+        mapHeld?.takeIf { now - mapHeldAt < MAP_HOLD_MS }?.let { return it.movedOn((speedKmh ?: 0f) / 3.6f * (now - mapHeldAt) / 1000f) }
+        return if (kotlin.math.abs(lean) > LEAN_MIN) Surroundings.bending(lean) else null
+    }
+
     private fun mapAround(speedKmh: Float?, now: Long): Surroundings? {
         // At a desk the map is not the video's road.
         if (desk) return null
@@ -628,6 +654,11 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         /** The drawing goes to the car this often: enough to look alive, light on the link. */
         const val SKETCH_EVERY_MS = 200L
         const val LANES_HOLD_MS = 6_000L
+        /** The map dropped out: the last one is kept this long, moved on with the car. */
+        const val MAP_HOLD_MS = 4_000L
+        /** How fast the drawn bend follows the lane lines' lean, and the lean under which the road is drawn straight. */
+        const val LEAN_EASE = 0.08f
+        const val LEAN_MIN = 0.02f
         /** A building's colour is taken while it is this far ahead: large in the picture, not yet beside the car. */
         /** A wall's photo is taken while the GPS says it is no further off than this. */
         const val PHOTO_ACCURACY_M = 10f

@@ -49,7 +49,45 @@ data class Surroundings(
     val path: List<Float> = emptyList(), val roads: List<SideRoad> = emptyList(), val buildings: List<Block> = emptyList(),
     /** Half the width of the car's own road, metres (0: not known): how many lanes it has room for. */
     val halfWidth: Float = 0f
-)
+) {
+    /**
+     * The same map once the car has driven [m] metres on: for the moment the map drops out (the GPS between two
+     * roads at a junction, a tile still coming), so the road keeps its bend rather than snapping straight.
+     */
+    fun movedOn(m: Float): Surroundings {
+        fun on(line: List<Float>) = line.mapIndexed { i, v -> if (i % 2 == 1) v - m else v }
+        // The road ahead from where the car now is on it: the stretch driven dropped, the rest set off from the car.
+        var i = 0
+        while (i + 3 < path.size && path[i + 3] <= m) i += 2
+        val rest = path.drop(i)
+        val start = if (rest.size >= 4 && rest[3] > rest[1]) rest[0] + (rest[2] - rest[0]) * ((m - rest[1]) / (rest[3] - rest[1])).coerceIn(0f, 1f) else rest.getOrElse(0) { 0f }
+        val ahead = listOf(0f, 0f) + rest.drop(2).chunked(2).filter { it[1] > m }.flatMap { listOf(it[0] - start, it[1] - m) }
+        return copy(path = ahead, roads = roads.map { it.copy(line = on(it.line)) }, buildings = buildings.map { it.copy(ring = on(it.ring)) })
+    }
+
+    companion object {
+        /**
+         * The road ahead as the camera alone shows it, when there is no map: bending the way the lane's two lines
+         * lean. [slope]: how far aside the lines meet, as metres aside a metre ahead (from [LaneLine]s: where they
+         * cross, less the car's own line, times the picture's width in metres at one metre).
+         */
+        fun bending(slope: Float): Surroundings {
+            val k = slope.coerceIn(-MAX_SLOPE, MAX_SLOPE) / (2 * LINES_M)
+            return Surroundings((0..8).flatMap { val z = it * 15f; listOf(k * z * z, z) })
+        }
+
+        /** Where two lane lines meet, in the frame's width, or null when they run side by side. */
+        fun meet(left: LaneLine, right: LaneLine): Float? {
+            val closing = (left.bottomX - left.topX) - (right.bottomX - right.topX)
+            if (kotlin.math.abs(closing) < 0.01f) return null
+            return left.xAt((right.topX - left.topX) / closing)
+        }
+
+        /** The lane's lines are read over about this far ahead: where they lean is the road's heading there. */
+        private const val LINES_M = 25f
+        private const val MAX_SLOPE = 0.3f
+    }
+}
 
 class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
     /**

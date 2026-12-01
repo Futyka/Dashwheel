@@ -317,4 +317,24 @@ class RoadPictureTest {
         // The house passes beside the seat: cut there, not drawn inside out across the screen.
         for (s in seat.filterIsInstance<RoadShape.Poly>()) for (v in s.points) assertTrue(v.isFinite() && kotlin.math.abs(v) < 60_000f)
     }
+
+    @Test
+    fun theRoadKeepsItsBendWhenTheMapDropsOut() {
+        // A road straight for 40 m, then off to the right; a house 50 m ahead.
+        val map = Surroundings(listOf(0f, 0f, 0f, 40f, 30f, 80f), buildings = listOf(Block(listOf(8f, 50f, 18f, 50f, 18f, 60f, 8f, 60f), 9f)), halfWidth = 3f)
+        val later = map.movedOn(20f)
+        assertEquals(listOf(0f, 0f, 0f, 20f, 30f, 60f), later.path)
+        assertEquals(30f, later.buildings[0].ring[1], 0.01f)
+        assertEquals(3f, later.halfWidth, 0f)
+        // Into the bend: the road ahead still sets off from the car.
+        val inBend = map.movedOn(60f)
+        assertEquals(listOf(0f, 0f, 15f, 20f), inBend.path)
+        // With no map, the lane's lines say which way the road goes: meeting right of the car's line, it bends right.
+        val right = Surroundings.meet(LaneLine(0.2f, 0.5f), LaneLine(0.9f, 0.62f))!!
+        assertTrue(right > 0.5f)
+        val bent = Surroundings.bending((right - 0.5f) * 2 * 0.6f).path
+        assertEquals(0f, bent[0], 0f)
+        assertTrue(bent[bent.size - 2] > 5f)
+        assertEquals(null, Surroundings.meet(LaneLine(0.2f, 0.3f), LaneLine(0.8f, 0.9f)))
+    }
 }
