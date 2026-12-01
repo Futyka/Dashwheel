@@ -6,7 +6,7 @@ import kotlin.math.floor
  * The roads and buildings of one vector map tile (Mapbox Vector Tile bytes in
  * OpenMapTiles' layout, as OpenFreeMap serves them): the `transportation`
  * layer's lines a car drives on, and the `building` layer's outlines with
- * their heights. Only what the drawn road needs is read; the display's own
+ * their heights and, where a mapper gave it, their colour. Only what the drawn road needs is read; the display's own
  * VectorTile reads buildings alone, in its own units.
  */
 object MapTile {
@@ -71,7 +71,7 @@ object MapTile {
                 if (type != POLYGON || tags["hide_3d"] == true) continue
                 val height = (tags["render_height"] as? Number)?.toFloat() ?: DEFAULT_HEIGHT_M
                 // The outlines only (clockwise on the tile), not the courtyards cut out of them.
-                for (ring in paths(g)) if (ring.size >= 6 && area(ring) > 0) buildings += MapBuilding(world(ring, 0, x, extent, tiles), world(ring, 1, y, extent, tiles), height)
+                for (ring in paths(g)) if (ring.size >= 6 && area(ring) > 0) buildings += MapBuilding(world(ring, 0, x, extent, tiles), world(ring, 1, y, extent, tiles), height, colour(tags["colour"] as? String))
             }
         }
     }
@@ -129,6 +129,25 @@ object MapTile {
         }
         return out
     }
+
+    /** A building's colour as the map writes it (OpenStreetMap's building:colour: "#rrggbb", "#rgb" or a name), as RGB; 0 when it is none of these. */
+    fun colour(text: String?): Int {
+        val t = text?.trim()?.lowercase() ?: return 0
+        if (!t.startsWith("#")) return NAMED[t.replace(" ", "").replace("_", "")] ?: 0
+        val hex = t.drop(1).let { if (it.length == 3) it.map { c -> "$c$c" }.joinToString("") else it }
+        // Black is "none" here: a shade off it, so a black building is still a known one.
+        return if (hex.length == 6) (hex.toIntOrNull(16) ?: 0).coerceAtLeast(0x010101) else 0
+    }
+
+    /** The colour names mappers use most. */
+    private val NAMED = mapOf(
+        "white" to 0xFFFFFF, "beige" to 0xF5F5DC, "lightyellow" to 0xFFFFE0, "oldlace" to 0xFDF5E6, "ivory" to 0xFFFFF0, "cream" to 0xFFFDD0,
+        "linen" to 0xFAF0E6, "wheat" to 0xF5DEB3, "tan" to 0xD2B48C, "khaki" to 0xF0E68C, "bisque" to 0xFFE4C4, "yellow" to 0xF2D44A,
+        "orange" to 0xE8963C, "salmon" to 0xFA8072, "pink" to 0xF2C4C8, "red" to 0xB8402E, "firebrick" to 0xB22222, "maroon" to 0x800000,
+        "brown" to 0x8B5A3C, "sienna" to 0xA0522D, "peru" to 0xCD853F, "grey" to 0x909090, "gray" to 0x909090, "lightgrey" to 0xD3D3D3,
+        "lightgray" to 0xD3D3D3, "darkgrey" to 0x606060, "darkgray" to 0x606060, "silver" to 0xC0C0C0, "black" to 0x202020,
+        "blue" to 0x4C6C9C, "green" to 0x5C8A5C
+    )
 
     private fun zigzag(v: Long): Int = ((v ushr 1) xor -(v and 1)).toInt()
 

@@ -23,7 +23,7 @@ import kotlin.math.tan
 class MapRoad(val xs: DoubleArray, val ys: DoubleArray, val halfWidthM: Float)
 
 /** A building's outline, in world units, and its height. */
-class MapBuilding(val xs: DoubleArray, val ys: DoubleArray, val heightM: Float)
+class MapBuilding(val xs: DoubleArray, val ys: DoubleArray, val heightM: Float, /** As the map says it is painted, RGB; 0 when it doesn't say. */ val colour: Int = 0)
 
 /** A road meeting or passing the car's own: its middle [line] as x, z pairs (metres right of the car, metres ahead). */
 @Serializable
@@ -208,7 +208,7 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
                 ring += round(x); ring += round(z)
             }
             // Known by where its outline starts on the map, to the metre.
-            if (nearest > BUILDINGS_M) null else nearest to Block(ring, b.heightM, id = (b.xs[0] * ID_UNITS).toLong() * 31 + (b.ys[0] * ID_UNITS).toLong())
+            if (nearest > BUILDINGS_M) null else nearest to Block(ring, b.heightM, look = if (b.colour != 0) Facades.nearest(b.colour) else 0, id = (b.xs[0] * ID_UNITS).toLong() * 31 + (b.ys[0] * ID_UNITS).toLong())
         }.sortedBy { it.first }.take(MAX_BUILDINGS).map { it.second }
 
         return Surroundings(path.map(::round), sides, blocks, own.halfWidthM)

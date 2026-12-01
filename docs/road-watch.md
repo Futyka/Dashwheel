@@ -233,6 +233,7 @@ The painter bends the car's road, its lines and the lit way along the path; what
 - **Dashboard view.** A fourth view (`RoadViewKind.SEAT`, `RoadPainter.paint(seat = true)`): the same 3D road from the camera's place in the car, 1.3 m up, the car itself never drawn, so lanes and vehicles sit as in the video. Shapes are cut where they pass behind the eye. Phone only; the head unit's tile keeps the view from behind.
 - **The road never snaps straight.** When the map drops out for a moment (the GPS between two roads at a junction, a tile still coming), the last one is kept up to 4 s, moved on by what the car drove since (`Surroundings.movedOn`). With no map at all (a test at a desk, no GPS) the road bends the way the lane's two lines lean: where they meet, aside of the car's own line, eased over a second or so (`Surroundings.bending`).
 - **No invented windows on a photographed building.** By day, a building the camera has a wall photo of gets no drawn windows on its other walls: the photo shows what the wall has. Buildings never photographed keep their sample's windows, and by night the lit windows stay.
+- **The map's own colour.** Where a mapper gave a building its colour (OpenStreetMap's `building:colour`, the tiles' `colour`: about six in ten buildings in a tile of central Paris), the building wears the sample wall nearest it from the first time it is drawn, and the camera is not asked. Elsewhere the camera chooses as before. The tiles carry no material or floor count; floors come from the height.
 
 ## The road recorder
 

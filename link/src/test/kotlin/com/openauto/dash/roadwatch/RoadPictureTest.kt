@@ -347,4 +347,24 @@ class RoadPictureTest {
         // By night no photo is shown, and the lit windows are what tell the building.
         assertEquals(shapes(house, RoadLook.NIGHT), shapes(house.copy(photo = 3), RoadLook.NIGHT))
     }
+
+    @Test
+    fun aBuildingTakesTheColourTheMapGivesIt() {
+        assertEquals(0xFFE0A0, MapTile.colour("#ffe0a0"))
+        assertEquals(0xFFEEDD, MapTile.colour("#FED"))
+        assertEquals(0xF5F5DC, MapTile.colour("Beige"))
+        assertEquals(0xD3D3D3, MapTile.colour("light_grey"))
+        assertEquals(0, MapTile.colour("stripes"))
+        assertEquals(0, MapTile.colour(null))
+        // On the road, it is the sample wall nearest that colour, before the camera has seen it; without one, plain.
+        val u = 1 / RoadMap.EARTH_M
+        fun xs(vararg east: Double) = DoubleArray(east.size) { 0.5 + east[it] * u }
+        fun ys(vararg north: Double) = DoubleArray(north.size) { 0.5 - north[it] * u }
+        val map = RoadMap(
+            listOf(MapRoad(xs(0.0, 0.0), ys(-50.0, 100.0), 3f)),
+            listOf(MapBuilding(xs(10.0, 20.0, 20.0, 10.0), ys(30.0, 30.0, 40.0, 40.0), 9f, 0xA05840), MapBuilding(xs(-10.0, -20.0, -20.0, -10.0), ys(30.0, 30.0, 40.0, 40.0), 9f))
+        )
+        val looks = map.around(0.0, 0.0, null)!!.buildings.map { it.look }.sorted()
+        assertEquals(listOf(0, 4), looks)
+    }
 }

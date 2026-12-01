@@ -483,7 +483,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                                 })
                             }
                         }
-                        if (b.id != 0L && BuildingLooks.of(b.id) == 0) {
+                        // Its colour is asked of the camera only where the map doesn't give it.
+                        if (b.id != 0L && b.look == 0 && BuildingLooks.of(b.id) == 0) {
                             // Where the map puts it in the camera's picture: its middle, two metres above the camera.
                             val x = b.ring.filterIndexed { i, _ -> i % 2 == 0 }.average().toFloat()
                             val z = b.ring.filterIndexed { i, _ -> i % 2 == 1 }.average().toFloat()
@@ -499,7 +500,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                                 BuildingLooks.saw(b.id, (r / 9 shl 16) or (g / 9 shl 8) or (bl / 9))
                             }
                         }
-                        b.copy(look = BuildingLooks.of(b.id), photo = BuildingWalls.wallOf(b.id))
+                        b.copy(look = if (b.look != 0) b.look else BuildingLooks.of(b.id), photo = BuildingWalls.wallOf(b.id))
                     })
                 }.let { steadied(it, lane, Math.tan(Math.toRadians(hfov / 2.0)).toFloat(), speed, now) }
             )
