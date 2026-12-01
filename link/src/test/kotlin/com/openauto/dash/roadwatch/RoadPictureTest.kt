@@ -140,8 +140,8 @@ class RoadPictureTest {
         for (k in 0..10) {
             val t = k * 100L
             // 40 m/s nearer: it drives at the car. 19 m/s nearer, the car's own speed: it stands. No nearer: it drives ahead.
-            isComing = coming.update(1, 80f - 4f * k, 0f, own, t)
-            isParked = parked.update(1, 80f - 1.9f * k, -3.5f, own, t)
+            isComing = coming.update(1, 60f - 4f * k, 0f, own, t)
+            isParked = parked.update(1, 60f - 1.9f * k, -3.5f, own, t)
             isAhead = ahead.update(1, 30f + (if (k % 2 == 0) 0.5f else -0.5f), 0f, own, t)
         }
         assertTrue(isComing)
@@ -203,10 +203,10 @@ class RoadPictureTest {
         val mine = Oncoming()
         var l = false
         var m = false
-        // 25 m/s nearer at 19 m/s: after four frames told in the other lane, not yet in the car's own.
+        // 25 m/s nearer at 19 m/s: after three steps told in the other lane, not yet in the car's own.
         for (k in 0..3) {
-            l = left.update(1, 80f - 2.5f * k, -3.5f, 19f, k * 100L)
-            m = mine.update(1, 80f - 2.5f * k, 0f, 19f, k * 100L)
+            l = left.update(1, 60f - 5f * k, -3.5f, 19f, k * 200L)
+            m = mine.update(1, 60f - 5f * k, 0f, 19f, k * 200L)
         }
         assertTrue(l)
         assertFalse(m)
@@ -452,5 +452,28 @@ class RoadPictureTest {
         assertTrue(car(side) > car(straight) * 1.8f)
         // Left of the eye with its nose to the right, it is its nose end the eye sees: drawn all the same.
         assertEquals(side.size, shapes(Turned.QUARTER, -2f).size)
+    }
+
+    @Test
+    fun aParkedCarFirstSeenFarOffIsNotTakenToCome() {
+        // A car parked on the left kerb, as a drive at 41 km/h recorded it (ms, metres): its first far steps raced.
+        val seen = listOf(
+            55378 to 82.4f, 55618 to 76.8f, 56118 to 70.7f, 56374 to 65.9f, 56613 to 60.5f, 56852 to 57.7f, 57095 to 57.4f,
+            57335 to 55.4f, 57573 to 52.7f, 58073 to 51.7f, 58551 to 46.2f, 58799 to 44.7f, 59034 to 43.1f, 59265 to 41.1f,
+            59500 to 39.0f, 59738 to 36.1f, 59977 to 33.5f, 60209 to 31.4f, 60445 to 28.4f, 60682 to 25.4f, 60927 to 23.0f,
+            61167 to 20.9f, 61393 to 18.7f, 61622 to 16.2f, 61867 to 14.2f, 62108 to 11.8f, 62346 to 10.1f, 62591 to 8.9f
+        )
+        val o = Oncoming()
+        for ((t, z) in seen) assertFalse("at $t", o.update(1, z, -3.5f, 11.4f, t.toLong()))
+        // Standing in a car park, the shake of a parked car's box from frame to frame is no speed.
+        val p = Oncoming()
+        for (k in 0..100) assertFalse(p.update(1, 21f + if (k % 2 == 0) 0.5f else -0.5f, -3.5f, 0f, k * 50L))
+        // One taken to come that then nears like a standing thing is taken back.
+        val b = Oncoming()
+        for (k in 0..5) b.update(1, 50f - 5f * k, -3.5f, 10f, k * 200L)
+        assertTrue(b.update(1, 20f, -3.5f, 10f, 1_200L))
+        var towards = true
+        for (k in 1..10) towards = b.update(1, 20f - 2f * k, -3.5f, 10f, 1_200L + k * 200L)
+        assertFalse(towards)
     }
 }

@@ -462,15 +462,19 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                 placed.map { p ->
                     // Aside by the lane's own lines where they are seen: the bearing times the distance puts a car a lane off
                     // as soon as the camera is turned a little. The vehicle the warnings follow is in the lane by definition.
-                    val aside = boxes[p.id]?.let { GroundPlace.aside(it.box, band, lane) } ?: if (p.lead) 0f else p.sideM
+                    val lined = boxes[p.id]?.let { GroundPlace.aside(it.box, band, lane) }
+                    val bearing = lined ?: if (p.lead) 0f else p.sideM
                     // The vehicle ahead is taken to come only when it closes much faster than a stopped one would.
                     // Turned across the road (crossing, turning off, parked aslant), by how wide its outline is.
                     val kind = ThingKind.of(p.kind)
-                    val turn = boxes[p.id]?.let { oncoming.turn(p.id, kind, it.box.width / (it.box.height * aspect) * kind.heightM, aside, p.aheadM, now) } ?: 0f
+                    val turn = boxes[p.id]?.let { oncoming.turn(p.id, kind, it.box.width / (it.box.height * aspect) * kind.heightM, bearing, p.aheadM, now) } ?: 0f
                     // Its distance was read off its width as a tail's: turned, it shows more, and is that much further.
-                    val ahead = if (p.lead) p.aheadM else p.aheadM * com.openauto.dash.roadwatch.Turned.wider(kind, turn)
+                    val wider = if (p.lead) 1f else com.openauto.dash.roadwatch.Turned.wider(kind, turn)
+                    val ahead = p.aheadM * wider
+                    // Aside by its bearing, it is that much further aside too: a bus side-on across a car park is not in the car's lane.
+                    val aside = if (lined == null) bearing * wider else bearing
                     val towards = oncoming.update(p.id, ahead, aside, if (p.lead) (speed ?: 0f) / 3.6f * 1.5f else ownMps, now)
-                    val van = p.kind == VehicleKind.CAR && boxes[p.id]?.let { oncoming.tall(p.id, it.box.height / it.box.width * aspect) } == true
+                    val van = p.kind == VehicleKind.CAR && boxes[p.id]?.let { oncoming.tall(p.id, it.box.height / it.box.width * aspect, it.box.left < 0.01f || it.box.right > 0.99f) } == true
                     // One that comes drives the other lane, wherever its small far box seemed to stand; it is not the vehicle ahead.
                     // (Not one seen side-on: it crosses the road where it is.)
                     val lane = towards && kotlin.math.abs(turn) < 0.5f

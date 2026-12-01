@@ -295,12 +295,18 @@ class Oncoming {
         val dt = (now - s.at) / 1000f
         if (dt < MIN_DT_S) return s.towards
         val rate = (z - s.z) / dt
-        s.rate = if (s.steps == 0) rate else s.rate + (rate - s.rate) * EASE
-        s.steps++
         s.z = z
         s.at = now
+        // Far off its box is a few pixels wide and its distance jumps by tens of metres: nothing is told from that.
+        if (z > JUDGE_WITHIN_M) return s.towards
+        s.rate = if (s.steps == 0) rate else s.rate + (rate - s.rate) * EASE
+        s.steps++
         val left = x < -RoadPicture.LANE_M / 2
-        if (s.steps >= (if (left) LEFT_STEPS else MIN_STEPS) && s.rate < -(ownMps + if (left) LEFT_MARGIN_MPS else MARGIN_MPS)) s.towards = true
+        val margin = if (left) LEFT_MARGIN_MPS else MARGIN_MPS
+        // Taken back when it turns out to near no faster than a standing thing: a parked car's first shaky steps are not for good.
+        if (s.steps >= (if (left) LEFT_STEPS else MIN_STEPS)) {
+            if (s.rate < -(ownMps + margin)) s.towards = true else if (s.rate > -(ownMps + margin / 2)) s.towards = false
+        }
         return s.towards
     }
 
@@ -337,9 +343,10 @@ class Oncoming {
      * Whether car [id]'s outline, [ratio] its height over its width, has been a van's rather than a saloon's, over
      * the frames it was followed (one frame's box shakes). After [update], which starts following it.
      */
-    fun tall(id: Int, ratio: Float): Boolean {
+    fun tall(id: Int, ratio: Float, cut: Boolean = false): Boolean {
         val s = seen[id] ?: return false
-        s.shape = if (s.shape == 0f) ratio else s.shape + (ratio - s.shape) * 0.2f
+        // [cut] by the frame's side its outline is narrower than it is: a car passing by does not become a van.
+        if (!cut) s.shape = if (s.shape == 0f) ratio else s.shape + (ratio - s.shape) * 0.2f
         return s.shape > TALL
     }
 
@@ -353,11 +360,13 @@ class Oncoming {
         /** Slower than this, the car cannot tell a parked vehicle from one that drives; and one drives that moves this fast. */
         const val TELLING_MPS = 4f
         const val DRIVES_MPS = 3f
-        const val LEFT_MARGIN_MPS = 2f
+        const val LEFT_MARGIN_MPS = 4f
+        const val JUDGE_WITHIN_M = 60f
         /** A saloon's tail is 0.8 as tall as wide, a van's as tall as wide. */
         const val TALL = 0.95f
         const val FORGET_MS = 2_000L
-        const val MIN_DT_S = 0.03f
+        /** A rate is taken over no less than this: from one frame to the next a shaking box makes a standing car race. */
+        const val MIN_DT_S = 0.2f
         const val EASE = 0.3f
         /** A box's width shakes, and the distance with it: not decided on fewer steps than this. */
         const val MIN_STEPS = 4
