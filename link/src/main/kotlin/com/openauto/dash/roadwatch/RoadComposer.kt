@@ -22,6 +22,10 @@ class RoadComposer {
     private var laneAt = Long.MIN_VALUE / 2
     /** Each followed vehicle's colour as the camera has seen it so far: red, green, blue. */
     private val colours = HashMap<Int, FloatArray>()
+    /** How solid the lane's left and right lines have read lately ([LaneSighting.leftSupport]), and when last. */
+    private var solidL = UNSURE
+    private var solidR = UNSURE
+    private var solidAt = Long.MIN_VALUE / 2
 
     /**
      * Vehicle [id]'s own colour, 0xRRGGBB, read off the frame ([rgb]: its colour at a place 0..1 across and down it) in
@@ -56,6 +60,7 @@ class RoadComposer {
         offsets.clear()
         laneAt = Long.MIN_VALUE / 2
         colours.clear()
+        solidAt = Long.MIN_VALUE / 2
     }
 
     /**
@@ -101,13 +106,15 @@ class RoadComposer {
      * saw that is no vehicle. [speedMps]: the car's own; [ownMps]: the same, or what a desk test takes it for. [map]: the
      * car's road as the map has it now, for its bend; [around]: the map as it is drawn. [across]: how much of the frame's
      * width the detector looks at ([DrawnRoad.cut]). [rgb]: the frame's colour (0xRRGGBB) at a place 0..1 across and
-     * down it, for the vehicles' own colours; null: drawn in the drawing's.
+     * down it, for the vehicles' own colours; null: drawn in the drawing's. [leftSupport], [rightSupport]: how solid the
+     * lane finder saw each of the lane's lines on this frame ([LaneSighting]), 0 when it did not say.
      */
     fun compose(
         found: List<Detection>, placed: List<PlacedVehicle>, beside: List<Seen>,
         band: RoadBand, seenLane: LaneState, carX: Float, hfov: Float, aspect: Float, across: Float,
         speedMps: Float, ownMps: Float, map: Surroundings?, around: Surroundings?, offRoad: Boolean,
-        warning: RoadWarning?, travelledM: Float, now: Long, rgb: ((Float, Float) -> Int)? = null
+        warning: RoadWarning?, travelledM: Float, now: Long, leftSupport: Float = 0f, rightSupport: Float = 0f,
+        rgb: ((Float, Float) -> Int)? = null
     ): RoadPicture {
         val boxes = found.associateBy { it.id }
         colours.keys.retainAll(boxes.keys)
@@ -130,7 +137,10 @@ class RoadComposer {
                 val leads = p.lead && abs(bend) <= OFF_BEND_M
                 // By its bearing it is that far from straight on, and the drawing wants it from the road's middle where it
                 // stands: less what the road as drawn has bent by there, or on a bend every vehicle stood the bend aside.
-                val side = lined ?: if (leads) 0f else p.sideM - (around?.bendAt(p.aheadM) ?: 0f)
+                val bearing = p.sideM - (around?.bendAt(p.aheadM) ?: 0f)
+                // (Near and well aside it is drawn where it stands: a car parked at the kerb that the warnings took up was
+                // drawn in the car's way, under its bonnet as it was passed.)
+                val side = lined ?: if (leads && !(p.aheadM < LEAD_ASIDE_WITHIN_M && abs(bearing) > LEAD_ASIDE_M)) 0f else bearing
                 // The vehicle ahead is taken to come only when it closes much faster than a stopped one would.
                 // Turned across the road (crossing, turning off, parked aslant), by how wide its outline is.
                 val kind = ThingKind.of(p.kind)
@@ -159,12 +169,38 @@ class RoadComposer {
             offset, offset != null && lane.left != null, offset != null && lane.right != null, warning, travelledM,
             around = around
         )
+        // A dashed line on the car's left and a solid one on its right: the road goes on beyond the dashes, another lane
+        // there, with no vehicle in it yet (the right lane of a dual carriageway was drawn as a road one lane wide).
+        // Not so on the right: the edge of a French road is dashed too.
+        if (leftSupport > 0f && rightSupport > 0f && lane.lines == 2 && speedMps >= OFFSET_FROM_MPS) {
+            if (now - solidAt > SOLID_HOLD_MS) { solidL = UNSURE; solidR = UNSURE; solidAt = now - 100 }
+            val k = ((now - solidAt) / SOLID_EASE_MS).coerceIn(0f, 0.1f)
+            solidL += (leftSupport - solidL) * k
+            solidR += (rightSupport - solidR) * k
+            solidAt = now
+        }
+        val beyond = !offRoad && now - solidAt <= SOLID_HOLD_MS && solidL < DASHED && solidR > SOLID
         // The road's lanes, with or without lines on it: where vehicles were seen to drive.
-        laneLearner.update(if (offRoad) emptyList() else drawn.things.filter { it.kind.vehicle && (it.oncoming || oncoming.drives(it.id, ownMps)) }, now)
+        laneLearner.update(
+            (if (offRoad) emptyList() else drawn.things.filter { it.kind.vehicle && (it.oncoming || oncoming.drives(it.id, ownMps)) }) +
+                // Taught as a vehicle driving there would.
+                if (beyond) listOf(Thing(ThingKind.CAR, -RoadPicture.LANE_M, 10f)) else emptyList(),
+            now
+        )
         return drawn.copy(lanesLeft = laneLearner.lanes(-1), lanesRight = laneLearner.lanes(1), lanesLearned = true)
     }
 
     companion object {
+        /** A line read on under this share of the road's rows is dashed, over that one solid (22 clips, 2026-12-02: 0.2 and 0.4). */
+        const val DASHED = 0.27f
+        const val SOLID = 0.33f
+        private const val UNSURE = 0.3f
+        /** How slowly the lines' reading is followed, and how long it holds while they are not both seen. */
+        const val SOLID_EASE_MS = 2_000f
+        const val SOLID_HOLD_MS = 2_000L
+        /** The vehicle ahead this near and its middle this far aside is drawn there, not in the lane's middle. */
+        const val LEAD_ASIDE_WITHIN_M = 12f
+        const val LEAD_ASIDE_M = 1f
         /** A vehicle's colour is read off a box at least this wide in the frame (a car within some 50 m), and eased this fast. */
         const val COLOUR_FROM = 0.03f
         const val COLOUR_EASE = 0.25f

@@ -103,7 +103,9 @@ class LeadTracker(var hfovDeg: Float = 66f, var aspect: Float = 0.75f) {
      */
     fun update(detections: List<Detection>, lane: LaneState, band: RoadBand, carX: Float, now: Long): Lead? {
         val ahead = detections
-            .filter { it.box.bottom > band.horizonY + 0.01f && onTheRoad(it.box, band) && inLane(it.box, lane, band, carX, hfovDeg) }
+            // (A doubtful box as wide as all the detector looks at is the road itself, or the bonnet: at 100 km/h on an
+            // empty dual carriageway one read as a car 2 m ahead, and "too close" was said, 2026-12-02.)
+            .filter { it.box.bottom > band.horizonY + 0.01f && onTheRoad(it.box, band) && !(it.box.width > WHOLE_LOOK && it.score < VehicleTracker.HIGH) && inLane(it.box, lane, band, carX, hfovDeg) }
             .maxByOrNull { it.box.bottom }
         if (ahead == null) {
             if (now - seenAt > LOST_MS) forget()
@@ -248,6 +250,8 @@ class LeadTracker(var hfovDeg: Float = 66f, var aspect: Float = 0.75f) {
         const val BELOW_BONNET = 0.03f
         /** The most of the picture's height a vehicle ahead fills. */
         const val MAX_HEIGHT = 0.75f
+        /** A box wider than this share of the frame fills the detector's whole look (three quarters of the frame). */
+        const val WHOLE_LOOK = 0.7f
     }
 }
 

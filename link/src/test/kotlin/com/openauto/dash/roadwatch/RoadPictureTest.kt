@@ -573,7 +573,7 @@ class RoadPictureTest {
         val band = RoadBand(horizonY = 0.45f, bonnetY = 0.99f)
         val car = Detection(Box(0.45f, 0.5f, 0.55f, 0.6f), VehicleKind.CAR, 0.8f, id = 7)
         val placed = DrawnRoad.place(listOf(car), null, band, 0.5f, 60f)
-        fun picture(rgb: ((Float, Float) -> Int)?) = RoadComposer().compose(listOf(car), placed, emptyList(), band, LaneState(), 0.5f, 60f, 0.5625f, 0.75f, 10f, 10f, null, null, false, null, 0f, 0L, rgb)
+        fun picture(rgb: ((Float, Float) -> Int)?) = RoadComposer().compose(listOf(car), placed, emptyList(), band, LaneState(), 0.5f, 60f, 0.5625f, 0.75f, 10f, 10f, null, null, false, null, 0f, 0L, rgb = rgb)
         // A red car, its lamps brighter and its plate white: red. With no frame to read: the drawing's own.
         val red = picture { x, y -> if (y > 0.58f) 0xF0F0F0 else if (x < 0.47f) 0xFF5040 else 0xB02020 }.things.single().colour
         assertEquals(0xB02020, red)
@@ -582,5 +582,37 @@ class RoadPictureTest {
         fun reds(colour: Int) = RoadPainter.paint(RoadPicture(listOf(Thing(ThingKind.CAR, 0f, 15f, colour = colour))), 800f, 480f, RoadLook.DAY, own = OwnCar.HIDDEN)
             .filterIsInstance<RoadShape.Poly>().count { (it.argb shr 16 and 255) > (it.argb and 255) + 60 }
         assertTrue(reds(red) > reds(0) + 10)
+    }
+
+    @Test
+    fun aDashedLineOnTheLeftIsAnotherLaneThere() {
+        val band = RoadBand(horizonY = 0.45f, bonnetY = 0.99f)
+        val lane = LaneState(LaneLine(0.1f, 0.45f), LaneLine(0.9f, 0.55f), offset = 0f)
+        fun lanes(left: Float, right: Float): Pair<Int, Int> {
+            val c = RoadComposer()
+            return (0 until 80).map { f ->
+                c.compose(emptyList(), emptyList(), emptyList(), band, lane, 0.5f, 60f, 0.5625f, 0.75f, 25f, 25f, null, null, false, null, 0f, f * 100L, left, right)
+            }.last().let { it.lanesLeft to it.lanesRight }
+        }
+        // The right lane of a dual carriageway: dashes on the left, the edge's solid line on the right.
+        assertEquals(1 to 0, lanes(0.2f, 0.42f))
+        // Both dashed (a French road's edge is), both solid, or the dashes on the right: nothing is known of the left.
+        assertEquals(0 to 0, lanes(0.2f, 0.22f))
+        assertEquals(0 to 0, lanes(0.42f, 0.42f))
+        assertEquals(0 to 0, lanes(0.42f, 0.2f))
+    }
+
+    @Test
+    fun aNearVehicleAheadWellAsideIsDrawnWhereItStands() {
+        val band = RoadBand(horizonY = 0.45f, bonnetY = 0.99f)
+        fun x(box: Box, z: Float): Float {
+            val car = Detection(box, VehicleKind.CAR, 0.8f, id = 3)
+            val placed = DrawnRoad.place(listOf(car), Lead(box, VehicleKind.CAR, z), band, 0.5f, 60f)
+            return RoadComposer().compose(listOf(car), placed, emptyList(), band, LaneState(), 0.5f, 60f, 0.5625f, 0.75f, 10f, 10f, null, null, false, null, 0f, 0L).things.single().x
+        }
+        // Parked at the kerb, 5 m on and nearly out of the picture: beside the car's path. Far ahead, a little off the
+        // picture's middle: in the lane, as before.
+        assertTrue(x(Box(0.64f, 0.5f, 0.88f, 0.87f), 5.5f) > 1.2f)
+        assertEquals(0f, x(Box(0.5f, 0.5f, 0.54f, 0.55f), 40f), 0.001f)
     }
 }
