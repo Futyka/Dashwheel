@@ -86,7 +86,7 @@ object RoadPainter {
     )
     private val NIGHT = Colours(
         0xFF0A2A94.toInt(), 0xFF3F8CFF.toInt(), 0xFF1A52D6.toInt(), 0xFF1746BD.toInt(), 0xFF3A82F5.toInt(), 0xFFFFFFFF.toInt(),
-        0xFFEDF2FF.toInt(), 0xFF27408F.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0.55f, 0xFFFF5A5A.toInt(), 0xFFFFD23F.toInt(),
+        0xFFB4C6F2.toInt(), 0xFF3757B8.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0.55f, 0xFFFF5A5A.toInt(), 0xFFFFD23F.toInt(),
         0xFF0C2D9C.toInt(), 0xFFFFFFFF.toInt(), 0xFF0A2377.toInt(), 0xFFFF6A5A.toInt(), 0xFF35E0A0.toInt(), 0xFFFF5A5A.toInt(), 0xFFCFE0FF.toInt(), 0xFF2A66E6.toInt(), true
     )
     private const val WHITE = 0xFFFFFFFF.toInt()
@@ -98,6 +98,7 @@ object RoadPainter {
     private const val LIT_WINDOW = 0xFFFFE9A8.toInt()
     /** Windows are drawn on buildings less hazed than this: those within some 70 m. */
     private const val WINDOWS_FOG = 0.7f
+    private const val OWN_TAIL = 0xFFFF8A70.toInt()
     private const val STOP_RED = 0xFFD42A20.toInt()
     private val LAMPS = intArrayOf(0xFFFF463C.toInt(), 0xFFFFBE28.toInt(), 0xFF3CE182.toInt())
 
@@ -113,6 +114,34 @@ object RoadPainter {
         ThingKind.BICYCLE -> Body(0.5f, 1.8f, 0.9f, 0.5f, 1.1f, 1.7f)
         else -> Body(1.8f, CAR, 0.85f, 0.7f, 3f, 1.45f)
     }
+
+    /**
+     * One slice across a car, [t] of its length from its tail: half its width there as a share of the car's ([w]), the
+     * height of its belt ([hb], where the glass begins) and of its roof ([hr]; the belt's again where there is no cabin).
+     */
+    private class Slice(val t: Float, val w: Float, val hb: Float, val hr: Float)
+
+    /** A car rounded as the issue's pictures have them: a skin over these slices, tail to nose. */
+    private val SALOON = arrayOf(
+        Slice(0f, 0.74f, 0.74f, 0.74f), Slice(0.03f, 0.9f, 0.9f, 0.9f), Slice(0.1f, 0.98f, 0.97f, 0.97f), Slice(0.2f, 1f, 0.97f, 1.04f),
+        Slice(0.36f, 1f, 0.95f, 1.44f), Slice(0.58f, 1f, 0.93f, 1.44f), Slice(0.75f, 1f, 0.9f, 0.95f), Slice(0.92f, 0.95f, 0.82f, 0.82f),
+        Slice(0.98f, 0.86f, 0.72f, 0.72f), Slice(1f, 0.7f, 0.6f, 0.6f)
+    )
+    /** A van: upright ends, the roof all along. */
+    private val VAN_SLICES = arrayOf(
+        Slice(0f, 0.86f, 1.1f, 1.72f), Slice(0.03f, 0.97f, 1.15f, 1.88f), Slice(0.5f, 1f, 1.15f, 1.9f), Slice(0.74f, 1f, 1.12f, 1.86f),
+        Slice(0.86f, 1f, 1.05f, 1.1f), Slice(0.97f, 0.93f, 0.92f, 0.92f), Slice(1f, 0.78f, 0.7f, 0.7f)
+    )
+    /** A bus: a van's shape, taller and longer, a band of windows along it. */
+    private val BUS_SLICES = arrayOf(
+        Slice(0f, 0.9f, 1.35f, 2.85f), Slice(0.015f, 1f, 1.4f, 3f), Slice(0.985f, 1f, 1.4f, 3f), Slice(1f, 0.9f, 1.3f, 2.85f)
+    )
+    /** How far off the ground a car's sill is, and from where its light comes (from above, behind the eye), a unit vector. */
+    private const val SILL = 0.2f
+    private const val SEAM = 1.06f
+    private const val LX = -0.24f
+    private const val LY = 0.86f
+    private const val LZ = -0.45f
 
     /** How long a vehicle of [kind] is drawn, metres. */
     fun lengthM(kind: ThingKind): Float = body(kind).l
@@ -328,8 +357,101 @@ object RoadPainter {
             poly(shade(col, -0.1f), x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0)
         }
 
+        /** A slice's outline at [z]: ten corners, up its right side, over the roof, down its left. */
+        private fun ring(sl: Slice, x: Float, half: Float, z: Float, lean: Float): FloatArray {
+            val w = sl.w * half
+            val cab = sl.hr - sl.hb > 0.25f
+            // The cabin leans in above the belt ([lean]: a car's much, a van's and a bus's little); a bonnet or a boot is only crowned.
+            val wr = if (cab) w * lean else w * 0.86f
+            val yr = if (cab) sl.hr - 0.07f else sl.hb + 0.05f
+            val top = if (cab) sl.hr else sl.hb + 0.08f
+            val xs = floatArrayOf(0.9f * w, w, w, wr, 0.5f * wr)
+            val ys = floatArrayOf(SILL, SILL + 0.2f, sl.hb, yr, top)
+            val r = FloatArray(30)
+            for (k in 0..4) {
+                r[k * 3] = x + xs[k]; r[k * 3 + 1] = ys[k]; r[k * 3 + 2] = z
+                r[(9 - k) * 3] = x - xs[k]; r[(9 - k) * 3 + 1] = ys[k]; r[(9 - k) * 3 + 2] = z
+            }
+            return r
+        }
+
+        /**
+         * A car as a rounded skin over [slices], its near end at [z] (its nose when [nose]), each face lit from above and
+         * the farthest painted first; [lamp] its lamps' colour at that end.
+         */
+        private fun skin(slices: Array<Slice>, x: Float, z: Float, w: Float, l: Float, body: Int, glass: Int, nose: Boolean, lamp: Int) {
+            val lean = if (slices === SALOON) 0.78f else 0.9f
+            val rings = slices.map { ring(it, x, w / 2, z + l * if (nose) 1 - it.t else it.t, lean) }
+            // Each face: its corners, and its colour before the light.
+            class Face(val pts: FloatArray, val col: Int)
+            val faces = ArrayList<Face>()
+            for (i in 0 until slices.size - 1) {
+                val a = rings[i]; val b = rings[i + 1]
+                val cabA = slices[i].hr - slices[i].hb > 0.25f
+                val cabB = slices[i + 1].hr - slices[i + 1].hb > 0.25f
+                for (k in 0 until 9) {
+                    // Glass: the side windows between two slices of the cabin, and the screens where it rises and falls.
+                    val pane = if (cabA && cabB) k == 2 || k == 6 else (cabA != cabB) && k in 2..6
+                    faces += Face(floatArrayOf(a[k * 3], a[k * 3 + 1], a[k * 3 + 2], a[k * 3 + 3], a[k * 3 + 4], a[k * 3 + 5], b[k * 3 + 3], b[k * 3 + 4], b[k * 3 + 5], b[k * 3], b[k * 3 + 1], b[k * 3 + 2]), if (pane) glass else body)
+                }
+            }
+            faces += Face(rings.first(), body)
+            faces += Face(rings.last(), body)
+            // The lamps on the near end, a bar each side as the pictures have them, and the number plate between.
+            val cx = x; val cy = 0.7f; val cz = z + l / 2
+            // The eye, in the car's own frame.
+            val ex = aside - shift; val ez = back
+            fun depth(f: Face): Float {
+                var mx = 0f; var mz = 0f
+                val n = f.pts.size / 3
+                for (i in 0 until n) { mx += f.pts[i * 3]; mz += f.pts[i * 3 + 2] }
+                mx /= n; mz /= n
+                // Turned about the car's middle, as [shaded] turns it.
+                val tx = px + yc * (mx - px) + ys * (mz - pz)
+                val tz = pz - ys * (mx - px) + yc * (mz - pz)
+                return (tx - ex) * (tx - ex) + (tz - ez) * (tz - ez)
+            }
+            for (f in faces.sortedByDescending(::depth)) {
+                val q = f.pts
+                // The face's normal, pointing out of the car.
+                val ux = q[3] - q[0]; val uy = q[4] - q[1]; val uz = q[5] - q[2]
+                val m = q.size - 3
+                val vx = q[m] - q[0]; val vy = q[m + 1] - q[1]; val vz = q[m + 2] - q[2]
+                var nx = uy * vz - uz * vy; var ny = uz * vx - ux * vz; var nz = ux * vy - uy * vx
+                val len = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz)
+                if (len < 1e-6f) continue
+                var mx = 0f; var my = 0f; var mz = 0f
+                for (i in 0 until q.size / 3) { mx += q[i * 3]; my += q[i * 3 + 1]; mz += q[i * 3 + 2] }
+                val n = q.size / 3
+                if (nx * (mx / n - cx) + ny * (my / n - cy) + nz * (mz / n - cz) < 0) { nx = -nx; ny = -ny; nz = -nz }
+                // The light stays where it is as the car turns.
+                val wx = yc * nx + ys * nz
+                val wz = -ys * nx + yc * nz
+                // Facing away from the eye, it is behind the faces that face it: not painted (half the work).
+                val tx = px + yc * (mx / n - px) + ys * (mz / n - pz)
+                val tz = pz - ys * (mx / n - px) + yc * (mz / n - pz)
+                if (wx * (ex - tx) + ny * (eye - my / n) + wz * (ez - tz) < 0f) continue
+                val lit = ((wx * LX + ny * LY + wz * LZ) / len).coerceIn(-1f, 1f)
+                // A little larger than it is, about its middle: no hairline of what is behind shows between two faces.
+                val g = FloatArray(q.size)
+                for (i in 0 until n) {
+                    g[i * 3] = mx / n + (q[i * 3] - mx / n) * SEAM
+                    g[i * 3 + 1] = my / n + (q[i * 3 + 1] - my / n) * SEAM
+                    g[i * 3 + 2] = mz / n + (q[i * 3 + 2] - mz / n) * SEAM
+                }
+                poly(shade(f.col, -0.3f + 0.46f * maxOf(lit, 0f) + 0.1f * minOf(lit, 0f)), *g)
+            }
+            // The lamps on the near end, a bar each side as the pictures have them.
+            val near = if (nose) slices.last() else slices.first()
+            val hw = near.w * w / 2
+            for (side in intArrayOf(-1, 1)) {
+                val x0 = x + side * hw * 0.3f; val x1 = x + side * hw * 0.94f
+                poly(lamp, x0, near.hb - 0.2f, z, x1, near.hb - 0.2f, z, x1, near.hb - 0.05f, z, x0, near.hb - 0.05f, z)
+            }
+        }
+
         /** [yaw]: how far it is turned, radians, the end drawn nearest swinging to the left when positive. */
-        private fun vehicle(kind: ThingKind, x: Float, zNear: Float, col: Int, fog: Float, oncoming: Boolean = false, yaw: Float = 0f, flipped: Boolean = false) {
+        private fun vehicle(kind: ThingKind, x: Float, zNear: Float, col: Int, fog: Float, oncoming: Boolean = false, yaw: Float = 0f, flipped: Boolean = false, mine: Boolean = false) {
             val b = body(kind)
             ys = sin(yaw)
             yc = cos(yaw)
@@ -343,13 +465,15 @@ object RoadPainter {
             val x1 = x + b.w / 2
             val body = mix(col, c.fog, fog)
             val tyre = mix(TYRE, c.fog, fog)
-            val glass = mix(mix(col, c.glass, 0.8f), c.fog, fog)
+            // The driver's own car stands out: dark glass, as the pictures have it.
+            val glass = if (mine) mix(HOUSING, col, 0.12f) else mix(mix(col, c.glass, 0.8f), c.fog, fog)
             val two = b.w < 1f
             poly(alpha(c.shadow, 0.34f * (1 - fog)), x0 - 0.3f, 0f, z - 0.5f, x1 + 0.3f, 0f, z - 0.5f, x1 + 0.3f, 0f, z + b.l + 0.3f, x0 - 0.3f, 0f, z + b.l + 0.3f)
             // The tyres first, so the body hides their tops.
             val xs = if (leftSeen(x, z)) x0 else x1
             if (two) disc(x, 0.32f, z, 0.32f, tyre)
-            else for (a in floatArrayOf(x0 + 0.05f, x1 - 0.3f)) poly(tyre, a, 0f, z, a + 0.25f, 0f, z, a + 0.25f, 0.3f, z, a, 0.3f, z)
+            // At the axle, where the body is as wide as they stand: under a rounded tail they stood out like feet.
+            else for (a in floatArrayOf(x0 + 0.02f, x1 - 0.26f)) poly(tyre, a, 0f, z + 0.5f, a + 0.24f, 0f, z + 0.5f, a + 0.24f, 0.3f, z + 0.5f, a, 0.3f, z + 0.5f)
             val dark = shade(body, -0.45f)
             when {
                 // A lorry coming: its load behind, then the cab and its windscreen.
@@ -368,25 +492,21 @@ object RoadPainter {
                 }
                 // A bus's end window (its windscreen, taller, when it comes) and the band of windows along its side.
                 kind == ThingKind.BUS -> {
-                    box(x0, x1, 0.25f, b.h, z, z + b.l, body)
-                    poly(glass, x0 + 0.2f, if (oncoming) 1.15f else 1.6f, z, x1 - 0.2f, if (oncoming) 1.15f else 1.6f, z, x1 - 0.2f, b.h - 0.35f, z, x0 + 0.2f, b.h - 0.35f, z)
-                    poly(glass, xs, 1.5f, z + 0.4f, xs, 1.5f, z + b.l - 0.4f, xs, b.h - 0.4f, z + b.l - 0.4f, xs, b.h - 0.4f, z + 0.4f)
+                    skin(BUS_SLICES, x, z, b.w, b.l, body, glass, oncoming, mix(if (oncoming) HEADLAMP else c.tail, c.fog, fog))
+                    poly(glass, x0 + 0.3f, if (oncoming) 1.3f else 1.7f, z, x1 - 0.3f, if (oncoming) 1.3f else 1.7f, z, x1 - 0.3f, b.h - 0.45f, z, x0 + 0.3f, b.h - 0.45f, z)
                 }
                 // Two wheels: the machine, its rider, the rider's head.
                 two -> {
-                    box(x0, x1, 0.25f, b.h, z, z + b.l, shade(body, -0.35f))
-                    box(x0 - 0.08f, x1 + 0.08f, b.h, b.cabTop, z + b.cabFrom, z + b.cabTo, body)
-                    disc(x, b.cabTop + 0.1f, z + b.cabFrom, 0.15f, shade(body, -0.35f))
+                    box(x0 + 0.1f, x1 - 0.1f, 0.3f, b.h - 0.1f, z, z + b.l, shade(body, -0.35f))
+                    // The rider: hips on the saddle, shoulders wider, arms out to the bars, a helmet.
+                    val zr = z + b.cabFrom
+                    poly(shade(body, -0.12f), x - 0.3f, 1.3f, zr, x - 0.42f, 1.02f, zr, x - 0.34f, 0.98f, zr, x - 0.2f, 1.2f, zr)
+                    poly(shade(body, -0.12f), x + 0.3f, 1.3f, zr, x + 0.42f, 1.02f, zr, x + 0.34f, 0.98f, zr, x + 0.2f, 1.2f, zr)
+                    poly(body, x - 0.2f, b.h - 0.1f, zr, x + 0.2f, b.h - 0.1f, zr, x + 0.28f, 1.38f, zr, x + 0.16f, 1.48f, zr, x - 0.16f, 1.48f, zr, x - 0.28f, 1.38f, zr)
+                    disc(x, b.cabTop - 0.02f, zr, 0.16f, shade(body, -0.3f))
                 }
-                else -> {
-                    box(x0, x1, 0.25f, b.h, z, z + b.l, body)
-                    // A van's ends stand nearly upright, a car's lean; coming towards the car, the bonnet is the near end
-                    // and the windscreen is what faces the eye.
-                    val steep = if (kind == ThingKind.VAN) 0.2f else 0.55f
-                    val slope = if (kind == ThingKind.VAN) 0.75f else 0.9f
-                    if (oncoming) cabin(x0 + 0.12f, x1 - 0.12f, b.h, b.cabTop, z + b.l - b.cabTo, z + b.l - b.cabFrom, glass, body, slope, steep)
-                    else cabin(x0 + 0.12f, x1 - 0.12f, b.h, b.cabTop, z + b.cabFrom, z + b.cabTo, glass, body, steep, slope)
-                }
+                // A car or a van: rounded, its lamps and all (coming towards the car, its nose is the near end).
+                else -> skin(if (kind == ThingKind.VAN) VAN_SLICES else SALOON, x, z, b.w, b.l, body, glass, oncoming, if (mine) OWN_TAIL else mix(if (oncoming) HEADLAMP else c.tail, c.fog, fog))
             }
             // Turned, it shows its flank: a wheel towards each end of it.
             if (abs(ys) > 0.5f) {
@@ -396,9 +516,12 @@ object RoadPainter {
             // Red lamps on a tail, white ones on a face.
             val lamp = if (oncoming) HEADLAMP else c.tail
             val tail = mix(lamp, c.fog, fog)
-            val small = kind == ThingKind.CAR || kind == ThingKind.VAN
+            val small = kind == ThingKind.CAR || kind == ThingKind.VAN || kind == ThingKind.BUS
             val y = if (kind == ThingKind.CAR) 0.55f else if (kind == ThingKind.BUS) 0.75f else 0.62f
-            if (two) {
+            if (small) {
+                // Its lamps are on its skin; at night they glow.
+                if (c.lit) for (a in floatArrayOf(x - b.w * 0.23f, x + b.w * 0.23f)) disc(a, if (kind == ThingKind.BUS) 1.22f else if (kind == ThingKind.VAN) 0.98f else 0.62f, z, 0.26f, alpha(lamp, 0.2f * (1 - fog)))
+            } else if (two) {
                 if (c.lit) disc(x, y + 0.1f, z, 0.3f, alpha(lamp, 0.3f * (1 - fog)))
                 poly(tail, x - 0.15f, y, z, x + 0.15f, y, z, x + 0.15f, y + 0.2f, z, x - 0.15f, y + 0.2f, z)
             } else {
@@ -406,7 +529,6 @@ object RoadPainter {
                     if (c.lit) disc(a + 0.22f, y + 0.1f, z, 0.3f, alpha(lamp, 0.22f * (1 - fog)))
                     poly(tail, a, y, z, a + 0.45f, y, z, a + 0.45f, y + 0.2f, z, a, y + 0.2f, z)
                 }
-                if (small) poly(mix(WHITE, c.fog, maxOf(fog, 0.15f)), x - 0.26f, 0.34f, z, x + 0.26f, 0.34f, z, x + 0.26f, 0.47f, z, x - 0.26f, 0.47f, z)
             }
             ys = 0f
             yc = 1f
@@ -427,11 +549,15 @@ object RoadPainter {
             val inWay = abs(x) < LANE / 2
             val col = mix(if (inWay) c.personIn else c.person, c.fog, fog)
             disc(x, 0f, z, 0.45f, alpha(c.shadow, 0.25f * (1 - fog)))
-            // Two legs, a body, a head.
-            box(x - 0.2f, x - 0.03f, 0f, 0.82f, z, z + 0.2f, shade(col, -0.12f))
-            box(x + 0.03f, x + 0.2f, 0f, 0.82f, z, z + 0.2f, shade(col, -0.12f))
-            box(x - 0.25f, x + 0.25f, 0.82f, 1.42f, z, z + 0.26f, col)
-            disc(x, 1.62f, z, 0.16f, shade(col, 0.12f))
+            // A figure as the pictures have them: legs narrowing to the feet, arms hanging, shoulders wider than the hips, a head.
+            val dark = shade(col, -0.14f)
+            for (side in intArrayOf(-1, 1)) {
+                poly(dark, x + side * 0.02f, 0.86f, z, x + side * 0.19f, 0.86f, z, x + side * 0.15f, 0f, z, x + side * 0.05f, 0f, z)
+                poly(dark, x + side * 0.25f, 1.4f, z, x + side * 0.34f, 1.36f, z, x + side * 0.31f, 0.8f, z, x + side * 0.24f, 0.8f, z)
+            }
+            poly(col, x - 0.19f, 0.84f, z, x + 0.19f, 0.84f, z, x + 0.27f, 1.38f, z, x + 0.16f, 1.47f, z, x - 0.16f, 1.47f, z, x - 0.27f, 1.38f, z)
+            poly(dark, x - 0.06f, 1.44f, z, x + 0.06f, 1.44f, z, x + 0.06f, 1.54f, z, x - 0.06f, 1.54f, z)
+            disc(x, 1.64f, z, 0.13f, shade(col, 0.1f))
             if (inWay) disc(x, 0f, z, 0.7f, 0, alpha(c.personIn, 0.8f * (1 - fog)), 0.08f)
         }
 
@@ -543,7 +669,7 @@ object RoadPainter {
             standing.sortedByDescending { it.first }.forEach { it.second() }
             val x = (p.offset ?: 0f) * LANE
             when (own) {
-                OwnCar.DRAWN -> vehicle(ThingKind.CAR, x, ZC, c.own, 0f)
+                OwnCar.DRAWN -> vehicle(ThingKind.CAR, x, ZC, c.own, 0f, mine = true)
                 OwnCar.PICTURE -> {
                     poly(alpha(c.shadow, 0.34f), x - 1.2f, 0f, ZC - 0.5f, x + 1.2f, 0f, ZC - 0.5f, x + 1.2f, 0f, ZC + CAR, x - 1.2f, 0f, ZC + CAR)
                     out += RoadShape.Car(sx(x, ZC), sy(0f, ZC), 1.9f * f / ZC)

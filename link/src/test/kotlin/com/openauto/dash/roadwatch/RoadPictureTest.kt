@@ -447,11 +447,13 @@ class RoadPictureTest {
         val straight = shapes(0f)
         val side = shapes(Turned.QUARTER)
         // Side-on it shows its two wheels, and is the wider on the screen for it.
-        assertEquals(straight.size + 2, side.size)
+        // (Its faces are counted no longer: those turned away from the eye are not painted.)
+        fun wheels(all: List<RoadShape>) = all.count { it is RoadShape.Disc }
+        assertEquals(wheels(straight) + 2, wheels(side))
         fun car(all: List<RoadShape>) = all.filterIsInstance<RoadShape.Poly>().filter { it.points.toList() !in road }.flatMap { p -> p.points.filterIndexed { i, _ -> i % 2 == 0 } }.let { it.max() - it.min() }
         assertTrue(car(side) > car(straight) * 1.8f)
         // Left of the eye with its nose to the right, it is its nose end the eye sees: drawn all the same.
-        assertEquals(side.size, shapes(Turned.QUARTER, -2f).size)
+        assertEquals(wheels(side), wheels(shapes(Turned.QUARTER, -2f)))
     }
 
     @Test
