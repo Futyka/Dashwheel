@@ -23,7 +23,7 @@ object AdbInstaller {
     /** Nothing listens, as far as this edition is concerned: no probe is made. */
     internal fun listeningPort(): Int? = null
 
-    internal fun openShell(context: Context, port: Int, timeoutMs: Int): DockShell.AdbShell =
+    internal fun openShell(context: Context, port: Int, timeoutMs: Int, readTimeoutMs: Int = timeoutMs): DockShell.AdbShell =
         throw IllegalStateException(NOT_HERE)
 
     fun installViaAdb(context: Context, port: Int = DEFAULT_PORT): Result<Unit> =

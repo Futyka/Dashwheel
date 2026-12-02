@@ -132,7 +132,12 @@ class LinkSession internal constructor(
         synchronized(output) {
             val cipher = Cipher.getInstance(AES_GCM)
             cipher.init(Cipher.ENCRYPT_MODE, sendKey, GCMParameterSpec(128, nonce(sendCounter++)))
-            writeFrame(output, cipher.doFinal(plain))
+            // Sealed straight into the frame, behind its length: one write for both (see writeFrame), and no copy.
+            val frame = ByteArray(4 + cipher.getOutputSize(plain.size))
+            val size = cipher.doFinal(plain, 0, plain.size, frame, 4)
+            ByteBuffer.wrap(frame).putInt(size)
+            output.write(frame, 0, 4 + size)
+            output.flush()
         }
     }
 
@@ -303,9 +308,16 @@ object SecureChannel {
 private const val AES_GCM = "AES/GCM/NoPadding"
 private const val GCM_TAG_BYTES = 16
 
+/**
+ * A frame on the wire: its length (4 bytes, big-endian), then its bytes, in one write.
+ * Written apart, the length went out a byte at a time (DataOutputStream.writeInt), and
+ * on a socket that sends at once (TCP_NODELAY) ahead of the frame in packets of its
+ * own: five writes for every video frame and every confirmation of one.
+ */
 internal fun writeFrame(output: DataOutputStream, bytes: ByteArray) {
-    output.writeInt(bytes.size)
-    output.write(bytes)
+    val frame = ByteArray(4 + bytes.size)
+    ByteBuffer.wrap(frame).putInt(bytes.size).put(bytes)
+    output.write(frame)
     output.flush()
 }
 

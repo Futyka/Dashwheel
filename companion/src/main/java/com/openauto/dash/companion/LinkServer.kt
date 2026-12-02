@@ -85,6 +85,12 @@ sealed interface LinkState {
 object LinkServer {
     private const val TAG = "LinkServer"
     private const val HANDSHAKE_TIMEOUT_MS = 10_000
+    /**
+     * The whole handshake, however its bytes come: three small frames take a second or two, and
+     * the timeout above only counts silence, so a byte every few seconds held one of the
+     * [MAX_HANDSHAKES] places for good.
+     */
+    private const val HANDSHAKE_DEADLINE_MS = 20_000L
     /** The head unit pings every 15 s; three missed pings and the link is dropped. */
     private const val IDLE_TIMEOUT_MS = 45_000
     /** Connections still proving their pairing at once; more are turned away. */
@@ -194,6 +200,19 @@ object LinkServer {
     fun send(message: LinkMessage) {
         val current = session ?: return
         sender.execute { current.sendOrClose(message) }
+    }
+
+    /**
+     * Sends [message] unless the one sent before it under the same [waiting] flag is still to be written:
+     * for what is only worth its newest (Road watch's drawing, five a second). On a link slower than they
+     * come, they would otherwise pile up in the queue ahead of the scenes that carry the warnings.
+     */
+    fun sendNewest(message: LinkMessage, waiting: java.util.concurrent.atomic.AtomicBoolean) {
+        val current = session ?: return
+        if (!waiting.compareAndSet(false, true)) return
+        runCatching {
+            sender.execute { try { current.sendOrClose(message) } finally { waiting.set(false) } }
+        }.onFailure { waiting.set(false) }
     }
 
     /**
@@ -323,6 +342,8 @@ object LinkServer {
     private fun serve(context: Context, conn: Conn) {
         // Bluetooth has no read timeout: a guard closes a link that went quiet instead.
         val guard = if (conn.setReadTimeout == null) IdleGuard(HANDSHAKE_TIMEOUT_MS.toLong(), conn.close).start() else null
+        // Never kicked: it closes a handshake still not done at the deadline, and is stopped as soon as one is.
+        val deadline = IdleGuard(HANDSHAKE_DEADLINE_MS, conn.close).start()
         val link = try {
             conn.setReadTimeout?.invoke(HANDSHAKE_TIMEOUT_MS)
             SecureChannel.server(
@@ -343,6 +364,7 @@ object LinkServer {
             conn.close()
             return
         } finally {
+            deadline.stop()
             handshakes.release()
         }
         conn.setReadTimeout?.invoke(IDLE_TIMEOUT_MS)
@@ -365,7 +387,9 @@ object LinkServer {
         send(Hello(deviceName(context), appVersion(context), lastLink = lastEnd))
         // A listener Android let go of meanwhile is asked back; its sync follows once it is (onListenerConnected).
         PhoneNotificationListener.rebind(context)
-        send(PhoneNotificationListener.syncMessage())
+        // On the main thread, where the listener hears each notification: read from here, one posted
+        // meanwhile lost its place among those the car was told of, or went out ahead of this sync.
+        main.post { send(PhoneNotificationListener.syncMessage()) }
         send(PhoneCalls.snapshot())
         send(ObdRelay.offer(context))
         send(abilities(context))

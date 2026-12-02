@@ -26,6 +26,19 @@ class SpainFuelTest {
         assertEquals(mapOf(FuelGrade.GAZOLE to 1.459, FuelGrade.SP95 to 1.599, FuelGrade.SP98 to 1.729), s.prices)
     }
 
+    @Test fun theProvinceIsReadOnceAndCutToTheCarAtEachMove() {
+        val province = SpainFuel.parseAll(json)
+        assertEquals(listOf(4375L, 4376L), province.map { it.id })
+        assertEquals(listOf(4375L), SpainFuel.near(province, 40.4168, -3.7038).map { it.id })
+        assertEquals(listOf(4376L), SpainFuel.near(province, 40.9, -3.7038).map { it.id })
+    }
+
+    @Test fun anEmptyListWithoutTheCountryIsAskedAgainSoon() {
+        assertEquals(true, FuelPrices.retriesSoon(countryKnown = false, empty = true))
+        assertEquals(false, FuelPrices.retriesSoon(countryKnown = true, empty = true))
+        assertEquals(false, FuelPrices.retriesSoon(countryKnown = false, empty = false))
+    }
+
     @Test fun provinceFromNominatimCode() {
         assertEquals("08", SpainFuel.provinceId("ES-B"))
         assertEquals("28", SpainFuel.provinceId("ES-MD"))

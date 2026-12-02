@@ -314,7 +314,9 @@ internal fun ObdCard(
                     )
                 }
                 val rpm: @Composable (Modifier) -> Unit = { m ->
-                    RpmBar(rpm = g.rpm ?: 0, maxRpm = 7000f, dimmed = g.rpm == null, modifier = m)
+                    // The car's own red line, as every other rev readout: a fixed 7 000 never lit red on a diesel.
+                    val rev = rememberRevScale()
+                    RpmBar(rpm = g.rpm ?: 0, maxRpm = rev.top, dimmed = g.rpm == null, modifier = m, redlineFraction = rev.redFrom)
                 }
                 val chips: @Composable (Modifier) -> Unit = { m ->
                     MeterChip(

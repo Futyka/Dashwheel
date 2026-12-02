@@ -86,6 +86,8 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /*
  * Glyph skin (2026-10-13 trends): Nothing's dot-matrix interface and Teenage
@@ -310,8 +312,13 @@ internal fun glyphBackground(): Modifier {
     val light = DashColors.Light
     val effects = DashColors.Effects
     val page = DashColors.Background
-    val nav by NavDirections.state.collectAsState()
-    val signal = remember(nav) { glyphSignalSide(nav.active, NowRules.metres(nav.distance), nav.turnSide()) }
+    // Only the strip's side is followed, not the nav state: that changes at every new distance, and a
+    // read here recomposes the whole dashboard (this runs in the scope that holds the bar and the pages).
+    val signal by remember {
+        NavDirections.state.map { glyphSignalSide(it.active, NowRules.metres(it.distance), it.turnSide()) }.distinctUntilChanged()
+    }.collectAsState(
+        initial = remember { NavDirections.state.value.let { glyphSignalSide(it.active, NowRules.metres(it.distance), it.turnSide()) } }
+    )
     val chase = if (signal != null) rememberWallClock(CHASE_STEP_MS) else null
     return remember(light, effects, page, signal, chase) { glyphBackdrop(light, effects, page, signal, chase) }
 }

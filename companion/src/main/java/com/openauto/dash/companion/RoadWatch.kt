@@ -178,6 +178,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     private var lanesSector = -1
     private var frameAt = 0L
     private var sketchAt = 0L
+    private val sketchWaiting = java.util.concurrent.atomic.AtomicBoolean()
     private var locations: LocationManager? = null
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
@@ -517,10 +518,10 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         // To the recorder, for a clip to hold the drawing beside the video.
         if (RoadTelemetry.experimental.value) recorder?.picture(picture, band.horizonY, lanes.carX, hfov)
         // To the linked car's Drawn road tile, a few times a second.
-        if (RoadTelemetry.experimental.value && now - sketchAt >= SKETCH_EVERY_MS && LinkServer.state.value is LinkState.Connected) {
+        if (RoadTelemetry.experimental.value && now - sketchAt >= SKETCH_EVERY_MS && LinkServer.state.value is LinkState.Connected && !sketchWaiting.get()) {
             sketchAt = now
             // Without the walls' photos: they are the phone's.
-            LinkServer.send(RoadSketch(picture.copy(around = picture.around?.let { a -> a.copy(buildings = a.buildings.map { it.copy(photo = -1) }) })))
+            LinkServer.sendNewest(RoadSketch(picture.copy(around = picture.around?.let { a -> a.copy(buildings = a.buildings.map { it.copy(photo = -1) }) })), sketchWaiting)
         }
 
         val done = SystemClock.elapsedRealtimeNanos()

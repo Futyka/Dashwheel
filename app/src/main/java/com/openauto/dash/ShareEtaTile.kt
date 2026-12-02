@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -83,7 +82,6 @@ internal fun ShareEtaCard(modifier: Modifier = Modifier) {
     val nav by NavDirections.state.collectAsState()
     val guided by InAppNav.guidance.collectAsState()
     val arrival = remember(nav, guided) { arrivalTime() }
-    var sending by remember { mutableStateOf(false) }
     Card(modifier = modifier) {
         Column(modifier = Modifier.fillMaxSize().padding(DashSpace.Md), verticalArrangement = Arrangement.SpaceBetween) {
             TileHeader(stringResource(R.string.widgets_eta)) {
@@ -111,7 +109,7 @@ internal fun ShareEtaCard(modifier: Modifier = Modifier) {
                 }
             }
             Button(
-                onClick = { sending = true; sendArrival(context, scope, person.name, person.number!!) },
+                onClick = { sendArrival(context, scope, person.name, person.number!!) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = DashSize.TouchPrimary),
                 shape = DashShape.Medium
             ) {

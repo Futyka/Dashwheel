@@ -984,7 +984,8 @@ internal fun MorePicker(m: TopBarModel, geminiInBar: Boolean = false, anchor: @C
                 }
                 // Splitting the screen with an app is in the bar's Layout menu, with Google Maps' dock.
                 // Spoken, so offered while driving too; here only when the look's bar has no button for it.
-                if (!geminiInBar && GeminiLive.available(context)) {
+                // Remembered: asked at each recomposition, it looked the package up and read the AI settings again.
+                if (!geminiInBar && GeminiLive.rememberAvailable(context)) {
                     QuickTile(Icons.Filled.AutoAwesome, stringResource(R.string.ai_gemini_live), on = null, modifier = Modifier.fillMaxWidth(), onClick = pick { GeminiLive.toggle(context) })
                 }
                 // What Dashwheel may not use yet: Settings' first page says how to allow it.

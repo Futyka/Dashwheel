@@ -202,6 +202,32 @@ class AiMechanicTest {
     }
 
     @Test
+    fun aWeakBatteryIsNotSaidAgainBecauseTheClockIsNotSetYet() {
+        val day = 24 * 3_600_000L
+        val w = LiveWatch()
+        // Said yesterday evening, by a clock that was set.
+        w.weakSaidAt = 700 * day
+        fun restFor(from: Long, wall: Long): LiveWatch.Alert? {
+            var t = from
+            var said: LiveWatch.Alert? = null
+            while (t <= from + LiveWatch.WEAK_BATTERY_MS) {
+                said = w.check(ObdData(rpm = 0, voltage = 11.7, voltageFromEcu = true), t, wallNow = wall) ?: said
+                t += 500
+            }
+            return said
+        }
+        // This morning the unit starts at its factory date; the last moment known stands in for today.
+        assertNull(restFor(from = 0, wall = 700 * day + 3_600_000L))
+        // By its own unset clock it was said again at every start.
+        assertEquals(LiveWatch.Alert.WEAK_BATTERY, LiveWatch().also { it.weakSaidAt = 700 * day }.let { fresh ->
+            var said: LiveWatch.Alert? = null
+            var t = 0L
+            while (t <= LiveWatch.WEAK_BATTERY_MS) { said = fresh.check(ObdData(rpm = 0, voltage = 11.7, voltageFromEcu = true), t) ?: said; t += 500 }
+            said
+        })
+    }
+
+    @Test
     fun theAdaptersOwnVoltageIsGivenItsDiodesDrop() {
         val w = LiveWatch()
         var t = 0L

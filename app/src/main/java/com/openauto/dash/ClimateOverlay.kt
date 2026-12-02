@@ -289,6 +289,7 @@ internal fun ClimateHost() {
     val style by ClimateOverlay.style.collectAsState()
     val c = climate ?: return
     val s = style ?: return
-    if (android.provider.Settings.canDrawOverlays(androidx.compose.ui.platform.LocalContext.current)) return
+    // The window shows through the accessibility service too (AlertWindow.show): this popup is for when neither can.
+    if (SplitAccessibilityService.isConnected || android.provider.Settings.canDrawOverlays(androidx.compose.ui.platform.LocalContext.current)) return
     AlertPopup(s, AlertKind.AC.cardAt.alignment) { ClimateAlert(c, s) }
 }

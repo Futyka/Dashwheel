@@ -206,11 +206,13 @@ object Units {
         if (!loaded) {
             loaded = true
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            if (!p.contains(KEY_DISTANCE) && upgrading(context)) {
+            if (!p.contains(KEY_DISTANCE)) {
                 // Dashwheel was set up before units existed: it keeps what it showed
                 // (km/h, °C, L/100 km, 24 h). A head unit left in US English would
                 // otherwise switch a French driver to mph and a 12-hour clock overnight.
-                save(context, UPGRADE_CHOICES)
+                // A fresh install has Auto written down too: left unwritten, its second start
+                // (the setup saved by then) read as an update and pinned it to metric and 24 h.
+                save(context, firstChoices(upgrading(context)))
             } else {
                 _choices.value = UnitChoices(
                     distance = enumOr(p.getString(KEY_DISTANCE, null), DistanceChoice.AUTO),
@@ -225,6 +227,9 @@ object Units {
 
     /** What an install from before the units setting keeps: exactly what it showed. */
     internal val UPGRADE_CHOICES = UnitChoices(DistanceChoice.METRIC, TempChoice.CELSIUS, EconomyChoice.L_PER_100KM, ClockChoice.H24)
+
+    /** What is written the first time the units are read: what an update showed, or Auto on a fresh install. */
+    internal fun firstChoices(upgrading: Boolean): UnitChoices = if (upgrading) UPGRADE_CHOICES else UnitChoices()
 
     /** Whether this is an update of a Dashwheel already in use (its dashboards or its setup were saved), not a fresh install. */
     private fun upgrading(context: Context): Boolean =

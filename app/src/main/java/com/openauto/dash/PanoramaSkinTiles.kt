@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -522,7 +523,9 @@ private fun BandTurn(nav: NavState, h: Dp, readSize: Float, env: SkinTileEnv) {
 private fun BandSpeed(env: SkinTileEnv, h: Dp) {
     val speed = rememberSpeedKmh()
     val limit by SpeedLimit.limit.collectAsState()
-    val gear by rememberGear()
+    // The gear alone: the reading itself changes with every rev sample, and the glowing speed would be composed again each time.
+    val reading = rememberGear()
+    val gear by remember(reading) { derivedStateOf { reading.value.gear } }
     val units = LocalUnits.current
     val over = speedOver(speed)
     val color = when {
@@ -556,7 +559,7 @@ private fun BandSpeed(env: SkinTileEnv, h: Dp) {
         }
         Spacer(Modifier.width(18.dp))
         // No speed, no gear: a gear held from the last reading would read as live.
-        Box(Modifier.size(sign), contentAlignment = Alignment.Center) { PanoGearBox(if (speed != null) gearMark(gear.gear) else "–", (sign * 0.8f)) }
+        Box(Modifier.size(sign), contentAlignment = Alignment.Center) { PanoGearBox(if (speed != null) gearMark(gear) else "–", (sign * 0.8f)) }
     }
 }
 
@@ -595,7 +598,8 @@ private fun PanoLimitSign(limit: Int, d: Dp) {
 @Composable
 private fun BandFuel(env: SkinTileEnv, h: Dp, readSize: Float) {
     val fuel = rememberFuel()
-    val coolant = rememberGaugeInt(K.COOLANT_TEMP) ?: 0
+    // Null when the car does not answer; 0 °C and below are readings (a frosty start).
+    val coolant = rememberGaugeInt(K.COOLANT_TEMP)
     val units = LocalUnits.current
     val low = fuel != null && fuel.percent <= SKIN_LOW_FUEL_PCT
     val label = fuel?.let { stringResource(R.string.skin_panorama_fuel_range, units.distanceText(it.rangeKm)) } ?: stringResource(R.string.skin_panorama_fuel)
@@ -609,8 +613,8 @@ private fun BandFuel(env: SkinTileEnv, h: Dp, readSize: Float) {
             PanoLine(stringResource(R.string.skin_panorama_coolant), panoText(readSize, DashColors.TextSecondary), Modifier.alignByBaseline())
             Spacer(Modifier.width(6.dp))
             PanoLine(
-                if (coolant > 0) "${units.temp(coolant)}°" else "--",
-                panoText(readSize * 1.3f, if (coolant >= COOLANT_WARNING_C) DashColors.Warning else DashColors.TextPrimary, FontWeight.Bold),
+                coolant?.let { "${units.temp(it)}°" } ?: "--",
+                panoText(readSize * 1.3f, if ((coolant ?: 0) >= COOLANT_WARNING_C) DashColors.Warning else DashColors.TextPrimary, FontWeight.Bold),
                 Modifier.alignByBaseline()
             )
         }
@@ -677,8 +681,10 @@ private fun PanoSpeedCard(env: SkinTileEnv) {
 
 @Composable
 private fun CardGear(size: Dp) {
-    val gear by rememberGear()
-    PanoGearBox(gearMark(gear.gear), size)
+    // The gear alone, not every rev sample of the reading.
+    val reading = rememberGear()
+    val gear by remember(reading) { derivedStateOf { reading.value.gear } }
+    PanoGearBox(gearMark(gear), size)
 }
 
 @Composable
@@ -774,9 +780,11 @@ private fun TelemetryReadouts(env: SkinTileEnv, size: Float) {
     val units = LocalUnits.current
     // Whatever the car answers is shown, adapter or not.
     val g = rememberPanelGauges(K.COOLANT_TEMP, K.ENGINE_LOAD, K.BATTERY_VOLTS)
-    val gear by rememberGear()
+    // Whether the engine turns at all, not every rev sample.
+    val reading = rememberGear()
+    val hasRevs by remember(reading) { derivedStateOf { reading.value.rpm != null } }
     when {
-        state == ObdConnectionState.CONNECTED || g.any || gear.rpm != null -> {
+        state == ObdConnectionState.CONNECTED || g.any || hasRevs -> {
             FitRow(18.dp) {
                 g.coolantTempC?.let {
                     PanoReadout(stringResource(R.string.skin_panorama_coolant), "${units.temp(it)}°", it >= COOLANT_WARNING_C, size)
@@ -934,7 +942,7 @@ private fun RangeCard(fuel: FuelInfo, editing: Boolean) {
             PanoSegments(FUEL_SEGMENTS, lit, Modifier.fillMaxWidth().height(segH), warm = low)
             if (showLine) {
                 PanoLine(
-                    String.format(Locale.getDefault(), "%s%.0f L", if (fuel.percentEstimated) "≈ " else "", fuel.liters),
+                    (if (fuel.percentEstimated) "≈ " else "") + units.volumeText(fuel.liters),
                     panoText(lineSize, DashColors.TextSecondary)
                 )
             }

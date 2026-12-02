@@ -39,6 +39,7 @@ internal enum class QuickSwitch(val key: String, val icon: ImageVector, @StringR
 internal object QuickSwitchStore {
     private const val PREFS = "quick_switches"
     private const val KEY_CHOSEN = "chosen"
+    private const val KEY_QUIET_ADDED = "quiet_added"
 
     /** What the tile always showed before it could be chosen, and Quiet, which the bar's menu always had. */
     val DEFAULT: Set<QuickSwitch> = setOf(QuickSwitch.QUIET, QuickSwitch.MUTE, QuickSwitch.LOOK, QuickSwitch.DND, QuickSwitch.WIFI, QuickSwitch.BLUETOOTH)
@@ -81,8 +82,19 @@ internal object QuickSwitchStore {
     fun load(context: Context) {
         if (loaded) return
         loaded = true
-        _chosen.value = parse(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CHOSEN, null))
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val quietAdded = prefs.getBoolean(KEY_QUIET_ADDED, false)
+        _chosen.value = withQuietOnce(parse(prefs.getString(KEY_CHOSEN, null)), quietAdded)
+        // Noted even with nothing saved: a Quiet the driver takes out later must stay out.
+        if (!quietAdded) prefs.edit().putBoolean(KEY_QUIET_ADDED, true).putString(KEY_CHOSEN, encode(_chosen.value)).apply()
     }
+
+    /**
+     * A list chosen before Quiet was a switch gets it, once: the bar's menu always had Quiet,
+     * and it would have left the menu of every driver who had picked their switches.
+     */
+    internal fun withQuietOnce(chosen: Set<QuickSwitch>, alreadyAdded: Boolean): Set<QuickSwitch> =
+        if (alreadyAdded) chosen else chosen + QuickSwitch.QUIET
 
     fun set(context: Context, switch: QuickSwitch, on: Boolean) {
         load(context)

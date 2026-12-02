@@ -120,7 +120,17 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
         val reach = REACH_M / scale
         fun east(x: Double) = ((x - x0) * scale).toFloat()
         fun north(y: Double) = (-(y - y0) * scale).toFloat()
-        fun near(xs: DoubleArray, ys: DoubleArray) = xs.indices.any { abs(xs[it] - x0) < reach && abs(ys[it] - y0) < reach }
+        // A point within reach, or a stretch between two points that passes through it: a long straight
+        // (a motorway, a country road) has its points further apart than the reach, and the car on it found no road.
+        fun near(xs: DoubleArray, ys: DoubleArray): Boolean {
+            for (i in xs.indices) {
+                if (abs(xs[i] - x0) < reach && abs(ys[i] - y0) < reach) return true
+                if (i > 0 && minOf(xs[i - 1], xs[i]) < x0 + reach && maxOf(xs[i - 1], xs[i]) > x0 - reach &&
+                    minOf(ys[i - 1], ys[i]) < y0 + reach && maxOf(ys[i - 1], ys[i]) > y0 - reach
+                ) return true
+            }
+            return false
+        }
         val close = roads.filter { near(it.xs, it.ys) }
 
         // The car's road: the nearest stretch that runs the way the car is heading.
@@ -237,7 +247,7 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
                 ring += round(x); ring += round(z)
             }
             // Known by where its outline starts on the map, to the metre.
-            if (nearest > BUILDINGS_M) null else nearest to Block(ring, b.heightM, look = if (b.colour != 0) Facades.nearest(b.colour) else 0, id = (b.xs[0] * ID_UNITS).toLong() * 31 + (b.ys[0] * ID_UNITS).toLong())
+            if (nearest > BUILDINGS_M) null else nearest to Block(ring, b.heightM, look = if (b.colour != 0) Facades.nearest(b.colour) else 0, id = buildingId(b.xs[0], b.ys[0]))
         }.sortedBy { it.first }.take(MAX_BUILDINGS).map { it.second }
 
         return Surroundings(if (own == null) emptyList() else path.map(::round), sides, blocks, own?.halfWidthM ?: 0f, round(bestAway), own == null)
@@ -284,6 +294,13 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
         private const val BUILDINGS_M = 220f
         /** The world is this many steps across for a building's id: under a metre each. */
         const val ID_UNITS = 67_108_864.0
+
+        /**
+         * A building's id from where its outline starts, [x] and [y] in 0..1 across the world: the two step
+         * counts side by side (26 bits each), so no two places share one. Summed with a small factor, as it was,
+         * a neighbour some 18 m down the street and a step across took the same id, and with it the same look and wall photo.
+         */
+        fun buildingId(x: Double, y: Double): Long = ((x * ID_UNITS).toLong() shl 26) or ((y * ID_UNITS).toLong() and 0x3FF_FFFFL)
         /** The nearest buildings drawn and sent to the car. */
         private const val MAX_BUILDINGS = 60
     }

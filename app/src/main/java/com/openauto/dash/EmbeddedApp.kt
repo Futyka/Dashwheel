@@ -1198,10 +1198,11 @@ internal object EmbeddedApp {
      * YouTube Music paused on a page off screen took half a core and a third of the screen composition
      * (2026-11-30). Never while it [playing] (music must go on with its tile off screen, and Android stops
      * an app whose display is off), never a navigation app (Google Maps wakes black, and guidance goes on),
-     * never while its picture is [copied] to the second screen.
+     * never while its picture is [copied] to the second screen. The driver's own [mapApp] (Canvas's map,
+     * any navigation app) is a navigation app like the two known ones.
      */
-    fun restsHidden(packageName: String, playing: Boolean, copied: Boolean): Boolean =
-        !playing && !copied && packageName !in NavDirections.PACKAGES
+    fun restsHidden(packageName: String, playing: Boolean, copied: Boolean, mapApp: String? = null): Boolean =
+        !playing && !copied && packageName !in NavDirections.PACKAGES && packageName != mapApp
 
     /** Closes the displays of the apps not in [keep]; each app closes with its display. */
     fun releaseUnless(keep: Set<String>) {
@@ -1306,13 +1307,16 @@ internal object EmbeddedApp {
         // shortcut: playing is looked at every REST_CHECK_MS, so music started on a resting app gets its
         // picture back up to 5 s later; listen to the session instead if an app proves to need its screen to start.
         private fun restWhileHidden() {
-            if (resting?.isActive == true) return
+            // A released host is still told of its tiles leaving (a card closing after its animation): no loop for it.
+            if (retired || resting?.isActive == true) return
             resting = mainScope.launch {
                 while (true) {
                     delay(REST_CHECK_MS)
-                    val vd = display ?: continue
+                    // No display (never made, or released): nothing to rest. The next tile to hide starts the loop again.
+                    val vd = display ?: return@launch
+                    if (retired) return@launch
                     if (shownSurface != null) return@launch
-                    val rest = restsHidden(packageName, playing(), relay != null)
+                    val rest = restsHidden(packageName, playing(), relay != null, CanvasTabs.mapApp.value)
                     if (rest && vd.surface != null) vd.surface = null
                     else if (!rest && vd.surface == null) vd.surface = idlePicture(shownWidth, shownHeight)
                 }

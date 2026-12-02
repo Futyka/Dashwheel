@@ -108,6 +108,20 @@ class BrightnessButtonsTest {
     }
 
     @Test
+    fun aWishMadeAsTheLastOneEndsIsStillTaken() {
+        // The bench's presses take no time: each wish lands as the worker of the one before is ending.
+        val bench = Bench()
+        val buttons = BrightnessButtons(up = 17, down = 27, pins = bench, clock = bench)
+        repeat(300) { i ->
+            val target = 40 + i % 2
+            buttons.set(target)
+            val until = System.currentTimeMillis() + 5_000
+            while (buttons.level != target && System.currentTimeMillis() < until) Thread.sleep(1)
+            assertEquals(target, buttons.level)
+        }
+    }
+
+    @Test
     fun thePressesAreTimedByUptimeNotByTheDate() {
         // The head unit sets the Pi's date after every Hello: a step between two presses must not count as time passed.
         val before = System.nanoTime() / 1_000_000

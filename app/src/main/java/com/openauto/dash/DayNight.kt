@@ -145,7 +145,12 @@ private fun rememberUnitClock(context: android.content.Context): Long {
 internal fun rememberSunUp(): Boolean {
     val context = LocalContext.current
     AutoLight.start(context)
-    val now = rememberUnitClock(context)
+    return sunUpAt(rememberUnitClock(context))
+}
+
+/** [rememberSunUp] at a time the caller already keeps: one clock for the look, not one each. */
+@Composable
+private fun sunUpAt(now: Long): Boolean {
     val place by AutoLight.place.collectAsState()
     return remember(now, place) { sunUp(now, place?.first, place?.second) }
 }
@@ -164,8 +169,8 @@ internal fun rememberAutoDay(): Boolean {
     // All read every time, whatever the choice, so the composition keeps one shape.
     val systemDark = isSystemInDarkTheme()
     val headlights = rememberHeadlights()
-    val sun = rememberSunUp()
     val now = rememberUnitClock(context)
+    val sun = sunUpAt(now)
     val byClock = remember(now, from, to) { dayByClock(now, from, to) }
     return when (by) {
         AutoLightBy.CAR -> !(systemDark && !UnitSignals.onQf) && !headlights && sun

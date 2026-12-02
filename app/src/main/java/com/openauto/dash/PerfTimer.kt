@@ -109,6 +109,7 @@ internal object PerfTimer {
     private var users = 0
     private val run = PerfRun()
     private const val TICK_MS = 100L
+    private const val IDLE_TICK_MS = 1_000L
 
     private val _phase = MutableStateFlow(PerfRun.Phase.WAITING)
     val phase: StateFlow<PerfRun.Phase> = _phase
@@ -149,7 +150,10 @@ internal object PerfTimer {
                     _last.value = run.result
                     if (run.phase == PerfRun.Phase.DONE) keepBest(app, run.result)
                 }
-                kotlinx.coroutines.delay(TICK_MS)
+                // A tenth of a second only where it times something: standing (a run may start) or running.
+                // Rolling along outside a run, a look a second is enough to see the car stop.
+                val timing = run.phase == PerfRun.Phase.READY || run.phase == PerfRun.Phase.RUNNING || kmh < PerfRun.STILL_KMH
+                kotlinx.coroutines.delay(if (timing) TICK_MS else IDLE_TICK_MS)
             }
         }
     }

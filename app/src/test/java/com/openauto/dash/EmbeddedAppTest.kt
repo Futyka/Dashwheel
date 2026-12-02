@@ -104,5 +104,8 @@ class EmbeddedAppTest {
         assertFalse(EmbeddedApp.restsHidden(music, playing = false, copied = true))
         assertFalse(EmbeddedApp.restsHidden(EmbeddedApp.MAPS_PACKAGE, playing = false, copied = false))
         assertFalse(EmbeddedApp.restsHidden("com.waze", playing = false, copied = false))
+        // The driver's own map app is navigation too, whatever it is.
+        assertFalse(EmbeddedApp.restsHidden("net.osmand", playing = false, copied = false, mapApp = "net.osmand"))
+        assertTrue(EmbeddedApp.restsHidden(music, playing = false, copied = false, mapApp = "net.osmand"))
     }
 }

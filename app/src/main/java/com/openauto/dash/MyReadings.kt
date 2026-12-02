@@ -322,6 +322,12 @@ object MyReadings {
     private var demoTotals: HashMap<String, Double>? = null
     private var totalsSavedAt = 0L
 
+    /**
+     * The time since start, for the answers' age and the totals' steps: the clock is set by GPS mid-drive, and
+     * set back it kept a door or a speed from a bus gone quiet on the screen; set forward it added to every total.
+     */
+    private fun clock(): Long = android.os.SystemClock.elapsedRealtime()
+
     fun setContext(context: Context) {
         if (appContext != null) return
         appContext = context.applicationContext
@@ -340,7 +346,7 @@ object MyReadings {
         }
         persist()
         // A feed set or taken off shows at once.
-        tick(System.currentTimeMillis(), 0L)
+        tick(clock(), 0L)
     }
 
     fun delete(key: String) {
@@ -349,7 +355,7 @@ object MyReadings {
         synchronized(pids) { pids.remove(key) }
         persist()
         // The last reading gone, the loop sleeps: what it fed is withdrawn here.
-        tick(System.currentTimeMillis(), 0L)
+        tick(clock(), 0L)
     }
 
     /**
@@ -366,7 +372,7 @@ object MyReadings {
         }
         val readings = index.second[canSlot(frame.id, frame.extended)] ?: return
         if (DemoMode.isOn) return
-        val now = System.currentTimeMillis()
+        val now = clock()
         for (r in readings) {
             val v = MyReadingRules.read(r, frame).value ?: continue
             synchronized(pids) { pids[r.key] = Answer(v, now, can = true) }
@@ -387,7 +393,7 @@ object MyReadings {
             for (t in listOfNotNull(totals, demoTotals)) if (key == null) t.clear() else t.remove(key)
         }
         saveTotals(force = true)
-        tick(System.currentTimeMillis(), 0L)
+        tick(clock(), 0L)
     }
 
     /** The values Dashwheel reads itself, by the names formulas use. */
@@ -413,16 +419,16 @@ object MyReadings {
     }
 
     private suspend fun tickLoop() {
-        var last = System.currentTimeMillis()
+        var last = clock()
         while (true) {
             // Asleep while there are no readings.
             if (_list.value.isEmpty()) {
                 _list.first { it.isNotEmpty() }
-                last = System.currentTimeMillis()
+                last = clock()
                 continue
             }
             delay(TICK_MS)
-            val now = System.currentTimeMillis()
+            val now = clock()
             tick(now, now - last)
             last = now
         }
@@ -490,14 +496,14 @@ object MyReadings {
             }
             val asks = _list.value.filter { it.kind == MyReadingKind.PID }
             if (asks.isNotEmpty() && DemoMode.isOn) {
-                val now = System.currentTimeMillis()
+                val now = clock()
                 asks.filter { it.header == null }.forEach { r -> demoAnswer(r.request)?.let { synchronized(pids) { pids[r.key] = Answer(it, now, demo = true) } } }
             } else if (asks.isNotEmpty() && ObdBluetoothManager.connectionState.value == ObdConnectionState.CONNECTED) {
                 // One set-up per computer and session, as the advanced readings do.
                 for ((_, group) in asks.groupBy { Triple(it.header, it.replyAddress, it.session) }) {
                     val r0 = group.first()
                     val replies = ObdBluetoothManager.queryAll(r0.header, group.map { it.request }, TIMEOUT_MS, r0.replyAddress, r0.session)
-                    val now = System.currentTimeMillis()
+                    val now = clock()
                     group.forEachIndexed { i, r ->
                         val v = MyReadingRules.read(r, replies.getOrNull(i)).value ?: return@forEachIndexed
                         synchronized(pids) { pids[r.key] = Answer(v, now) }

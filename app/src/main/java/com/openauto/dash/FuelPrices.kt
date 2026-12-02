@@ -1,6 +1,7 @@
 package com.openauto.dash
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -103,6 +104,12 @@ object FuelPrices {
         "de" -> if (hasTankerkoenigKey) FuelPlan.TANKERKOENIG else FuelPlan.NEEDS_TANKERKOENIG_KEY
         else -> if (hasTankerkoenigKey) FuelPlan.TANKERKOENIG_THEN_FRANCE else FuelPlan.FRANCE
     }
+
+    /**
+     * Whether an answer is asked for again soon rather than after the full interval: an [empty] list
+     * got without knowing the country says nothing, since the feed asked by default may not cover it.
+     */
+    fun retriesSoon(countryKnown: Boolean, empty: Boolean): Boolean = !countryKnown && empty
 
     /** The grades this car can take, best first: a petrol car shows E10 unless only SP95/98 is around. */
     fun gradesFor(car: CarProfile): List<FuelGrade> = when (car.fuel) {
@@ -272,6 +279,8 @@ object FuelPriceRepo {
     private var lastFetch = 0L
     /** Fetches that failed in a row: the next is tried after a wait that doubles each time ([Backoff]). */
     private var failures = 0
+    /** Whether the last fetch knew which country the car is in ([CountryLookup]). */
+    @Volatile private var countryKnown = true
 
     // The real answer, kept while the demo shows its own and put back when it ends.
     @Volatile private var realStations: List<FuelStation>? = null
@@ -363,17 +372,24 @@ object FuelPriceRepo {
                 // The feed of the country the car is in (FuelPrices.plan): France's, or
                 // Spain's, or Tankerkönig's with the driver's key. A refused key is an error the tile shows.
                 val key = ApiKeys.current(ApiService.TANKERKOENIG)
-                val plan = FuelPrices.plan(CountryLookup.code(lat, lng), key.isNotBlank())
+                val country = CountryLookup.code(lat, lng)
+                countryKnown = country != null
+                val plan = FuelPrices.plan(country, key.isNotBlank())
                 _needsKey.value = if (plan == FuelPlan.NEEDS_TANKERKOENIG_KEY) ApiService.TANKERKOENIG else null
                 when (plan) {
                     FuelPlan.FRANCE -> france(lat, lng, grade)
-                    FuelPlan.SPAIN -> spain(lat, lng)
+                    FuelPlan.SPAIN -> spain(lat, lng, fresh = force)
                     FuelPlan.TANKERKOENIG -> germany(lat, lng, key)
                     FuelPlan.TANKERKOENIG_THEN_FRANCE -> germany(lat, lng, key).ifEmpty { france(lat, lng, grade) }
                     FuelPlan.NEEDS_TANKERKOENIG_KEY -> emptyList()
                 }
             }.onSuccess {
-                failures = 0
+                if (FuelPrices.retriesSoon(countryKnown, it.isEmpty())) {
+                    // The country lookup failed and the feed asked by default knows no station here
+                    // (Spain, Germany): not "none around" for half an hour, the lookup is tried again soon.
+                    failures++
+                    lastFetch = now - REFRESH_MS + Backoff.doubling(RETRY_MS, REFRESH_MS, failures)
+                } else failures = 0
                 publish(it, null, fetchedAt = now)
                 // Prices first; the names follow when OpenStreetMap answers.
                 val named = withNames(it)
@@ -395,11 +411,21 @@ object FuelPriceRepo {
     }
 
     // shortcut: only the car's own province is asked, so stations just over a province line are missed; ask the neighbours too if drivers notice.
-    private fun spain(lat: Double, lng: Double): List<FuelStation> {
+    private fun spain(lat: Double, lng: Double, fresh: Boolean): List<FuelStation> {
         _source.value = FuelSource.SPAIN
         val province = SpainFuel.provinceId(CountryLookup.region(lat, lng)) ?: return emptyList()
-        return read(SpainFuel.url(province)) { SpainFuel.parse(it, lat, lng) }
+        // The province's feed is about 1 MB and a refresh comes every few kilometres driven:
+        // it is kept for one interval, and a move only picks the stations around the car from it.
+        // Read again when the driver asks ([fresh]).
+        val now = SystemClock.elapsedRealtime()
+        val kept = spainKept?.takeIf { !fresh && it.province == province && now - it.at < REFRESH_MS }
+            ?: SpainKept(province, read(SpainFuel.url(province), SpainFuel::parseAll), now).also { spainKept = it }
+        return SpainFuel.near(kept.stations, lat, lng)
     }
+
+    /** A Spanish province's stations as last read, and when (elapsedRealtime). */
+    private class SpainKept(val province: String, val stations: List<FuelStation>, val at: Long)
+    @Volatile private var spainKept: SpainKept? = null
 
     private fun germany(lat: Double, lng: Double, key: String): List<FuelStation> {
         _source.value = FuelSource.TANKERKOENIG

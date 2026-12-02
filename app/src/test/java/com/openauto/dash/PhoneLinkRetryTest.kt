@@ -16,4 +16,12 @@ class PhoneLinkRetryTest {
         assertEquals(120_000L, PhoneLink.retryDelay(5))
         assertEquals(120_000L, PhoneLink.retryDelay(500))
     }
+
+    @Test
+    fun aLogOverBluetoothIsWaitedForAsLongAsItTakesToSend() {
+        assertEquals(20_000L, PhoneLink.logWaitMs(250_000, overBluetooth = false))
+        assertEquals(20_000L, PhoneLink.logWaitMs(0, overBluetooth = true))
+        // 256 kB at 512 bytes per 40 ms: 20 s on the way, before the phone can answer.
+        assertEquals(40_000L, PhoneLink.logWaitMs(256_000, overBluetooth = true))
+    }
 }

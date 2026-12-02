@@ -215,12 +215,15 @@ class RoadWatchActivity : ComponentActivity() {
                 reader.setDataSource(this, uri)
                 val length = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0 } ?: return@Thread
                 val start = SystemClock.elapsedRealtime()
+                // One buffer for the whole test: the frame is read to the end before the next is copied in.
+                var rgba: ByteBuffer? = null
                 while (!videoOver) {
                     val at = (SystemClock.elapsedRealtime() - start) % length
                     val frame = reader.getScaledFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST, VIDEO_WIDTH, VIDEO_WIDTH)
                         ?.let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false) }
                     if (frame == null) { Thread.sleep(50); continue }
-                    val rgba = ByteBuffer.allocateDirect(frame.byteCount)
+                    val rgba = rgba?.takeIf { it.capacity() == frame.byteCount }?.also { it.clear() }
+                        ?: ByteBuffer.allocateDirect(frame.byteCount).also { rgba = it }
                     frame.copyPixelsToBuffer(rgba)
                     rgba.rewind()
                     if (frames.isShutdown) break

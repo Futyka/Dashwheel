@@ -46,7 +46,9 @@ internal object ClusterFeed {
         // The words in Dashwheel's language, one picked inside it included (the app's own
         // context stays in the unit's); looked up again now and then for a new choice.
         var words = AppLanguage.wrap(context)
-        var wordsAt = System.currentTimeMillis()
+        // Uptime, not the date: GPS sets the clock mid-drive, and a step back held every
+        // reading until the date caught up, the display saying "no signal" meanwhile.
+        var wordsAt = android.os.SystemClock.elapsedRealtime()
         // The snapshot reads the bus by value: what it sends stays wanted while it runs, and the
         // Measures page's readings only while a page or a board slot shows them.
         val always = Vehicle.bus.holdAll(SENT_KEYS)
@@ -56,15 +58,16 @@ internal object ClusterFeed {
                 val showsMeasures = measuresShown(page.value)
                 if (showsMeasures && measuresHold == null) measuresHold = Vehicle.bus.holdAll(MEASURE_KEYS)
                 else if (!showsMeasures) measuresHold = measuresHold?.let { it.release(); null }
-                if (System.currentTimeMillis() - wordsAt > WORDS_MS) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - wordsAt > WORDS_MS) {
                     words = AppLanguage.wrap(context)
-                    wordsAt = System.currentTimeMillis()
+                    wordsAt = now
                 }
                 sendArtIfNew(context)
                 val state = snapshot(words, page.value)
                 // The clock, the playing position and the fix's age move on their own: they don't make a change.
                 val key = state.copy(clock = 0, media = state.media?.copy(positionMs = 0), position = state.position?.copy(ageMs = null))
-                if (throttle.shouldSend(key, System.currentTimeMillis())) DisplayLink.send(state)
+                if (throttle.shouldSend(key, now)) DisplayLink.send(state)
                 // A new GPS fix goes out at once rather than at the next sample: the display's
                 // map carries the car on from it, and every millisecond it waits shows as a jolt.
                 val fix = LocationFeed.location.value

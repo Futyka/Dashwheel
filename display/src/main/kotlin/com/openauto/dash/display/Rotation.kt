@@ -31,9 +31,33 @@ object Rotation {
             val cmdline = File(boot, "cmdline.txt")
             if (cmdline.isFile) {
                 val line = cmdline.readText().trim().replace(PANEL, "")
-                cmdline.writeText(line + (if (on) UPSIDE_DOWN else "") + "\n")
+                replace(cmdline, line + (if (on) UPSIDE_DOWN else "") + "\n")
             }
         }
         return true
+    }
+
+    /**
+     * [file] with [text] in it, the old one whole until the new one is: written beside
+     * it, on the card for good, then put in its place. Written over where it was, a
+     * power cut in between (the ignition powers the Pi) left the kernel's command line
+     * empty or half there, and a card that no longer starts.
+     */
+    internal fun replace(file: File, text: String) {
+        val fresh = File(file.path + ".new")
+        try {
+            java.io.FileOutputStream(fresh).use {
+                it.write(text.toByteArray())
+                it.fd.sync()
+            }
+            java.nio.file.Files.move(
+                fresh.toPath(), file.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+            // No such move on this file system: as before.
+            fresh.delete()
+            file.writeText(text)
+        }
     }
 }

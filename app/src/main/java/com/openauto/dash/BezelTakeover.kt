@@ -46,7 +46,10 @@ internal object BezelTakeover {
     /**
      * Makes the unit ignore exactly the touch keys [silenced] (their unit key
      * codes). Blocking, root; does nothing on a unit without the file.
+     * One at a time: two at once each read the file before the other wrote it, and the
+     * second then forgot which key the first had moved, leaving it on its spare for good.
      */
+    @Synchronized
     fun apply(context: Context, silenced: Set<Int>) {
         if (!Edition.full || PrivilegedShell.access.value != PrivilegedShell.Access.ROOT) return
         runCatching {

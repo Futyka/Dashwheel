@@ -431,9 +431,10 @@ internal object ReverseView {
         _preview.value = true
         ParkingMotion.previewBegin()
         previewJob = scope.launch {
-            val t0 = System.currentTimeMillis()
+            // The monotonic clock: GPS sets the wall clock mid-preview.
+            val t0 = android.os.SystemClock.elapsedRealtime()
             while (isActive) {
-                val t = (System.currentTimeMillis() - t0).toFloat()
+                val t = (android.os.SystemClock.elapsedRealtime() - t0).toFloat()
                 if (t > PREVIEW_MS) break
                 previewSteering.value = 380f * sin(t / 8_000f * 2f * PI.toFloat())
                 // Backing up 3 m in the 20 s, slowly.

@@ -274,7 +274,7 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     }
     // Over an app, the tab on screen, as a page.
     var tabPage by remember { mutableIntStateOf(barTabs.firstOrNull()?.page ?: 0) }
-    // The other arrangement's window apps, cached (see windowAppsEverywhere); null = read again.
+    // The other arrangement's window apps, cached (see windowAppsEverywhere); null until first asked for.
     var otherLayoutWindows by remember { mutableStateOf<Set<String>?>(null) }
     // Snapshots for Undo while arranging (newest last, capped): the pages and
     // the dashboards' names and places, so moving or removing a dashboard is
@@ -605,6 +605,8 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     val driveLock = remember(moving) { DriveLockState(moving) { lockNoticeAt = System.currentTimeMillis() } }
     LaunchedEffect(moving) {
         if (moving) ui.closeForDriving() else ui.resumeAfterDriving()
+        // The share sheet too; a code the phone sent is kept, and opens it again once parked.
+        if (moving) shareOpen = false
     }
     // The tour comes up by itself once the first setup has closed, parked, and
     // so has whatever a bar button opened in the setup's place.
@@ -689,7 +691,7 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     /**
      * Window apps of every page, in both arrangements (a tile in the other layout
      * still owns its window). The other arrangement is read from storage once and
-     * kept until it can change (a layout switch or a template), not on every swipe.
+     * kept: it cannot change while this dashboard lives (a turn of the screen builds a new one), so not on every swipe.
      */
     fun windowAppsEverywhere(): Set<String> {
         val other = otherLayoutWindows ?: tileWindowApps(DashboardStore.peek(context, otherVariant()).orEmpty())
@@ -752,14 +754,15 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     // platform signing, so priv-app status buys nothing: the install is now
     // only offered from the system dialog (Build icon), never run unasked.
 
-    /** Replaces one page, remembering the previous layout for Undo, and persists. */
-    fun mutatePage(page: Int, transform: (List<DashboardItem>) -> List<DashboardItem>) {
+    /** Replaces one page, remembering the previous layout for Undo, and persists. False when nothing changed: no Undo step was made. */
+    fun mutatePage(page: Int, transform: (List<DashboardItem>) -> List<DashboardItem>): Boolean {
         val before = pages
         val after = before.mapIndexed { i, list -> if (i == page) transform(list) else list }
-        if (after == before) return
+        if (after == before) return false
         history = (history + Snapshot(before, barTabsState.value)).takeLast(MAX_UNDO)
         pages = after
         DashboardStore.save(context, pages, variant())
+        return true
     }
 
     /** Adds at the first free cell; returns the new tile's index, or -1 when the page is full. */
@@ -907,12 +910,13 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     /** The old name of [removeDashboard], kept for its callers. */
     fun removeCrossDashboard(page: Int) = removeDashboard(page)
 
-    /** Replaces every page at once (a template); one Undo step brings them all back. */
-    fun mutateAll(after: List<List<DashboardItem>>) {
-        if (after == pages) return
+    /** Replaces every page at once (a template); one Undo step brings them all back. False when nothing changed: no Undo step was made. */
+    fun mutateAll(after: List<List<DashboardItem>>): Boolean {
+        if (after == pages) return false
         history = (history + Snapshot(pages, barTabsState.value)).takeLast(MAX_UNDO)
         pages = after
         DashboardStore.save(context, pages, variant())
+        return true
     }
 
     val screenConfig = LocalConfiguration.current
@@ -966,10 +970,11 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
         val named = targets.fold(barTabsState.value) { tabs, p ->
             CanvasTabs.named(tabs, p, choice.template.pages[p]?.preset?.takeIf { p != DashboardStore.CENTER })
         }
-        mutateAll(pages.mapIndexed { p, old -> if (p in targets) built[p] else old })
+        // The same tiles as before make no Undo step: offering Undo then took back an older change.
+        val changed = mutateAll(pages.mapIndexed { p, old -> if (p in targets) built[p] else old })
         CanvasTabs.saveTabs(CanvasTabs.keyFor(variant()), named)
         releaseMapsAnchorIfGone()
-        return true
+        return changed
     }
 
     /**
@@ -1346,14 +1351,19 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     // A parked window's cover sits in the bottom-right corner; the bar stops
     // short of it so its ⋮ button stays reachable.
     val coverShowing by ParkedCover.showing.collectAsState()
+    // The long press below is set up once and lives on: it reads the lock of now, not the one from when the bar first appeared.
+    val lockedNow by rememberUpdatedState(moving)
     val launcherBar: @Composable (@Composable () -> Unit) -> Unit = { bar ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(end = if (coverShowing) (ParkedCover.WIDTH_DP + 4).dp else 0.dp)
                 // A long press beside the bar's buttons opens the bar's own settings (BarSettingsSheet).
-                .pointerInput(Unit) { detectTapGestures(onLongPress = { whenParked { barSettings = true } }) }
                 .pointerInput(Unit) {
+                    detectTapGestures(onLongPress = { if (lockedNow) lockNoticeAt = System.currentTimeMillis() else barSettings = true })
+                }
+                // Keyed on the pagers and the cross: a dashboard added or taken away makes new ones, and the old ones scroll nothing.
+                .pointerInput(cross, pagerState, columnState) {
                     var dragged = 0f
                     val threshold = 48.dp.toPx()
                     detectHorizontalDragGestures(
@@ -2054,7 +2064,8 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
                 // As a template does: the Android widgets of the page it replaces are let go.
                 pages.getOrNull(page).orEmpty().filterIsInstance<DashboardItem.SystemWidget>()
                     .forEach { WidgetHostHolder.retire(context, it.appWidgetId) }
-                mutatePage(page) { items }
+                // The same tiles as before make no Undo step: offering Undo then took back an older change.
+                val changed = mutatePage(page) { items }
                 look?.let { l ->
                     // The look's mode alone, not the Home it was drawn around: the share
                     // brings its own, just put on the page (onMode would replace it a frame later).
@@ -2069,7 +2080,7 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
                 }
                 shareOpen = false
                 DashShare.taken()
-                templateUndo = context.getString(R.string.templates_applied, shareName)
+                if (changed) templateUndo = context.getString(R.string.templates_applied, shareName)
             },
             onDismiss = { shareOpen = false; DashShare.taken() }
         )

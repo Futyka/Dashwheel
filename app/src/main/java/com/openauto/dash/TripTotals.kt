@@ -54,8 +54,9 @@ internal object TripMath {
     fun figure(distance: Double, locale: Locale = Locale.getDefault()): String =
         if (distance < 10) String.format(locale, "%.1f", distance) else distance.roundToInt().toString()
 
-    /** Litres to one decimal. */
-    fun litersText(liters: Double, locale: Locale = Locale.getDefault()): String = String.format(locale, "%.1f L", liters)
+    /** A trip's fuel to one decimal, in the driver's volume unit (gallons beside mpg). */
+    fun litersText(liters: Double, locale: Locale = Locale.getDefault(), units: UnitSystem = Units.current.value): String =
+        String.format(locale, "%.1f %s", units.volume(liters), units.volumeUnit)
 }
 
 /**

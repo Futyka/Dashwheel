@@ -59,7 +59,8 @@ internal object EngineTemps {
             val hold = Vehicle.bus.holdAll(listOf(K.COOLANT_TEMP, K.INTAKE_TEMP))
             try {
                 while (true) {
-                    val now = System.currentTimeMillis()
+                    // The time since start: the clock, set by GPS mid-drive, emptied the graph or drew it off the card.
+                    val now = android.os.SystemClock.elapsedRealtime()
                     val sample = if (DemoMode.isOn) demo(now) else {
                         TempSample(now, Vehicle.bus.now(K.COOLANT_TEMP)?.roundToInt(), Vehicle.bus.now(K.INTAKE_TEMP)?.roundToInt())
                     }

@@ -127,6 +127,7 @@ internal fun BeltAlert(style: AlertStyle) {
 internal fun BeltAlertHost() {
     val style by BeltAlertOverlay.style.collectAsState()
     val s = style ?: return
-    if (android.provider.Settings.canDrawOverlays(androidx.compose.ui.platform.LocalContext.current)) return
+    // The window shows through the accessibility service too (AlertWindow.show): this popup is for when neither can.
+    if (SplitAccessibilityService.isConnected || android.provider.Settings.canDrawOverlays(androidx.compose.ui.platform.LocalContext.current)) return
     AlertPopup(s, AlertKind.BELT.cardAt.alignment) { BeltAlert(s) }
 }

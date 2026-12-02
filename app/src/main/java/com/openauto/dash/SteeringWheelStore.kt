@@ -361,7 +361,7 @@ internal object SteeringWheelStore {
     }
 
     /** The touch keys the unit is told to ignore, as last asked; null: to read the file again. */
-    private var bezelWritten: Set<Int>? = null
+    @Volatile private var bezelWritten: Set<Int>? = null
 
     /** The touch key file follows the map's touch keys the unit must ignore ([BezelTakeover]). */
     private fun syncBezel(buttons: List<WheelButton>) {
@@ -370,7 +370,8 @@ internal object SteeringWheelStore {
             .mapNotNull { it.key?.keyCode }.toSet()
         if (silenced == bezelWritten) return
         bezelWritten = silenced
-        scope.launch(Dispatchers.IO) { BezelTakeover.apply(context, silenced) }
+        // The set asked for last, whichever of two quick changes gets to run last.
+        scope.launch(Dispatchers.IO) { BezelTakeover.apply(context, bezelWritten ?: silenced) }
     }
 
     fun remove(uid: String) {

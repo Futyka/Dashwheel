@@ -827,7 +827,7 @@ private fun PaperRange(item: DashboardItem, env: SkinTileEnv) {
         val rows = buildList {
             add(Triple(stringResource(R.string.paper_range), "${groupThousands(units.distance(fuel.rangeKm))} ${units.distanceUnit}", low))
             add(Triple(stringResource(R.string.paper_fuel), "${fuel.percent} %", low))
-            add(Triple(stringResource(R.string.paper_litres), String.format(Locale.getDefault(), "%s%.0f L", if (fuel.percentEstimated) "≈ " else "", fuel.liters), false))
+            add(Triple(stringResource(R.string.paper_litres), (if (fuel.percentEstimated) "≈ " else "") + units.volumeText(fuel.liters), false))
         }
         val fit = ((innerH.value - gaugeH.value - 10f) / rowH).toInt().coerceIn(1, rows.size)
         Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center) {

@@ -33,6 +33,10 @@ internal object SetupBackup {
         "display_link", "docked_nav_bar", "widget_host",
         // How this unit's floating home screen was dealt with (StuckSplit).
         "floating_home",
+        // What was found out about this unit, wrong on another one: the firmware family forced on it,
+        // whether it floats windows and opens apps in tiles, its ADB accepted, its failed starts and
+        // crash offers, its touch keys' own functions.
+        "unit_platform", "dock_support", "embedded_app", "dock_shell", "safe_mode", "crash_reports", "bezel_takeover",
         // The service keys (Tankerkönig…): secrets, like the Gemini key below; a USB stick is no place for them.
         "api_keys"
     )

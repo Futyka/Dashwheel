@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -267,7 +266,7 @@ object StartupBriefing {
                 faultTitles = engine.codes?.let { spokenFaultTitles(resources, it) }.orEmpty(),
                 faultSummary = engine.diagnosis?.summary,
                 event = withContext(Dispatchers.IO) { nextEvent(app, locale) },
-                upkeep = Maintenance.state.value.statuses(now).filter { it.stage == UpkeepStage.SOON || it.stage == UpkeepStage.DUE },
+                upkeep = Maintenance.state.value.statuses(UnitClock.now(app)).filter { it.stage == UpkeepStage.SOON || it.stage == UpkeepStage.DUE },
                 units = Units.current.value
             )
             CarVoice.setContext(app)
@@ -367,7 +366,7 @@ object StartupBriefing {
                     val title = c.getString(0).orEmpty().trim()
                     val begin = c.getLong(1)
                     if (title.isEmpty() || c.getInt(2) == 1 || begin < now) continue
-                    return@use UpcomingEvent(title, DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(Date(begin)))
+                    return@use UpcomingEvent(title, Units.current.value.time(Date(begin), locale))
                 }
                 null
             }

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.os.Parcel
+import android.os.SystemClock
 import android.util.Log
 import com.openauto.dash.DebugLog
 import com.openauto.unitproto.topway.TopwayProtocol
@@ -40,6 +41,8 @@ internal object TopwayMedia {
     private var binding = false
     private var unavailable = false
     private var pending: Pair<Command, Int?>? = null
+    /** When [pending] was asked for (uptime): a service that answers long after must not skip a track out of nowhere. */
+    private var pendingAt = 0L
     private var app: Context? = null
 
     /** Whether [pkg]'s player is one only the command service steers. */
@@ -52,6 +55,7 @@ internal object TopwayMedia {
         val binder = service
         if (binder != null && binder.isBinderAlive) return transact(binder, command, value)
         pending = command to value
+        pendingAt = SystemClock.elapsedRealtime()
         if (!binding) bind(context.applicationContext)
         return !unavailable
     }
@@ -74,7 +78,7 @@ internal object TopwayMedia {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder) {
             val next = synchronized(this@TopwayMedia) {
                 service = binder
-                pending.also { pending = null }
+                pending.also { pending = null }?.takeIf { pendingStillWanted(SystemClock.elapsedRealtime() - pendingAt) }
             }
             app?.let { DebugLog.note(it, "Topway media: command service bound") }
             next?.let { (command, value) -> transact(binder, command, value) }
@@ -84,6 +88,10 @@ internal object TopwayMedia {
             synchronized(this@TopwayMedia) { service = null }
         }
     }
+
+    /** Whether a command asked for [ageMs] ago is still the driver's wish once the service answers. Pure. */
+    internal fun pendingStillWanted(ageMs: Long): Boolean = ageMs in 0..PENDING_MAX_MS
+    private const val PENDING_MAX_MS = 3_000L
 
     private fun transact(binder: IBinder, command: Command, value: Int?): Boolean {
         val data = Parcel.obtain()

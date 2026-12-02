@@ -58,6 +58,15 @@ class ObdLinkTest {
     }
 
     @Test
+    fun onlyAnEngineComputerNeverHeardCutsThePollShort() {
+        assertTrue(ecuSilent(alive = false, everAnswered = false, knowsPids = false))
+        // A miss mid-drive, or a car that said its PIDs at connect: every reading is still asked.
+        assertFalse(ecuSilent(alive = false, everAnswered = true, knowsPids = false))
+        assertFalse(ecuSilent(alive = false, everAnswered = false, knowsPids = true))
+        assertFalse(ecuSilent(alive = true, everAnswered = false, knowsPids = false))
+    }
+
+    @Test
     fun fastReadingsShareARequestOnlyOnCanWithKnownPids() {
         val car = SupportedPids(setOf(0x04, 0x0C, 0x0D, 0x11), knownUpTo = 0xFF)
         val plan = setOf(Pid.SPEED, Pid.RPM, Pid.THROTTLE, Pid.COOLANT)

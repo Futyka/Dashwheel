@@ -94,6 +94,30 @@ private fun doNotDisturbOn(context: Context): Boolean =
         it != null && it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
     }
 
+/**
+ * Do Not Disturb as the system has it, kept current: read once, the switch went on showing
+ * the old state after a change from Android's own shade, a schedule or its other copy
+ * (the tile, the bar's panel), and the next tap then set the opposite of what was meant.
+ */
+@Composable
+private fun rememberDoNotDisturb(context: Context): androidx.compose.runtime.MutableState<Boolean> {
+    val on = remember { mutableStateOf(doNotDisturbOn(context)) }
+    DisposableEffect(Unit) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { on.value = doNotDisturbOn(context) }
+        }
+        // Android's own broadcast: nothing another app may send.
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                context, receiver, android.content.IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+    return on
+}
+
 private fun mobileDataOn(context: Context): Boolean =
     android.provider.Settings.Global.getInt(context.contentResolver, "mobile_data", 0) == 1
 
@@ -181,9 +205,11 @@ internal fun quickSwitchUis(): List<QuickSwitchUi> {
     val bt by RadioSwitches.bluetooth.collectAsState()
     var look by remember { mutableStateOf(DashThemeStore.loadAppearance(context)) }
     LaunchedEffect(Unit) { DashThemeStore.appearanceAsked.collect { look = it } }
-    var dnd by remember { mutableStateOf(doNotDisturbOn(context)) }
+    var dnd by rememberDoNotDisturb(context)
     val data = rememberMobileData(context, QuickSwitch.MOBILE_DATA in shown)
-    LaunchedEffect(Unit) { Radios.start(context) }
+    // The signal strengths only for the switches that draw them.
+    val signals = QuickSwitch.WIFI in shown || QuickSwitch.MOBILE_DATA in shown
+    LaunchedEffect(signals) { if (signals) Radios.start(context) }
     val wifiSignal by Radios.wifi.collectAsState()
     val cellBars by Radios.cellBars.collectAsState()
     // Each state in a word under the name, as the Wi-Fi and Bluetooth tile does: tint alone said nothing.
@@ -199,7 +225,8 @@ internal fun quickSwitchUis(): List<QuickSwitchUi> {
     }
     // Muted is a music volume at zero; where the keys set it (MediaVolume) the level isn't known.
     val audio = remember { MediaVolume.audio(context) }
-    val volume by rememberMusicVolume(audio)
+    // Followed (a receiver and a slow poll) only while Mute is among the switches.
+    val volume = if (QuickSwitch.MUTE in shown) rememberMusicVolume(audio).intValue else 1
     val byKeys by MediaVolume.byKeys.collectAsState()
     val muted = !byKeys && volume == 0
     return shown.map { s ->
@@ -221,7 +248,8 @@ internal fun quickSwitchUis(): List<QuickSwitchUi> {
                     stringResource(s.label), on = dnd, line = word(dnd), 
                 ) {
                     scope.launch {
-                        setDoNotDisturb(context, !dnd)
+                        // From the system's state at the tap, not the one drawn.
+                        setDoNotDisturb(context, !doNotDisturbOn(context))
                         delay(500)
                         dnd = doNotDisturbOn(context)
                     }
@@ -310,7 +338,7 @@ internal fun quickSwitchesFace(): WidgetFace {
     val data = rememberMobileData(context, QuickSwitch.MOBILE_DATA in shown)
     var look by remember { mutableStateOf(DashThemeStore.loadAppearance(context)) }
     LaunchedEffect(Unit) { DashThemeStore.appearanceAsked.collect { look = it } }
-    var dnd by remember { mutableStateOf(doNotDisturbOn(context)) }
+    var dnd by rememberDoNotDisturb(context)
     // Each radio's state in a word, as the tile itself says it: a tinted button alone said nothing.
     val onWord = stringResource(R.string.apps_radio_on)
     val offWord = stringResource(R.string.apps_radio_off)
@@ -334,7 +362,7 @@ internal fun quickSwitchesFace(): WidgetFace {
                 if (dnd) Icons.Filled.DoNotDisturbOn else Icons.Filled.NotificationsActive, label,
                 onClick = {
                     scope.launch {
-                        setDoNotDisturb(context, !dnd)
+                        setDoNotDisturb(context, !doNotDisturbOn(context))
                         delay(500)
                         dnd = doNotDisturbOn(context)
                     }

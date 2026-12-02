@@ -53,6 +53,8 @@ class PhoneNotificationListener : NotificationListenerService() {
         LinkServer.send(syncMessage())
         // Granted while the car was already linked: it stops asking for the access.
         LinkServer.send(LinkServer.abilities(this))
+        // The phone's music too: it is read through this access, and was refused when the link came up without it.
+        if (LinkServer.state.value is LinkState.Connected) PhoneMedia.linked(this)
     }
 
     override fun onListenerDisconnected() {
