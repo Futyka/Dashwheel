@@ -20,7 +20,7 @@ import kotlin.math.tan
  */
 
 /** A road's middle line, in world units. */
-class MapRoad(val xs: DoubleArray, val ys: DoubleArray, val halfWidthM: Float)
+class MapRoad(val xs: DoubleArray, val ys: DoubleArray, val halfWidthM: Float, /** Driven one way only: one carriageway of two, a slip road. */ val oneWay: Boolean = false)
 
 /** A building's outline, in world units, and its height. */
 class MapBuilding(val xs: DoubleArray, val ys: DoubleArray, val heightM: Float, /** As the map says it is painted, RGB; 0 when it doesn't say. */ val colour: Int = 0)
@@ -52,7 +52,9 @@ data class Surroundings(
     /** How far from its road's middle the GPS put the car, metres: far off, it is in a car park or a yard, not on the road. */
     val away: Float = 0f,
     /** The car is off the road: no road is its own (no [path]), all the map is where it stands around the car. */
-    val offRoad: Boolean = false
+    val offRoad: Boolean = false,
+    /** The car's own road is driven one way only (one carriageway of two): every lane of it goes the car's way. */
+    val oneWay: Boolean = false
 ) {
     /** How far right the car's road has bent [ahead] metres on, along its [path]; none without one. */
     fun bendAt(ahead: Float): Float {
@@ -250,7 +252,7 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
             if (nearest > BUILDINGS_M) null else nearest to Block(ring, b.heightM, look = if (b.colour != 0) Facades.nearest(b.colour) else 0, id = buildingId(b.xs[0], b.ys[0]))
         }.sortedBy { it.first }.take(MAX_BUILDINGS).map { it.second }
 
-        return Surroundings(if (own == null) emptyList() else path.map(::round), sides, blocks, own?.halfWidthM ?: 0f, round(bestAway), own == null)
+        return Surroundings(if (own == null) emptyList() else path.map(::round), sides, blocks, own?.halfWidthM ?: 0f, round(bestAway), own == null, own?.oneWay == true)
     }
 
     /** How far the car (at 0, 0) is from the stretch a..b, metres. */

@@ -64,6 +64,8 @@ object RoadPainter {
     private const val TWO_WAY_HALF_M = 4.5f
     /** Things further than this are not drawn. */
     private const val MAX_AHEAD = 160f
+    /** A vehicle in the next lane nearer than this is close alongside. */
+    private const val BESIDE_WITHIN_M = 7f
     private const val DASH_EVERY = 9f
     private const val DASH = 3.2f
     /** A lorry's load, and its cab, in metres of its length and height. */
@@ -81,13 +83,15 @@ object RoadPainter {
 
     private val DAY = Colours(
         0xFFE9EDF2.toInt(), 0xFFCFD5DE.toInt(), 0xFFC3C9D2.toInt(), 0xFFAEB5C0.toInt(), 0xFFCFD5DE.toInt(), 0xFFFFFFFF.toInt(),
-        0xFFE4E7EC.toInt(), 0xFF8A94A4.toInt(), 0xFFD63F38.toInt(), 0xFF2F6BFF.toInt(), 0.13f, 0xFFE03A3A.toInt(), 0xFFE8A200.toInt(),
+        0xFFE4E7EC.toInt(), 0xFF8A94A4.toInt(), 0xFFD63F38.toInt(), 0xFF2F6BFF.toInt(), 0.34f, 0xFFE03A3A.toInt(), 0xFFE8A200.toInt(),
         0xFFFFFFFF.toInt(), 0xFF18202E.toInt(), 0xFF5A6373.toInt(), 0xFFD8433C.toInt(), 0xFF7B8494.toInt(), 0xFFE03A3A.toInt(), 0xFF8A93A2.toInt(), 0xFFD3D8E0.toInt(), false
     )
+    // Dark as other cars' driving views are by night (2026-12-02): a near-black, neutral world, colour kept for what it
+    // means (blue the car's way, red danger, amber a warning). It was the issue's second picture's bright blue.
     private val NIGHT = Colours(
-        0xFF0A2A94.toInt(), 0xFF3F8CFF.toInt(), 0xFF1A52D6.toInt(), 0xFF1746BD.toInt(), 0xFF3A82F5.toInt(), 0xFFFFFFFF.toInt(),
-        0xFFB4C6F2.toInt(), 0xFF3757B8.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0.55f, 0xFFFF5A5A.toInt(), 0xFFFFD23F.toInt(),
-        0xFF0C2D9C.toInt(), 0xFFFFFFFF.toInt(), 0xFF0A2377.toInt(), 0xFFFF6A5A.toInt(), 0xFF35E0A0.toInt(), 0xFFFF5A5A.toInt(), 0xFFCFE0FF.toInt(), 0xFF2A66E6.toInt(), true
+        0xFF0A0D13.toInt(), 0xFF171D29.toInt(), 0xFF10141C.toInt(), 0xFF202734.toInt(), 0xFF171D29.toInt(), 0xFFE6EBF3.toInt(),
+        0xFF8E99AB.toInt(), 0xFF2B3444.toInt(), 0xFFF2F5FA.toInt(), 0xFF3D8BFF.toInt(), 0.5f, 0xFFFF4D4D.toInt(), 0xFFFFC53D.toInt(),
+        0xFF202734.toInt(), 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFFFF5A4A.toInt(), 0xFF35E0A0.toInt(), 0xFFFF4D4D.toInt(), 0xFF8A93A2.toInt(), 0xFF242C3A.toInt(), true
     )
     private const val WHITE = 0xFFFFFFFF.toInt()
     private const val BLACK = 0xFF000000.toInt()
@@ -632,6 +636,11 @@ object RoadPainter {
                 }
                 // The car's own lines faint while the camera doesn't see them; the others are guessed from the vehicles there.
                 val a = if (!mine) 0.6f else if (if (i == 0) p.leftSeen else p.rightSeen) 0.95f else 0.25f
+                // A line read as solid is drawn solid.
+                if ((i == 0 && p.leftSolid) || (i == 1 && p.rightSolid)) {
+                    strip(x, 0.09f, near, 190f, alpha(c.line, a))
+                    continue
+                }
                 var z = near - phase
                 while (z < 190f) {
                     if (z + DASH > near) strip(x, 0.09f, maxOf(z, near), z + DASH, alpha(c.line, a))
@@ -644,10 +653,12 @@ object RoadPainter {
             val from = if (back > 0f) near else ZC + CAR + 0.8f
             val to = if (!onRoad) from else lead?.let { ahead(it.z) - 0.6f } ?: (ZC + CAR + 95f)
             // Strong at the car, fading up the road.
+            // (As wide as the car, and gone to nothing far up the road, as other cars' driving views draw the way ahead.)
             var a = from
             while (a < to) {
-                val e = minOf(to, a + 6f)
-                strip(0f, 1.3f, a, e, alpha(if (danger) c.crit else c.path, c.pathAlpha * (if (back > 0f) 0.4f else 1f) * (1f - 0.7f * ((a - from) / 80f).coerceAtMost(1f))))
+                val e = minOf(to, a + 3f)
+                val t = ((a - from) / 90f).coerceAtMost(1f)
+                strip(0f, 1.05f, a, e, alpha(if (danger) c.crit else c.path, c.pathAlpha * (if (back > 0f) 0.4f else 1f) * (1f - t) * (1f - 0.5f * t)))
                 a = e
             }
             // At night the car lights its way.
@@ -672,7 +683,14 @@ object RoadPainter {
                     ThingKind.STOP_SIGN -> stopSign(t.x, z, fog * 0.6f)
                     // One that comes is drawn nose first: the same turn swings it the other way.
                     // In its own colour where the camera saw it, toned towards the drawing's so it sits in it.
-                    else -> vehicle(t.kind, t.x, z, if (t.lead && danger) c.crit else if (t.colour == 0) c.vehicle else mix(vivid(t.colour), c.vehicle, if (c.lit) 0.45f else 0.3f), fog, t.oncoming, if (t.oncoming) -t.turn else t.turn)
+                    else -> {
+                        val own = if (t.colour == 0) c.vehicle else mix(vivid(t.colour), c.vehicle, if (c.lit) 0.45f else 0.3f)
+                        // Colour for what it means: red the one a warning is about, a blue cast on the vehicle ahead, an
+                        // amber one on a vehicle close alongside.
+                        val beside = !t.lead && !t.oncoming && t.z < BESIDE_WITHIN_M && abs(t.x) in LANE * 0.5f..LANE * 1.5f
+                        val col = if (t.lead && danger) c.crit else if (t.lead) mix(own, c.path, 0.3f) else if (beside) mix(own, c.warn, 0.4f) else own
+                        vehicle(t.kind, t.x, z, col, fog, t.oncoming, if (t.oncoming) -t.turn else t.turn)
+                    }
                 }
                 shift = 0f
                 bent = true
@@ -680,7 +698,11 @@ object RoadPainter {
             standing.sortedByDescending { it.first }.forEach { it.second() }
             val x = (p.offset ?: 0f) * LANE
             when (own) {
-                OwnCar.DRAWN -> vehicle(ThingKind.CAR, x, ZC, c.own, 0f, mine = true)
+                OwnCar.DRAWN -> {
+                    // A glow on the road under the car, in its way's colour.
+                    for ((grow, al) in listOf(0.55f to 0.1f, 0.3f to 0.14f, 0.1f to 0.18f)) poly(alpha(if (danger) c.crit else c.path, al), x - 0.9f - grow, 0f, ZC - grow, x + 0.9f + grow, 0f, ZC - grow, x + 0.9f + grow, 0f, ZC + CAR + grow, x - 0.9f - grow, 0f, ZC + CAR + grow)
+                    vehicle(ThingKind.CAR, x, ZC, c.own, 0f, mine = true)
+                }
                 OwnCar.PICTURE -> {
                     poly(alpha(c.shadow, 0.34f), x - 1.2f, 0f, ZC - 0.5f, x + 1.2f, 0f, ZC - 0.5f, x + 1.2f, 0f, ZC + CAR, x - 1.2f, 0f, ZC + CAR)
                     out += RoadShape.Car(sx(x, ZC), sy(0f, ZC), 1.9f * f / ZC)

@@ -438,6 +438,9 @@ class Oncoming {
         return s.shape > TALL
     }
 
+    /** Vehicle [id]'s outline as [tall] has followed it, its height over its width; 0 while not known. */
+    fun shape(id: Int): Float = seen[id]?.shape ?: 0f
+
     fun reset() = seen.clear()
 
     private companion object {
@@ -501,6 +504,9 @@ class LaneLearner {
     /** Another road: nothing learned on the last one holds. */
     fun reset() = seconds.forEach { it.fill(0f) }
 
+    /** The road ends on [side] of the car's lane (its edge line is there): no lane learned there holds. */
+    fun none(side: Int) = seconds[if (side < 0) 0 else 1].fill(0f)
+
     private companion object {
         const val MAX = 3
         const val NEED_S = 1.5f
@@ -531,7 +537,10 @@ data class RoadPicture(
     val lanesLeft: Int = 0,
     val lanesRight: Int = 0,
     /** [lanesLeft] and [lanesRight] are learned from where traffic drives ([LaneLearner]): the road has those, whatever stands beside it now. */
-    val lanesLearned: Boolean = false
+    val lanesLearned: Boolean = false,
+    /** The car's lane's line on that side was read as a solid one, not dashes: drawn so. */
+    val leftSolid: Boolean = false,
+    val rightSolid: Boolean = false
 ) {
     /** The lanes drawn left and right of the car's own: as many as a vehicle was seen in, and no more. */
     fun lanesBeside(side: Int): Int {

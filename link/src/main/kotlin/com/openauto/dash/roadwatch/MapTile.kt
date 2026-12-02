@@ -66,7 +66,7 @@ object MapTile {
             if (name == "transportation") {
                 val half = HALF_WIDTH_M[tags["class"]] ?: continue
                 if (type != LINE) continue
-                for (line in paths(g)) if (line.size >= 4) roads += MapRoad(world(line, 0, x, extent, tiles), world(line, 1, y, extent, tiles), half)
+                for (line in paths(g)) if (line.size >= 4) roads += MapRoad(world(line, 0, x, extent, tiles), world(line, 1, y, extent, tiles), half, tags["oneway"].let { it == true || (it as? Number)?.toInt()?.let { n -> n != 0 } == true })
             } else {
                 if (type != POLYGON || tags["hide_3d"] == true) continue
                 val height = (tags["render_height"] as? Number)?.toFloat() ?: DEFAULT_HEIGHT_M

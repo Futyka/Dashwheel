@@ -45,7 +45,7 @@ fun readRecorded(file: File): List<Recorded> = file.readLines().filter { it.isNo
 fun List<Recorded>.mapAt(timeMs: Long): Surroundings? =
     minByOrNull { Math.abs(it.offsetMs - timeMs) }?.takeIf { Math.abs(it.offsetMs - timeMs) < 1_000 }?.picture?.around
 
-class Sheets(private val dir: File, private val rows: Int = 4) {
+class Sheets(private val dir: File, private val rows: Int = 4, private val look: RoadLook = RoadLook.DAY) {
     private val pw = 640
     private val ph = 360
     private var sheet = BufferedImage(pw * 2, ph * rows, BufferedImage.TYPE_INT_RGB)
@@ -84,7 +84,7 @@ class Sheets(private val dir: File, private val rows: Int = 4) {
         g.color = Color.WHITE
         g.drawString("%.1f s  f%d  %s km/h  hz %.2f".format(Locale.ROOT, result.timeMs / 1000.0, result.index, result.speedKmh?.toInt() ?: "-", result.horizonY ?: 0f), 4, y0 + 13)
         val road = g.create(pw, y0, pw, ph) as Graphics2D
-        paint(road, RoadPainter.paint(result.picture, pw.toFloat(), ph.toFloat(), RoadLook.DAY))
+        paint(road, RoadPainter.paint(result.picture, pw.toFloat(), ph.toFloat(), look))
         road.dispose()
         g.dispose()
         if (++row == rows) flush()

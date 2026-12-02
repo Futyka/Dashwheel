@@ -573,7 +573,8 @@ class RoadPictureTest {
         val band = RoadBand(horizonY = 0.45f, bonnetY = 0.99f)
         val car = Detection(Box(0.45f, 0.5f, 0.55f, 0.6f), VehicleKind.CAR, 0.8f, id = 7)
         val placed = DrawnRoad.place(listOf(car), null, band, 0.5f, 60f)
-        fun picture(rgb: ((Float, Float) -> Int)?) = RoadComposer().compose(listOf(car), placed, emptyList(), band, LaneState(), 0.5f, 60f, 0.5625f, 0.75f, 10f, 10f, null, null, false, null, 0f, 0L, rgb = rgb)
+        // (Drawn from its second sighting.)
+        fun picture(rgb: ((Float, Float) -> Int)?) = RoadComposer().let { c -> listOf(0L, 300L).map { c.compose(listOf(car), placed, emptyList(), band, LaneState(), 0.5f, 60f, 0.5625f, 0.75f, 10f, 10f, null, null, false, null, 0f, it, rgb = rgb) }.last() }
         // A red car, its lamps brighter and its plate white: red. With no frame to read: the drawing's own.
         val red = picture { x, y -> if (y > 0.58f) 0xF0F0F0 else if (x < 0.47f) 0xFF5040 else 0xB02020 }.things.single().colour
         assertEquals(0xB02020, red)
@@ -588,10 +589,10 @@ class RoadPictureTest {
     fun aDashedLineOnTheLeftIsAnotherLaneThere() {
         val band = RoadBand(horizonY = 0.45f, bonnetY = 0.99f)
         val lane = LaneState(LaneLine(0.1f, 0.45f), LaneLine(0.9f, 0.55f), offset = 0f)
-        fun lanes(left: Float, right: Float): Pair<Int, Int> {
+        fun lanes(left: Float, right: Float, map: Surroundings? = null): Pair<Int, Int> {
             val c = RoadComposer()
             return (0 until 80).map { f ->
-                c.compose(emptyList(), emptyList(), emptyList(), band, lane, 0.5f, 60f, 0.5625f, 0.75f, 25f, 25f, null, null, false, null, 0f, f * 100L, left, right)
+                c.compose(emptyList(), emptyList(), emptyList(), band, lane, 0.5f, 60f, 0.5625f, 0.75f, 25f, 25f, map, map, false, null, 0f, f * 100L, left, right)
             }.last().let { it.lanesLeft to it.lanesRight }
         }
         // The right lane of a dual carriageway: dashes on the left, the edge's solid line on the right.
@@ -600,6 +601,8 @@ class RoadPictureTest {
         assertEquals(0 to 0, lanes(0.2f, 0.22f))
         assertEquals(0 to 0, lanes(0.42f, 0.42f))
         assertEquals(0 to 0, lanes(0.42f, 0.2f))
+        // On a road the map has as driven one way, dashes on the right are a lane there: the car is in the left lane.
+        assertEquals(0 to 1, lanes(0.42f, 0.2f, Surroundings(oneWay = true)))
     }
 
     @Test
@@ -608,11 +611,71 @@ class RoadPictureTest {
         fun x(box: Box, z: Float): Float {
             val car = Detection(box, VehicleKind.CAR, 0.8f, id = 3)
             val placed = DrawnRoad.place(listOf(car), Lead(box, VehicleKind.CAR, z), band, 0.5f, 60f)
-            return RoadComposer().compose(listOf(car), placed, emptyList(), band, LaneState(), 0.5f, 60f, 0.5625f, 0.75f, 10f, 10f, null, null, false, null, 0f, 0L).things.single().x
+            val c = RoadComposer()
+            return listOf(0L, 300L).map { c.compose(listOf(car), placed, emptyList(), band, LaneState(), 0.5f, 60f, 0.5625f, 0.75f, 10f, 10f, null, null, false, null, 0f, it) }.last().things.single().x
         }
         // Parked at the kerb, 5 m on and nearly out of the picture: beside the car's path. Far ahead, a little off the
         // picture's middle: in the lane, as before.
         assertTrue(x(Box(0.64f, 0.5f, 0.88f, 0.87f), 5.5f) > 1.2f)
         assertEquals(0f, x(Box(0.5f, 0.5f, 0.54f, 0.55f), 40f), 0.001f)
+    }
+
+    @Test
+    fun aDrawnVehicleIsHeldSteady() {
+        val s = SteadyVehicles()
+        fun car(x: Float, z: Float, id: Int = 4) = Thing(ThingKind.CAR, x, z, id = id)
+        // Not drawn on one sighting; then where it is, its shaking place aside eased out.
+        assertTrue(s.update(listOf(car(0f, 30f)), 0L).isEmpty())
+        var last = emptyList<Thing>()
+        for (f in 1..30) last = s.update(listOf(car(if (f % 2 == 0) 0.6f else -0.6f, 30f)), f * 100L)
+        assertEquals(0f, last.single().x, 0.2f)
+        assertEquals(30f, last.single().z, 0.5f)
+        // Unseen for a few frames it stays; found again under another id it is the same one, not two.
+        assertEquals(1, s.update(emptyList(), 3_300L).size)
+        assertEquals(listOf(9), s.update(listOf(car(0.2f, 30f, id = 9)), 3_400L).map { it.id })
+        // Unseen for long, it is gone.
+        assertTrue(s.update(emptyList(), 4_400L).isEmpty())
+        // One that comes at 30 m/s is not left behind.
+        val t = SteadyVehicles()
+        for (f in 0..20) last = t.update(listOf(car(-3.5f, 90f - 3f * f)), f * 100L)
+        assertEquals(30f, last.single().z, 2f)
+    }
+
+    @Test
+    fun aVehicleShowingWhiteLampsIsDrawnFacingTheCar() {
+        val band = RoadBand(horizonY = 0.45f, bonnetY = 0.99f)
+        val car = Detection(Box(0.3f, 0.47f, 0.34f, 0.5f), VehicleKind.CAR, 0.8f, id = 7)
+        val placed = DrawnRoad.place(listOf(car), null, band, 0.5f, 60f)
+        fun last(rgb: (Float, Float) -> Int) = RoadComposer().let { c ->
+            (0..5).map { c.compose(listOf(car), placed, emptyList(), band, LaneState(), 0.5f, 60f, 0.5625f, 0.75f, 20f, 20f, null, null, false, null, 0f, it * 100L, rgb = rgb) }.last().things.single()
+        }
+        // By dusk, standing still in the picture: two white lamps on a dark car are its front, two red ones its tail.
+        val lampAt = { x: Float, y: Float -> y in 0.482f..0.49f && (x < 0.31f || x > 0.33f) }
+        assertTrue(last { x, y -> if (lampAt(x, y)) 0xFFFFF0 else 0x202830 }.oncoming)
+        assertFalse(last { x, y -> if (lampAt(x, y)) 0xF02010 else 0x202830 }.oncoming)
+        // A white car by day has no lamps brighter than itself: not told.
+        assertFalse(last { _, _ -> 0xE8E8E8 }.oncoming)
+    }
+
+    @Test
+    fun onATwoWayRoadTheLeftLanesVehiclesFaceTheCar() {
+        val band = RoadBand(horizonY = 0.45f, bonnetY = 0.99f)
+        val left = Detection(Box(0.36f, 0.47f, 0.4f, 0.5f), VehicleKind.CAR, 0.8f, id = 7)
+        val ahead = Detection(Box(0.48f, 0.47f, 0.52f, 0.5f), VehicleKind.CAR, 0.8f, id = 8)
+        fun last(map: Surroundings?) = RoadComposer().let { c ->
+            val placed = DrawnRoad.place(listOf(left, ahead), null, band, 0.5f, 60f)
+            (0..5).map { c.compose(listOf(left, ahead), placed, emptyList(), band, LaneState(), 0.5f, 60f, 0.5625f, 0.75f, 20f, 20f, map, map, false, null, 0f, it * 100L) }.last().things.associate { it.id to it.oncoming }
+        }
+        // From the first, with no telling yet how fast it nears. The one ahead does not.
+        assertEquals(mapOf(7 to true, 8 to false), last(Surroundings(halfWidth = 3.5f)))
+        // Not on one carriageway of two, nor where the map says nothing.
+        assertEquals(mapOf(7 to false, 8 to false), last(Surroundings(halfWidth = 5f, oneWay = true)))
+        assertEquals(mapOf(7 to false, 8 to false), last(null))
+        // And two-way roads are a lane each way, whatever shaking vehicles seemed to drive further out.
+        val c = RoadComposer()
+        val far = Thing(ThingKind.CAR, -8f, 12f, oncoming = true, id = 3)
+        repeat(40) { c.laneLearner.update(listOf(far), it * 100L) }
+        assertEquals(2, c.laneLearner.lanes(-1))
+        assertEquals(1, c.compose(emptyList(), emptyList(), emptyList(), band, LaneState(), 0.5f, 60f, 0.5625f, 0.75f, 20f, 20f, Surroundings(halfWidth = 3.5f), Surroundings(halfWidth = 3.5f), false, null, 0f, 4_000L).lanesLeft)
     }
 }
