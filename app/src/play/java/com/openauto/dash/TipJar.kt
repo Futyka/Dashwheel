@@ -57,6 +57,8 @@ private object TipStore {
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) purchases?.forEach(::settle)
             }
             .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+            // Play's service going away (the Play Store updated) is taken up again by the client itself.
+            .enableAutoServiceReconnection()
             .build()
         client = c
         c.startConnection(object : BillingClientStateListener {
@@ -72,9 +74,8 @@ private object TipStore {
                 }
             }
 
-            override fun onBillingServiceDisconnected() {
-                client = null
-            }
+            // The client is kept: dropped here, disconnect() could no longer end its connection.
+            override fun onBillingServiceDisconnected() = Unit
         })
     }
 

@@ -66,13 +66,17 @@ object UsbGrant {
      * Has the privileged shell let Dashwheel use [device], with no dialog;
      * true once Dashwheel may. Tried once per device path (a new plug-in gets
      * a new one), and only where a shell is known to be there: never on the
-     * Play edition, a phone or an unrooted unit.
+     * Play edition, a phone or an unrooted unit. [unattended]: nobody asked
+     * (a watch loop at the start of the car), so not through an ADB socket that
+     * would raise its "allow USB debugging" prompt ([DockShell.unattended]);
+     * the device is then left for a later try by the driver's own tap.
      */
-    suspend fun silently(context: Context, device: UsbDevice): Boolean {
+    suspend fun silently(context: Context, device: UsbDevice, unattended: Boolean = false): Boolean {
         val app = context.applicationContext
         val manager = app.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return false
         if (runCatching { manager.hasPermission(device) }.getOrDefault(false)) return true
         if (!PrivilegedShell.access.value.shell) return false
+        if (unattended && !DockShell.unattended(app)) return false
         if (!synchronized(tried) { tried.add(device.deviceName) }) return false
         val out = runCatching {
             DockShell.shell(app, command(app.applicationInfo.sourceDir, device.deviceName, app.applicationInfo.uid)).trim()

@@ -211,8 +211,9 @@ class UpdateManager(private val context: Context) {
         // A shell can't read our own folder: it copies the shared file to its own, where apps can't write, and
         // installs that copy only if it is the file that was checked.
         val out = runCatching {
-            val copied = DockShell.shell(context, "cp '${file.path}' $SHELL_APK && sha256sum $SHELL_APK")
-            if (sameHash(copied, hash)) DockShell.shell(context, "pm install -r -d $SHELL_APK; rm -f $SHELL_APK")
+            // Copying, hashing and installing 30 MB take longer than the shell's usual few seconds on a unit.
+            val copied = DockShell.shell(context, "cp '${file.path}' $SHELL_APK && sha256sum $SHELL_APK", SHELL_INSTALL_TIMEOUT_S)
+            if (sameHash(copied, hash)) DockShell.shell(context, "pm install -r -d $SHELL_APK; rm -f $SHELL_APK", SHELL_INSTALL_TIMEOUT_S)
             else "not the file checked: $copied".also { DockShell.shell(context, "rm -f $SHELL_APK") }
         }.getOrElse { it.message.orEmpty() }
         // A success replaces the app and ends this process; still here, it was refused.
@@ -595,6 +596,7 @@ class UpdateManager(private val context: Context) {
         private const val OWN_DIR = "update"
         /** The shell's own copy of an older build ([installPrevious]). */
         private const val SHELL_APK = "/data/local/tmp/$APK_NAME"
+        private const val SHELL_INSTALL_TIMEOUT_S = 120L
         @Suppress("DEPRECATION") // GET_SIGNATURES: the one flag Android 10 reads an APK file's signers with.
         private val SIGNER_FLAGS = PackageManager.GET_SIGNATURES or
             (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else 0)

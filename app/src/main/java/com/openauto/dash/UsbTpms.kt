@@ -186,7 +186,7 @@ internal object UsbTpms {
                     // Android forgets the permission at each unplug or restart: given again through the
                     // privileged shell where there is one, with no dialog ([UsbGrant]). Otherwise asked
                     // only from its settings page: nothing pops up by itself mid-drive.
-                    !UsbObd.permitted(app, adapter) && !UsbGrant.silently(app, adapter.device) ->
+                    !UsbObd.permitted(app, adapter) && !UsbGrant.silently(app, adapter.device, unattended = true) ->
                         _state.value = UsbTpmsState.NOT_ALLOWED
                     else -> read(app, adapter)
                 }

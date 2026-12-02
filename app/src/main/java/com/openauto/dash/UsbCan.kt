@@ -180,7 +180,7 @@ internal object UsbCan {
                 when {
                     adapter == null -> _state.value = UsbCanState.UNPLUGGED
                     // Given again through the privileged shell where there is one; otherwise asked only from its page.
-                    !UsbObd.permitted(app, adapter) && !UsbGrant.silently(app, adapter.device) -> _state.value = UsbCanState.NOT_ALLOWED
+                    !UsbObd.permitted(app, adapter) && !UsbGrant.silently(app, adapter.device, unattended = true) -> _state.value = UsbCanState.NOT_ALLOWED
                     else -> read(app, adapter)
                 }
                 withTimeoutOrNull(RETRY_MS) { wake.receive() }
