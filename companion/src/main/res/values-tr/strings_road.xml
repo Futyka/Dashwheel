@@ -37,6 +37,10 @@
     <string name="road_style_flat">Düz</string>
     <string name="road_style_solid">3D</string>
     <string name="road_style_live">Canlı</string>
+    <string name="road_view_hud">HUD</string>
+    <string name="road_hud_clear">Yol açık</string>
+    <string name="road_hud_left">Sola kırın</string>
+    <string name="road_hud_right">Sağa kırın</string>
     <string name="road_view_seat">Gösterge paneli</string>
     <string name="road_view_camera">Kamera</string>
     <string name="road_bright">Aydınlat</string>

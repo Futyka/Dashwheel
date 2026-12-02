@@ -669,7 +669,8 @@ private fun frameRect(w: Float, h: Float, frameW: Int, frameH: Int): Rect {
 
 @Composable
 private fun RoadDrawing(watch: RoadWatch, shown: RoadViewKind, onTap: () -> Unit) {
-    val drawn = shown != RoadViewKind.CAMERA
+    val hud = shown == RoadViewKind.HUD
+    val drawn = shown != RoadViewKind.CAMERA && !hud
     val view by watch.view.collectAsState()
     // The learned horizon, or where the driver is dragging it.
     var dragged by remember { mutableStateOf<Float?>(null) }
@@ -696,6 +697,20 @@ private fun RoadDrawing(watch: RoadWatch, shown: RoadViewKind, onTap: () -> Unit
                     }
                 }
         ) {
+            if (hud) {
+                // The HUD view: what is read in the picture lit up on it ([RoadHud]), placed over the frame.
+                val path = androidx.compose.ui.graphics.Path()
+                for (s in com.openauto.dash.roadwatch.RoadHud.paint(view.band, view.lane, view.found, view.lead, warn, view.picture, view.carX, frame.width, frame.height)) {
+                    if (s !is com.openauto.dash.roadwatch.RoadShape.Poly) continue
+                    val p = s.points
+                    path.rewind()
+                    path.moveTo(frame.left + p[0], frame.top + p[1])
+                    for (i in 2 until p.size step 2) path.lineTo(frame.left + p[i], frame.top + p[i + 1])
+                    path.close()
+                    drawPath(path, Color(s.argb))
+                }
+                return@Canvas
+            }
             // The horizon, to drag where the road meets the sky.
             val hy = frame.top + horizon * frame.height
             drawLine(
@@ -738,7 +753,29 @@ private fun RoadDrawing(watch: RoadWatch, shown: RoadViewKind, onTap: () -> Unit
         // Over the camera's picture a warning takes the middle of the screen; over a drawn view, which shows it on the road
         // itself, it stands at the top, small, and leaves the car in sight.
         val tall = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
-        warn?.let {
+        // The HUD view says how things stand all along, in a line at the top: the way clear, or what to do.
+        if (hud) {
+            val status = com.openauto.dash.roadwatch.RoadHud.status(warn)
+            Surface(color = Color.Black.copy(alpha = 0.65f), shape = RoundedCornerShape(8.dp), modifier = Modifier.align(Alignment.TopCenter).padding(top = if (tall) 170.dp else 14.dp)) {
+                Text(
+                    stringResource(
+                        when (status) {
+                            com.openauto.dash.roadwatch.RoadHud.Status.CLEAR -> R.string.road_hud_clear
+                            com.openauto.dash.roadwatch.RoadHud.Status.STEER_LEFT -> R.string.road_hud_left
+                            com.openauto.dash.roadwatch.RoadHud.Status.STEER_RIGHT -> R.string.road_hud_right
+                            com.openauto.dash.roadwatch.RoadHud.Status.TOO_CLOSE -> R.string.road_warn_close
+                            com.openauto.dash.roadwatch.RoadHud.Status.COLLISION -> R.string.road_warn_collision
+                        }
+                    ),
+                    color = when (status) {
+                        com.openauto.dash.roadwatch.RoadHud.Status.CLEAR -> Color.White
+                        com.openauto.dash.roadwatch.RoadHud.Status.COLLISION -> CompanionColors.Red
+                        else -> CompanionColors.Amber
+                    },
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+        } else warn?.let {
             if (drawn) RoadWarningBanner(it, Modifier.align(Alignment.TopCenter).padding(top = if (tall) 170.dp else 14.dp), small = true)
             else RoadWarningBanner(it, Modifier.align(Alignment.Center))
         }
@@ -926,6 +963,7 @@ private fun ViewPicker(shown: RoadViewKind, onShown: (RoadViewKind) -> Unit, mod
                 val label = stringResource(
                     when (kind) {
                         RoadViewKind.CAMERA -> R.string.road_view_camera
+                        RoadViewKind.HUD -> R.string.road_view_hud
                         RoadViewKind.DRAWN -> R.string.road_view_drawn
                         RoadViewKind.SCENE -> R.string.road_view_scene
                         RoadViewKind.SEAT -> R.string.road_view_seat

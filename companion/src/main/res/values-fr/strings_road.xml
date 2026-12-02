@@ -37,6 +37,10 @@
     <string name="road_style_flat">Plat</string>
     <string name="road_style_solid">3D</string>
     <string name="road_style_live">Direct</string>
+    <string name="road_view_hud">HUD</string>
+    <string name="road_hud_clear">Voie libre</string>
+    <string name="road_hud_left">Serrez à gauche</string>
+    <string name="road_hud_right">Serrez à droite</string>
     <string name="road_view_seat">Tableau de bord</string>
     <string name="road_view_camera">Caméra</string>
     <string name="road_bright">Éclaircir</string>

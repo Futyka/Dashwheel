@@ -700,4 +700,25 @@ class RoadPictureTest {
         assertTrue(shapes.any { it.normals != null })
         assertTrue(RoadPainter.paint(RoadPicture(listOf(Thing(ThingKind.CAR, 0f, 15f))), 800f, 480f, RoadLook.DAY).filterIsInstance<RoadShape.Poly>().none { it.depth != null || it.normals != null })
     }
+
+    @Test
+    fun theHudLightsUpWhatIsReadInThePicture() {
+        val band = RoadBand(horizonY = 0.45f, bonnetY = 0.95f)
+        val lane = LaneState(LaneLine(0.2f, 0.45f), LaneLine(0.8f, 0.55f), offset = 0f)
+        val car = Detection(Box(0.45f, 0.5f, 0.55f, 0.6f), VehicleKind.CAR, 0.8f, id = 1)
+        val doubtful = Detection(Box(0.1f, 0.5f, 0.2f, 0.6f), VehicleKind.CAR, 0.25f, id = 2)
+        fun shapes(warning: RoadWarning?) = RoadHud.paint(band, lane, listOf(car, doubtful), null, warning, RoadPicture(listOf(Thing(ThingKind.CAR, 0f, 20f, id = 1))), 0.5f, 1000f, 600f).filterIsInstance<RoadShape.Poly>()
+        fun count(list: List<RoadShape.Poly>, rgb: Int) = list.count { it.argb and 0xFFFFFF == rgb }
+        // Two green lines, one red vehicle (the doubtful box is none), and nothing amber while the way is clear.
+        assertEquals(2, count(shapes(null), 0x2BE04A))
+        assertEquals(1, count(shapes(null), 0xFF3B30))
+        assertEquals(0, count(shapes(null), 0xFF9F0A))
+        // Drifting over the left line: that line and the zone ahead (on the picture and on the panel) turn amber, and the word is to steer right.
+        assertEquals(1, count(shapes(RoadWarning.LANE_LEFT), 0x2BE04A))
+        assertEquals(3, count(shapes(RoadWarning.LANE_LEFT), 0xFF9F0A))
+        assertEquals(RoadHud.Status.STEER_RIGHT, RoadHud.status(RoadWarning.LANE_LEFT))
+        assertEquals(RoadHud.Status.CLEAR, RoadHud.status(null))
+        // All of it within the picture.
+        assertTrue(shapes(null).all { p -> p.points.indices.all { p.points[it] in -1f..(if (it % 2 == 0) 1001f else 601f) } })
+    }
 }

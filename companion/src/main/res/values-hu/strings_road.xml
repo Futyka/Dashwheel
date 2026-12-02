@@ -37,6 +37,10 @@
     <string name="road_style_flat">Sík</string>
     <string name="road_style_solid">3D</string>
     <string name="road_style_live">Élő</string>
+    <string name="road_view_hud">HUD</string>
+    <string name="road_hud_clear">Szabad az út</string>
+    <string name="road_hud_left">Kormányozzon balra</string>
+    <string name="road_hud_right">Kormányozzon jobbra</string>
     <string name="road_view_seat">Műszerfal</string>
     <string name="road_view_camera">Kamera</string>
     <string name="road_bright">Világosítás</string>

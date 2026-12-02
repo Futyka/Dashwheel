@@ -37,6 +37,10 @@
     <string name="road_style_flat">Vlak</string>
     <string name="road_style_solid">3D</string>
     <string name="road_style_live">Live</string>
+    <string name="road_view_hud">HUD</string>
+    <string name="road_hud_clear">Weg vrij</string>
+    <string name="road_hud_left">Stuur naar links</string>
+    <string name="road_hud_right">Stuur naar rechts</string>
     <string name="road_view_seat">Dashboard</string>
     <string name="road_view_camera">Camera</string>
     <string name="road_bright">Helderder</string>

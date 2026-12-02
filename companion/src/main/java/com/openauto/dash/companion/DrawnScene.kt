@@ -66,8 +66,8 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
-/** Road watch's screen: the camera's picture, the road drawn ([RoadDrawn]), the 3D road ([DrawnScene]), or the 3D road from the driver's seat. */
-enum class RoadViewKind { CAMERA, DRAWN, SCENE, SEAT }
+/** Road watch's screen: the camera's picture, the same with what is read in it lit up ([com.openauto.dash.roadwatch.RoadHud]), the road drawn ([RoadDrawn]), the 3D road ([DrawnScene]), or the 3D road from the driver's seat. */
+enum class RoadViewKind { CAMERA, HUD, DRAWN, SCENE, SEAT }
 
 /**
  * How the 3D road is made and painted (experimental, to try side by side): [FLAT], each face one colour, the farthest

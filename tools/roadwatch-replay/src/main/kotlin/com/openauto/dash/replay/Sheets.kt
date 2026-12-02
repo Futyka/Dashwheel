@@ -45,10 +45,12 @@ fun readRecorded(file: File): List<Recorded> = file.readLines().filter { it.isNo
 fun List<Recorded>.mapAt(timeMs: Long): Surroundings? =
     minByOrNull { Math.abs(it.offsetMs - timeMs) }?.takeIf { Math.abs(it.offsetMs - timeMs) < 1_000 }?.picture?.around
 
-class Sheets(private val dir: File, private val rows: Int = 4, private val look: RoadLook = RoadLook.DAY, private val solid: Boolean = false) {
+class Sheets(private val dir: File, private val rows: Int = 4, private val look: RoadLook = RoadLook.DAY, private val solid: Boolean = false, private val hud: Boolean = false) {
     /** How long the depth painter took over the frames it painted, ms. */
     var solidMs = 0L
     var solidFrames = 0
+    /** The bonnet's row, for the HUD view. */
+    var bonnetY = 0.92f
     private val pw = 640
     private val ph = 360
     private var sheet = BufferedImage(pw * 2, ph * rows, BufferedImage.TYPE_INT_RGB)
@@ -87,7 +89,19 @@ class Sheets(private val dir: File, private val rows: Int = 4, private val look:
         g.color = Color.WHITE
         g.drawString("%.1f s  f%d  %s km/h  hz %.2f".format(Locale.ROOT, result.timeMs / 1000.0, result.index, result.speedKmh?.toInt() ?: "-", result.horizonY ?: 0f), 4, y0 + 13)
         val road = g.create(pw, y0, pw, ph) as Graphics2D
-        if (solid) {
+        if (hud) {
+            // The app's HUD view: the film with what is read in it lit up on it, and what the status line says.
+            road.drawImage(frame, 0, 0, pw, ph, null)
+            paint(road, com.openauto.dash.roadwatch.RoadHud.paint(com.openauto.dash.roadwatch.RoadBand(result.horizonY ?: 0.5f, bonnetY), result.lane, result.found, result.lead, result.warning, result.picture, result.carX ?: 0.5f, pw.toFloat(), ph.toFloat()))
+            val status = com.openauto.dash.roadwatch.RoadHud.status(result.warning)
+            road.font = Font(Font.MONOSPACED, Font.BOLD, 15)
+            val text = "STATUS: " + status.name.replace('_', ' ')
+            val tw = road.fontMetrics.stringWidth(text)
+            road.color = Color(0, 0, 0, 170)
+            road.fillRect(pw - tw - 26, 10, tw + 16, 26)
+            road.color = if (status == com.openauto.dash.roadwatch.RoadHud.Status.CLEAR) Color.WHITE else Color(255, 159, 10)
+            road.drawString(text, pw - tw - 18, 29)
+        } else if (solid) {
             val t = System.nanoTime()
             // Painted twice as large and shown at its size, as the app does: smooth edges.
             val px = com.openauto.dash.roadwatch.RoadRaster(pw * 2, ph * 2).render(RoadPainter.paint(result.picture, pw * 2f, ph * 2f, look, solid = true))

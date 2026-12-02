@@ -87,6 +87,9 @@ data class RoadView(
     val dark: Boolean = false,
     /** Every vehicle found, placed on the road for the drawn view ([DrawnRoad]). */
     val placed: List<PlacedVehicle> = emptyList(),
+    /** Every vehicle found, where it is in the frame: for the HUD view ([com.openauto.dash.roadwatch.RoadHud]). */
+    val found: List<com.openauto.dash.roadwatch.Detection> = emptyList(),
+    val carX: Float = 0.5f,
     /** The road as the 3D road draws it ([DrawnScene]), while the car's Experimental features are on. */
     val picture: RoadPicture = RoadPicture()
 )
@@ -541,6 +544,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             frameW = uprightW, frameH = uprightH,
             band = band, lane = lane, lead = lead, warning = warning,
             vehicles = vehicles != null, speedKmh = speed, fps = fps, horizonSet = horizonSet,
+            found = found.orEmpty(), carX = lanes.carX,
             signKmh = RoadSigns.kmh,
             signEnd = RoadSigns.endFresh(SIGN_SHOW_MS, now),
             vfovDeg = if (tall) hfovWide else hfovTall,

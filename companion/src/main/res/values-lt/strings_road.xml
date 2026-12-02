@@ -37,6 +37,10 @@
     <string name="road_style_flat">Plokščias</string>
     <string name="road_style_solid">3D</string>
     <string name="road_style_live">Tiesiogiai</string>
+    <string name="road_view_hud">HUD</string>
+    <string name="road_hud_clear">Kelias laisvas</string>
+    <string name="road_hud_left">Sukite kairėn</string>
+    <string name="road_hud_right">Sukite dešinėn</string>
     <string name="road_view_seat">Prietaisų skydelis</string>
     <string name="road_view_camera">Kamera</string>
     <string name="road_bright">Pašviesinti</string>

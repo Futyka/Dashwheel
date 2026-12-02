@@ -37,6 +37,10 @@
     <string name="road_style_flat">Plano</string>
     <string name="road_style_solid">3D</string>
     <string name="road_style_live">Directo</string>
+    <string name="road_view_hud">HUD</string>
+    <string name="road_hud_clear">Vía libre</string>
+    <string name="road_hud_left">Gire a la izquierda</string>
+    <string name="road_hud_right">Gire a la derecha</string>
     <string name="road_view_seat">Salpicadero</string>
     <string name="road_view_camera">Cámara</string>
     <string name="road_bright">Iluminar</string>

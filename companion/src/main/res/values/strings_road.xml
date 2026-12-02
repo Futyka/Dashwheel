@@ -38,6 +38,10 @@
     <string name="road_style_flat">Flat</string>
     <string name="road_style_solid">3D</string>
     <string name="road_style_live">Live</string>
+    <string name="road_view_hud">HUD</string>
+    <string name="road_hud_clear">Path clear</string>
+    <string name="road_hud_left">Steer left</string>
+    <string name="road_hud_right">Steer right</string>
     <string name="road_view_seat">Dashboard</string>
     <string name="road_view_camera">Camera</string>
     <string name="road_bright">Brighten</string>
