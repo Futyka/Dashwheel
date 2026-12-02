@@ -168,7 +168,10 @@ jobs:
           if [ "$GITHUB_REF_NAME" = "main" ]; then
             base=HEAD
           else
-            git fetch --no-tags --depth=1 origin main >/dev/null 2>&1 || true
+            # The whole of main, not its tip alone: fetched one commit deep, the full
+            # history just checked out was cut off there, the count was 1 and every
+            # branch build came out as 1.0.201, which no unit running a release takes.
+            git fetch --no-tags origin main >/dev/null 2>&1 || true
             base=$(git merge-base HEAD origin/main 2>/dev/null || echo HEAD)
           fi
           code=$(( $(git rev-list --count --first-parent "$base") + 200 ))
