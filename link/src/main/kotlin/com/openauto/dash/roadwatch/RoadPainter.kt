@@ -60,6 +60,8 @@ object RoadPainter {
     private const val SEAT_NEAR = 1f
     private const val CLIP = 0.5f
     private const val FAR = 330f
+    /** A map's road up to this half width (a primary road) is taken for two-way: drawn as wide as the map has it. */
+    private const val TWO_WAY_HALF_M = 4.5f
     /** Things further than this are not drawn. */
     private const val MAX_AHEAD = 160f
     private const val DASH_EVERY = 9f
@@ -472,7 +474,10 @@ object RoadPainter {
             val onRoad = p.around?.offRoad != true
             val left = if (onRoad) p.lanesBeside(-1) else 0
             val right = if (onRoad) p.lanesBeside(1) else -1
-            val xl = -LANE * (left + 0.5f)
+            // As wide as the map has its road: a two-way road with no lines and no traffic yet is tarmac on the car's left too,
+            // not one lane with the car in its middle. (Wider roads are one carriageway of two: the car may be in any lane.)
+            val mapped = p.around?.halfWidth?.takeIf { onRoad && it > 0f && it <= TWO_WAY_HALF_M }?.let { LANE / 2 - 2 * it } ?: 0f
+            val xl = minOf(-LANE * (left + 0.5f), mapped)
             val xr = LANE * (right + 0.5f)
             if (onRoad) {
                 strip((xl + xr) / 2, (xr - xl) / 2, near, FAR, c.road)

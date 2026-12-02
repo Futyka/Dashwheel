@@ -60,6 +60,8 @@ enum class LightColour {
          */
         fun of(rgb: (Float, Float) -> Int): LightColour? {
             val votes = IntArray(3)
+            // How far down the box the amber-looking places are, summed.
+            var amberDown = 0f
             for (j in 0 until ROWS) for (i in 0 until COLS) {
                 val c = rgb((i + 0.5f) / COLS, (j + 0.5f) / ROWS)
                 val r = c shr 16 and 255
@@ -68,12 +70,16 @@ enum class LightColour {
                 if (max(r, max(g, b)) < LIT) continue
                 when {
                     g > r * 1.2f && g > b * 0.9f -> votes[2]++
-                    r >= g * 1.1f && g > b * 1.5f && g > r * 0.45f -> votes[1]++
+                    r >= g * 1.1f && g > b * 1.5f && g > r * 0.45f -> { votes[1]++; amberDown += (j + 0.5f) / ROWS }
                     r > g * 1.5f && r > b * 1.5f -> votes[0]++
                 }
             }
             val best = votes.indices.maxByOrNull { votes[it] } ?: return null
-            return entries[best].takeIf { votes[best] >= MIN_VOTES }
+            if (votes[best] < MIN_VOTES) return null
+            // A red lamp glares orange in the camera, most of all against a low sun: amber by its colour, but lit at the
+            // top of the housing, where the red lamp is, it is the red one.
+            if (entries[best] == AMBER && amberDown / votes[1] < RED_ABOVE) return RED
+            return entries[best]
         }
 
         private const val COLS = 8
@@ -81,7 +87,30 @@ enum class LightColour {
         /** A lit lamp is at least this bright in its strongest colour. */
         private const val LIT = 170
         private const val MIN_VOTES = 3
+        /** The red lamp fills the top third of the housing; the amber one is at its middle. */
+        private const val RED_ABOVE = 0.36f
     }
+}
+
+/**
+ * Whether a box the detector called a stop sign is one: red all over its middle, where a speed limit's ring is white
+ * inside. The detector takes a round red-ringed sign for a stop sign as readily, and one was drawn in the road.
+ */
+object StopSign {
+    /** [rgb]: the frame's colour (0xRRGGBB) at a place 0..1 across and down the box. */
+    fun red(rgb: (Float, Float) -> Int): Boolean {
+        var red = 0
+        for (j in 0 until GRID) for (i in 0 until GRID) {
+            val c = rgb(0.25f + i * 0.5f / (GRID - 1), 0.25f + j * 0.5f / (GRID - 1))
+            val r = c shr 16 and 255
+            val g = c shr 8 and 255
+            val b = c and 255
+            if (r > g * 1.4f && r > b * 1.4f) red++
+        }
+        return red >= GRID * GRID * 2 / 5
+    }
+
+    private const val GRID = 5
 }
 
 /** A box of the detector's and what it is; [light]: a traffic light's lit lamp, when one is plain. */
@@ -156,6 +185,31 @@ object GroundPlace {
         if (width < MIN_LANE_SHARE) return null
         return ((box.centerX - (l.xAt(s) + r.xAt(s)) / 2) / width * RoadPicture.LANE_M).coerceIn(-MAX_ASIDE_M, MAX_ASIDE_M)
     }
+
+    /**
+     * How wide the lane between [lane]'s two lines is on the ground, metres, by where they cross the bonnet's row and how
+     * far under the horizon that row is; null without both lines.
+     */
+    fun laneWidthM(band: RoadBand, lane: LaneState, aspect: Float): Float? {
+        val l = lane.left ?: return null
+        val r = lane.right ?: return null
+        val drop = (band.bonnetY - band.horizonY) * aspect
+        return if (drop > 0.01f) (r.bottomX - l.bottomX) * CAMERA_HEIGHT_M / drop else null
+    }
+
+    /**
+     * [lane] where its two lines are a lane's, a lane's width apart; without its lines where they are not. On a road with
+     * no lines painted the finder takes a kerb, a wet gleam, a tyre's track: lines a car's width apart, which put the car
+     * off its road and every vehicle twice as far aside.
+     */
+    fun trusted(band: RoadBand, lane: LaneState, aspect: Float): LaneState {
+        val width = laneWidthM(band, lane, aspect) ?: return lane
+        return if (width in LANE_FROM_M..LANE_TO_M) lane else lane.copy(left = null, right = null)
+    }
+
+    /** A lane is between these wide, the camera's height being a guess. */
+    const val LANE_FROM_M = 2.4f
+    const val LANE_TO_M = 5.2f
 
     /** Narrower than this share of the frame, the lane's lines have all but met: no telling aside from them. */
     private const val MIN_LANE_SHARE = 0.02f
@@ -274,6 +328,12 @@ class Oncoming {
         var steps = 0
         val last = FloatArray(5)
         var towards = false
+        /** When it was last judged to come, and how tall its outline was at each of the last steps, and when. */
+        var toldAt = 0L
+        val talls = FloatArray(5)
+        val ats = LongArray(5)
+        /** How fast it nears by how its outline has grown taller over those steps; null while not known. */
+        var byHeight: Float? = null
         var shape = 0f
         var side = Float.NaN
         var sideAt = 0L
@@ -287,10 +347,12 @@ class Oncoming {
     /**
      * Vehicle [id] is [z] metres ahead and [x] aside (left negative) at [now] (ms), the car driving at [ownMps].
      * Left of the car's lane, where the other way's traffic drives, it is taken to come towards the car sooner and on
-     * less: there the box is small and soon gone.
+     * less: there the box is small and soon gone. [tall]: how high its outline is in the frame, 0 when not known.
+     * [cut]: its box is cut by the side of what the detector looks at; it is then as it was last told (one that came
+     * turned its tail to the car as it passed: its cut box no longer grew).
      */
     // shortcut: the other way's traffic is taken to be on the left, wrong where one drives on the left; upgrade with the country's side when a tester there asks.
-    fun update(id: Int, z: Float, x: Float, ownMps: Float, now: Long): Boolean {
+    fun update(id: Int, z: Float, x: Float, ownMps: Float, now: Long, tall: Float = 0f, cut: Boolean = false): Boolean {
         seen.values.removeAll { now - it.at > FORGET_MS }
         val s = seen[id] ?: return false.also { seen[id] = Seen(z, now) }
         val dt = (now - s.at) / 1000f
@@ -298,10 +360,22 @@ class Oncoming {
         val rate = (z - s.z) / dt
         s.z = z
         s.at = now
-        // Far off its box is a few pixels wide and its distance jumps by tens of metres: nothing is told from that.
-        if (z > JUDGE_WITHIN_M) return s.towards
+        if (cut) return s.towards
+        // Far off its box is a few pixels wide and its distance jumps by tens of metres: nothing is told from that, and
+        // one told to come is so only a moment longer (a parked car at that distance would stay coming for good).
+        if (z > JUDGE_WITHIN_M) {
+            if (now - s.toldAt > FAR_HOLD_MS) s.towards = false
+            return s.towards
+        }
         // The middle one of the last steps: one wild step, as when it first comes into sight, does not hang on.
-        s.last[s.steps % s.last.size] = rate
+        val i = s.steps % s.last.size
+        // How fast it nears by how much taller its outline has grown since the oldest step kept (null: not known).
+        val k = if (s.steps >= s.last.size) i else 0
+        val byHeight = if (s.steps > 0 && tall > 0f && s.talls[k] > 0f && now > s.ats[k]) z * (1f - tall / s.talls[k]) / ((now - s.ats[k]) / 1000f) else null
+        s.byHeight = byHeight
+        s.last[i] = rate
+        s.talls[i] = tall
+        s.ats[i] = now
         s.steps++
         s.rate = s.last.copyOf(minOf(s.steps, s.last.size)).sorted().let { it[it.size / 2] }
         val left = x < -RoadPicture.LANE_M / 2
@@ -310,8 +384,12 @@ class Oncoming {
         // Taken back when it turns out to near no faster than a standing thing: a parked car's first shaky steps are not for good.
         if (s.steps >= (if (left) LEFT_STEPS else MIN_STEPS)) {
             // Not on the memory of a first wild step alone: this step has to near faster than a standing thing too.
-            if (s.rate < -(ownMps + margin) && rate < -(ownMps + margin / 2)) s.towards = true else if (s.rate > -(ownMps + margin / 2)) s.towards = false
+            // Nor on its width alone: two parked cars' boxes run into one twice as wide for a moment, and no taller; a car
+            // turning shows more of its side. One that comes has grown taller too.
+            val taller = byHeight == null || byHeight < -(ownMps + margin / 2)
+            if (s.rate < -(ownMps + margin) && rate < -(ownMps + margin / 2) && taller) s.towards = true else if (s.rate > -(ownMps + margin / 2)) s.towards = false
         }
+        if (s.towards) s.toldAt = now
         return s.towards
     }
 
@@ -341,7 +419,10 @@ class Oncoming {
      */
     fun drives(id: Int, ownMps: Float): Boolean {
         val s = seen[id] ?: return false
-        return s.towards || (ownMps >= TELLING_MPS && s.steps >= MIN_STEPS && s.rate > -ownMps + DRIVES_MPS)
+        // Well slower than a standing thing, and by its height too: a parked car on a bend turns its side away as the car
+        // nears, so its outline widens at half the pace (two on a pavement made a town street a lane wider), and no less tall.
+        val slower = -ownMps + maxOf(DRIVES_MPS, ownMps * DRIVES_SHARE)
+        return s.towards || (ownMps >= TELLING_MPS && s.steps >= MIN_STEPS && s.rate > slower && (s.byHeight ?: 0f) > slower)
     }
 
     /**
@@ -358,15 +439,17 @@ class Oncoming {
     fun reset() = seen.clear()
 
     private companion object {
-        const val LEFT_STEPS = 3
+        const val LEFT_STEPS = 2
         /** Moving across the road faster than this, a vehicle's nose is that way. */
         const val DRIFT_MPS = 1.5f
         const val TURN_EASE = 0.25f
         /** Slower than this, the car cannot tell a parked vehicle from one that drives; and one drives that moves this fast. */
         const val TELLING_MPS = 4f
         const val DRIVES_MPS = 3f
+        const val DRIVES_SHARE = 0.5f
         const val LEFT_MARGIN_MPS = 4f
-        const val JUDGE_WITHIN_M = 45f
+        const val JUDGE_WITHIN_M = 55f
+        const val FAR_HOLD_MS = 1_000L
         const val SHAKE = 1 / 250f
         /** A saloon's tail is 0.8 as tall as wide, a van's as tall as wide. */
         const val TALL = 0.95f
@@ -375,7 +458,7 @@ class Oncoming {
         const val MIN_DT_S = 0.2f
         const val EASE = 0.3f
         /** A box's width shakes, and the distance with it: not decided on fewer steps than this. */
-        const val MIN_STEPS = 4
+        const val MIN_STEPS = 3
         /** Faster than the car's own speed by this much: something that moves towards it, not something parked. */
         const val MARGIN_MPS = 6f
     }

@@ -203,8 +203,8 @@ class RoadPictureTest {
         val mine = Oncoming()
         var l = false
         var m = false
-        // 30 m/s nearer at 19 m/s: after three steps told in the other lane, not yet in the car's own.
-        for (k in 0..3) {
+        // 30 m/s nearer at 19 m/s: after two steps told in the other lane, not yet in the car's own.
+        for (k in 0..2) {
             l = left.update(1, 44f - 6f * k, -3.5f, 19f, k * 200L)
             m = mine.update(1, 44f - 6f * k, 0f, 19f, k * 200L)
         }
@@ -510,5 +510,59 @@ class RoadPictureTest {
         assertTrue(share(8.8f, listOf(
             16086 to 45.0f, 16312 to 39.3f, 16528 to 34.5f, 16749 to 30.1f, 16959 to 24.8f, 17179 to 19.4f, 17387 to 14.9f, 17608 to 11.2f, 17826 to 7.8f
         )) > 0.6f)
+    }
+
+    @Test
+    fun linesACarsWidthApartAreNoLane() {
+        // 16:9, the horizon at 0.45, the bonnet at 0.99: a frame's width at the bonnet's row is 4.3 m of road.
+        val band = RoadBand(horizonY = 0.45f, bonnetY = 0.99f)
+        val lane = LaneState(LaneLine(0.1f, 0.45f), LaneLine(0.9f, 0.55f), offset = 0.1f)
+        assertEquals(3.4f, GroundPlace.laneWidthM(band, lane, 0.5625f)!!, 0.1f)
+        assertEquals(2, GroundPlace.trusted(band, lane, 0.5625f).lines)
+        // A wet gleam and a kerb, 1.8 m apart: not the lane's lines, and nothing is placed by them.
+        val gleam = LaneState(LaneLine(0.47f, 0.49f), LaneLine(0.89f, 0.55f), offset = -0.4f)
+        assertEquals(0, GroundPlace.trusted(band, gleam, 0.5625f).lines)
+        // One line alone is left as it is.
+        assertEquals(1, GroundPlace.trusted(band, LaneState(left = LaneLine(0.1f, 0.45f)), 0.5625f).lines)
+    }
+
+    @Test
+    fun theCarIsNotDrawnJumpingOffItsRoad() {
+        val band = RoadBand(horizonY = 0.45f, bonnetY = 0.99f)
+        fun lane(offset: Float) = LaneState(LaneLine(0.1f, 0.45f), LaneLine(0.9f, 0.55f), offset = offset)
+        fun drive(speedMps: Float = 10f, offsets: (Int) -> Float): List<Float?> {
+            val c = RoadComposer()
+            return (0 until 60).map { f ->
+                c.compose(emptyList(), emptyList(), emptyList(), band, lane(offsets(f)), 0.5f, 60f, 0.5625f, 0.75f, speedMps, speedMps, null, null, false, null, 0f, f * 100L).offset
+            }
+        }
+        // Held still for a moment, the car's place in its lane is drawn; no further aside than a wheel over the line.
+        assertEquals(0.1f, drive { 0.1f }.last()!!, 0.001f)
+        assertEquals(RoadComposer.OFFSET_MAX, drive { 0.48f }.last()!!, 0.001f)
+        // Thrown from side to side (lines found on a road that has none), or standing: in the middle.
+        assertTrue(drive { if (it % 7 < 3) -0.4f else 0.3f }.all { it == null })
+        assertTrue(drive(speedMps = 0f) { 0.1f }.all { it == null })
+    }
+
+    @Test
+    fun aTwoWayRoadWithNoLinesIsDrawnAsWideAsTheMapHasIt() {
+        fun leftmost(around: Surroundings) = RoadPainter.paint(RoadPicture(around = around, lanesLearned = true), 800f, 480f, RoadLook.DAY)
+            .filterIsInstance<RoadShape.Poly>().filter { p -> p.points.filterIndexed { i, _ -> i % 2 == 1 }.all { it > 300f } }.minOf { p -> p.points.filterIndexed { i, _ -> i % 2 == 0 }.min() }
+        val path = listOf(0f, 0f, 0f, 200f)
+        // A street 6 m across: tarmac to the car's left too. A track as wide as a lane, or a motorway's carriageway: the car's lane alone.
+        assertTrue(leftmost(Surroundings(path = path, halfWidth = 3f)) < leftmost(Surroundings(path = path, halfWidth = 1.75f)) - 50f)
+        assertEquals(leftmost(Surroundings(path = path, halfWidth = 1.75f)), leftmost(Surroundings(path = path, halfWidth = 5.5f)), 1f)
+    }
+
+    @Test
+    fun aRedLampGlaringOrangeIsStillRed() {
+        val orange = 0xFFB050
+        val dark = 0x202020
+        // Lit at the top of the housing: the red lamp, whatever the camera makes of its colour. At its middle: the amber one.
+        assertEquals(LightColour.RED, LightColour.of { _, y -> if (y < 0.3f) orange else dark })
+        assertEquals(LightColour.AMBER, LightColour.of { _, y -> if (y in 0.36f..0.64f) orange else dark })
+        // A speed limit's ring is no stop sign; a sign red all over is.
+        assertFalse(StopSign.red { x, y -> if (kotlin.math.hypot(x - 0.5f, y - 0.5f) > 0.4f) 0xC02020 else 0xF0F0F0 })
+        assertTrue(StopSign.red { x, _ -> if (x in 0.4f..0.6f) 0xF0F0F0 else 0xC02020 })
     }
 }

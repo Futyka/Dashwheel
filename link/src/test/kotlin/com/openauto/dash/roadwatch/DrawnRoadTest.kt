@@ -40,4 +40,16 @@ class DrawnRoadTest {
         assertTrue(placed[0].lead)
         assertEquals(28f, placed[0].aheadM, 0.01f)
     }
+
+    @Test
+    fun theCarsOwnBonnetIsNoVehicleAndOneClimbingAheadIs() {
+        val band = RoadBand(horizonY = 0.45f, bonnetY = 0.92f)
+        // The detector's whole look taken for a car, at the picture's foot: the dashboard and the road over it.
+        val bonnet = Detection(Box(0.125f, 0.5f, 0.875f, 0.96f), VehicleKind.CAR, 0.6f, id = 1)
+        // A car up a rise ahead: its wheels a little above the horizon.
+        val climbing = Detection(Box(0.48f, 0.39f, 0.52f, 0.43f), VehicleKind.CAR, 0.6f, id = 2)
+        // A lorry's box in the sky (a hoarding): well above it.
+        val sky = Detection(Box(0.3f, 0.2f, 0.4f, 0.3f), VehicleKind.TRUCK, 0.6f, id = 3)
+        assertEquals(listOf(2), DrawnRoad.place(listOf(bonnet, climbing, sky), null, band, 0.5f, 60f).map { it.id })
+    }
 }
