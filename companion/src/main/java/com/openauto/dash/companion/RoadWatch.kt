@@ -89,6 +89,8 @@ data class RoadView(
     val placed: List<PlacedVehicle> = emptyList(),
     /** Every vehicle found, where it is in the frame: for the HUD view ([com.openauto.dash.roadwatch.RoadHud]). */
     val found: List<com.openauto.dash.roadwatch.Detection> = emptyList(),
+    /** The lane model's masks of the frame, while the HUD view is shown ([RoadMasks]). */
+    val seen: com.openauto.dash.roadwatch.SeenRoad? = null,
     val carX: Float = 0.5f,
     /** The road as the 3D road draws it ([DrawnScene]), while the car's Experimental features are on. */
     val picture: RoadPicture = RoadPicture()
@@ -112,6 +114,10 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     @Volatile private var dragged: Float? = null
     /** The 3D road from the camera alone (the screen's Live style): the map still says what kind of road it is, but none of it is drawn. */
     @Volatile var live = false
+    /** The HUD view is shown: the lane model reads every other frame for it ([RoadMasks]). */
+    @Volatile var hud = false
+    private var masks: RoadMasks? = null
+    private var seenRoad: com.openauto.dash.roadwatch.SeenRoad? = null
     /**
      * The frame stands taller than wide: the phone upright in its holder.
      * Its width then spans the camera's narrower side, and the car sits
@@ -283,6 +289,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         detector?.close()
         detector = null
         signs.close()
+        masks?.close()
     }
 
     override fun analyze(image: ImageProxy) {
@@ -361,6 +368,11 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         val found = vehicles?.detect(buffer, w, h, rowStride, rotation, (band.horizonY + band.bonnetY) / 2, band.horizonY.takeIf { horizonLook }, beside.also { it.clear() }.takeIf { RoadTelemetry.experimental.value })
             ?.let { tracks.update(it, now) }
         horizonLook = horizonLookAt(frameCount + 1)
+        // For the HUD view only, every other frame: the lane model costs as much again as the rest of a frame.
+        if (!hud) seenRoad = null
+        else if (frameCount % 2 == 0L || seenRoad == null) {
+            seenRoad = runCatching { (masks ?: RoadMasks(app).also { masks = it }).read(buffer, w, h, rowStride, rotation, band) }.getOrNull()
+        }
         if (vehicles != null && trial != Trial.DONE && ++trialFrames >= TRIAL_FRAMES) {
             trialFrames = 0
             if (trial == Trial.GPU) {
@@ -544,7 +556,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             frameW = uprightW, frameH = uprightH,
             band = band, lane = lane, lead = lead, warning = warning,
             vehicles = vehicles != null, speedKmh = speed, fps = fps, horizonSet = horizonSet,
-            found = found.orEmpty(), carX = lanes.carX,
+            found = found.orEmpty(), carX = lanes.carX, seen = seenRoad,
             signKmh = RoadSigns.kmh,
             signEnd = RoadSigns.endFresh(SIGN_SHOW_MS, now),
             vfovDeg = if (tall) hfovWide else hfovTall,

@@ -26,14 +26,29 @@ object RoadHud {
     /**
      * The shapes to paint over the camera's picture, [w] x [h] pixels: [found], the frame's vehicles; [lead], the one
      * ahead; [picture], the 3D road's, for the panel's view from above. [carX]: where the car's middle is in the frame.
+     * [seen]: the lane model's masks of the frame, when it ran: the road it found is tinted and every marking it found is
+     * lit, in place of the lane's two straight lines.
      */
-    fun paint(band: RoadBand, lane: LaneState, found: List<Detection>, lead: Lead?, warning: RoadWarning?, picture: RoadPicture, carX: Float, w: Float, h: Float): List<RoadShape> {
+    fun paint(band: RoadBand, lane: LaneState, found: List<Detection>, lead: Lead?, warning: RoadWarning?, picture: RoadPicture, carX: Float, w: Float, h: Float, seen: SeenRoad? = null): List<RoadShape> {
         val out = ArrayList<RoadShape>()
         fun quad(argb: Int, vararg p: Float) { out += RoadShape.Poly(FloatArray(p.size) { if (it % 2 == 0) p[it] * w else p[it] * h }, argb) }
         val state = status(warning)
         val alarm = when (state) { Status.COLLISION, Status.TOO_CLOSE -> RED; Status.STEER_LEFT, Status.STEER_RIGHT -> AMBER; Status.CLEAR -> 0 }
         // The world dimmed, so what is read in it stands out.
         quad(DIM, 0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f)
+        // The model's masks, row by row: each stretch of road a faint band, each stretch of marking a bright one.
+        fun runs(mask: Luma, over: Int, argb: Int) {
+            for (y in 0 until mask.h) {
+                var x = 0
+                while (x < mask.w) {
+                    if (mask.px[y * mask.w + x] < over) { x++; continue }
+                    val from = x
+                    while (x < mask.w && mask.px[y * mask.w + x] >= over) x++
+                    quad(argb, from.toFloat() / mask.w, y.toFloat() / mask.h, x.toFloat() / mask.w, y.toFloat() / mask.h, x.toFloat() / mask.w, (y + 1f) / mask.h, from.toFloat() / mask.w, (y + 1f) / mask.h)
+                }
+            }
+        }
+        seen?.let { runs(it.road, MASK_OVER, alpha(ROAD, 0.16f)) }
 
         // The zone ahead of the car: its lane between the lines, or as wide as a lane where they are not seen, from the
         // bonnet up to the vehicle ahead or some way up the road.
@@ -56,8 +71,10 @@ object RoadHud {
         fun line(l: LaneLine, argb: Int) {
             quad(argb, l.topX - LINE_TOP, band.topY, l.topX + LINE_TOP, band.topY, l.bottomX + LINE_FOOT, band.bonnetY, l.bottomX - LINE_FOOT, band.bonnetY)
         }
-        lane.left?.let { line(it, if (warning == RoadWarning.LANE_LEFT) AMBER else GREEN) }
-        lane.right?.let { line(it, if (warning == RoadWarning.LANE_RIGHT) AMBER else GREEN) }
+        if (seen != null) runs(seen.lane, MASK_OVER, if (alarm == AMBER) AMBER else GREEN) else {
+            lane.left?.let { line(it, if (warning == RoadWarning.LANE_LEFT) AMBER else GREEN) }
+            lane.right?.let { line(it, if (warning == RoadWarning.LANE_RIGHT) AMBER else GREEN) }
+        }
 
         // Each sure vehicle filled, its corners cut as its outline's are; the one a warning is about stronger.
         for (d in found) {
@@ -115,6 +132,9 @@ object RoadHud {
     private const val BLUE = 0xFF2F6BFF.toInt()
     private const val AMBER = 0xFFFF9F0A.toInt()
     private const val EGO = 0xFF2F8BFF.toInt()
+    private const val ROAD = 0xFF7FD4FF.toInt()
+    /** A pixel of the lane model's masks this likely (of 255) is road, or marking. */
+    private const val MASK_OVER = 128
     /** Half a lane at the bonnet's row where no line is seen, a share of the frame's width; and how far in from its lines the zone keeps. */
     private const val CORRIDOR = 0.3f
     private const val ZONE_INSET = 0.18f

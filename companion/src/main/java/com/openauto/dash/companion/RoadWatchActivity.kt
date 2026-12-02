@@ -424,6 +424,7 @@ private fun RoadWatchScreen(
     // The live style: the 3D road from what the camera sees alone.
     val roadStyle by RoadViewChoice.style.collectAsState()
     LaunchedEffect(roadStyle) { watch.live = roadStyle == RoadStyle.LIVE }
+    LaunchedEffect(choice, experimental) { watch.hud = experimental && choice == RoadViewKind.HUD }
     // A test at a desk opens on the 3D road, which is what is being tried; the driver's own choice stays as it was kept.
     LaunchedEffect(Unit) { RoadViewChoice.load(context); if (test) RoadViewChoice.show(RoadViewKind.SCENE) }
     val setDimmed: (Boolean) -> Unit = { on -> dimmed = on; onDim(on) }
@@ -700,7 +701,7 @@ private fun RoadDrawing(watch: RoadWatch, shown: RoadViewKind, onTap: () -> Unit
             if (hud) {
                 // The HUD view: what is read in the picture lit up on it ([RoadHud]), placed over the frame.
                 val path = androidx.compose.ui.graphics.Path()
-                for (s in com.openauto.dash.roadwatch.RoadHud.paint(view.band, view.lane, view.found, view.lead, warn, view.picture, view.carX, frame.width, frame.height)) {
+                for (s in com.openauto.dash.roadwatch.RoadHud.paint(view.band, view.lane, view.found, view.lead, warn, view.picture, view.carX, frame.width, frame.height, view.seen)) {
                     if (s !is com.openauto.dash.roadwatch.RoadShape.Poly) continue
                     val p = s.points
                     path.rewind()

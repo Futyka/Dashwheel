@@ -149,6 +149,7 @@ fun main(args: Array<String>) {
                 toImage(bytes, pixels, image)
                 // --show rec: what the phone itself drew then, in place of what is made of the frame now.
                 val then = recorded.takeIf { o["show"] == "rec" }?.minByOrNull { Math.abs(it.offsetMs - timeMs) }
+                sheets.seen = session.seen
                 sheets.add(image, if (then != null) result.copy(picture = then.picture) else result)
             }
             if (signs != null && index % SIGN_EVERY == 0) findSigns(bytes, width, height, index, signs, signRows)
