@@ -76,7 +76,7 @@ object GeminiClient {
     /** How long one [generate] may take in all, models and retries included, unless told otherwise. */
     const val BUDGET_MS = 90_000L
 
-    private val client: OkHttpClient = Http.client.newBuilder()
+    internal val client: OkHttpClient = Http.client.newBuilder()
         .dns(Ipv4First)
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -208,33 +208,6 @@ object GeminiClient {
         }
     }
 
-    /** Runs the call without blocking a thread, and cancels it when the caller gives up (a lost race, the budget). */
-    private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
-        cont.invokeOnCancellation { cancel() }
-        enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) = cont.resumeWithException(e)
-            override fun onResponse(call: Call, response: Response) {
-                if (cont.isActive) cont.resume(response) else response.close()
-            }
-        })
-    }
-
-    /**
-     * The body, read off the main thread. The call is still cancelled when the
-     * caller gives up: a lost race or a spent budget must not keep downloading.
-     */
-    private suspend fun Call.readBody(resp: Response): String = coroutineScope {
-        val call = this@readBody
-        val reading = async(Dispatchers.IO) { resp.body?.string().orEmpty() }
-        try {
-            reading.await()
-        } catch (e: CancellationException) {
-            // Unblocks the read, so the scope can end.
-            call.cancel()
-            throw e
-        }
-    }
-
     /** The answer's text parts joined, skipping any "thought" parts; null when there is none. */
     internal fun answerText(json: String): String? {
         val parts = runCatching {
@@ -251,4 +224,31 @@ object GeminiClient {
     /** Google's own explanation from an error body, e.g. "API key not valid". */
     internal fun errorMessage(json: String): String? =
         runCatching { JSONObject(json).getJSONObject("error").getString("message") }.getOrNull()?.ifBlank { null }
+}
+
+/** Runs the call without blocking a thread, and cancels it when the caller gives up (a lost race, the budget). */
+internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+    cont.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = cont.resumeWithException(e)
+        override fun onResponse(call: Call, response: Response) {
+            if (cont.isActive) cont.resume(response) else response.close()
+        }
+    })
+}
+
+/**
+ * The body, read off the main thread. The call is still cancelled when the
+ * caller gives up: a lost race or a spent budget must not keep downloading.
+ */
+internal suspend fun Call.readBody(resp: Response): String = coroutineScope {
+    val call = this@readBody
+    val reading = async(Dispatchers.IO) { resp.body?.string().orEmpty() }
+    try {
+        reading.await()
+    } catch (e: CancellationException) {
+        // Unblocks the read, so the scope can end.
+        call.cancel()
+        throw e
+    }
 }

@@ -41,8 +41,8 @@ internal object SetupBackup {
         "api_keys"
     )
 
-    /** Keys left out of a file that is otherwise saved: the Gemini key is a secret. */
-    private val SKIP_KEYS = mapOf("ai_prefs" to setOf("api_key", "key_from_code"))
+    /** Keys left out of a file that is otherwise saved: the AI keys (Gemini, Claude, OpenAI-compatible) are secrets. */
+    private val SKIP_KEYS = mapOf("ai_prefs" to setOf("api_key", "key_from_code", "claude_key", "openai_key"))
 
     /** Every preference file of the app, by name, as it is now. */
     private fun readAll(context: Context): Map<String, Map<String, Any?>> {

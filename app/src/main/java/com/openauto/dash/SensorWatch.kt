@@ -459,10 +459,10 @@ internal object SensorWatch {
         val context = appContext ?: return
         scope.launch {
             val config = AiSettings.load(context)
-            if (config.apiKey.isBlank()) return@launch
+            if (!config.textReady) return@launch
             val car = CarProfileStore.current
             val prompt = WatchLines.prompt(finding, car.promptDescription(), config.language)
-            GeminiClient.generate(config.apiKey, prompt).onSuccess { reply ->
+            AiClient.generate(config, prompt).onSuccess { reply ->
                 val text = reply.text.trim()
                 if (text.isNotEmpty()) {
                     _causes.value = _causes.value + (finding.signal to text)

@@ -111,4 +111,15 @@
     <string name="ai_live_failed">Gemini neatsako. Patikrinkite ryšį.</string>
     <string name="ai_live_own">Gemini, pažįstantis automobilį</string>
     <string name="ai_live_own_detail">Naudoja jūsų Gemini raktą: skaito automobilio, kelionės ir skydelio duomenis ir pagal juos veikia. Išjungus: Google Gemini programa</string>
+
+    <!-- Settings dialog: other providers (AiClient) -->
+    <string name="ai_provider">Atsako</string>
+    <string name="ai_provider_detail">Klaidų kodai, automobilio duomenys, nuotraukos ir jutikliai siunčiami šiai paslaugai. Balsu užduoti klausimai ir gyvas asistentas visada naudoja Gemini raktą.</string>
+    <string name="ai_claude_key">Claude API raktas</string>
+    <string name="ai_claude_key_hint">platform.claude.com → API keys</string>
+    <string name="ai_openai_url">Serverio adresas</string>
+    <string name="ai_openai_model">Modelis</string>
+    <string name="ai_openai_model_hint">pvz. gpt-4o-mini, mistral-small-latest, llama3.2</string>
+    <string name="ai_openai_key">API raktas (tuščias vietiniam serveriui)</string>
+    <string name="ai_test_ok_provider">%1$s veikia: %2$s</string>
 </resources>

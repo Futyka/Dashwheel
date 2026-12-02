@@ -164,12 +164,12 @@ internal object PhotoAsk {
             ?.takeIf { it.isNotEmpty() && it.size <= PhotoQuestion.MAX_BYTES }
             ?: return failed(res.getString(R.string.photo_error_picture))
         val config = AiSettings.load(app)
-        if (config.apiKey.isBlank()) return failed(res.getString(R.string.ai_note_no_key))
+        if (!config.textReady) return failed(res.getString(R.string.ai_note_no_key))
         val car = CarProfileStore.current.promptDescription()
         val light = q.kind != PhotoQuestion.BOOKLET
         val prompt = if (light) PhotoPrompt.light(car, config.language) else PhotoPrompt.booklet(car)
         val schema = if (light) PhotoPrompt.lightSchema() else PhotoPrompt.bookletSchema()
-        val reply = GeminiClient.generate(config.apiKey, prompt, schema, budgetMs = BUDGET_MS, audio = jpeg, audioMime = "image/jpeg")
+        val reply = AiClient.generate(config, prompt, schema, budgetMs = BUDGET_MS, audio = jpeg, audioMime = "image/jpeg")
             .getOrElse { return failed(AiMechanic.describe(app, it)) }
         if (light) return PhotoPrompt.parseLight(reply.text, q.id) ?: failed(res.getString(R.string.ai_error_unreadable))
         val entries = PhotoPrompt.parseBooklet(reply.text, LocalDate.now()) ?: return failed(res.getString(R.string.ai_error_unreadable))

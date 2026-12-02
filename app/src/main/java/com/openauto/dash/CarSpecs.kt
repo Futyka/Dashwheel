@@ -102,11 +102,11 @@ object CarSpecs {
     /** Fetches the specs of [base]'s car; the failure's message is ready to show. */
     suspend fun fetch(context: Context, base: CarProfile): Result<CarProfile> {
         val config = AiSettings.load(context)
-        if (config.apiKey.isBlank()) return Result.failure(IllegalStateException(context.getString(R.string.car_fetch_no_key)))
+        if (!config.textReady) return Result.failure(IllegalStateException(context.getString(R.string.car_fetch_no_key)))
         GeminiClient.reachGoogle().exceptionOrNull()?.let {
             return Result.failure(IllegalStateException(AiMechanic.describe(context, it)))
         }
-        return GeminiClient.generate(config.apiKey, prompt(base.name, config.language), SCHEMA, budgetMs = BUDGET_MS)
+        return AiClient.generate(config, prompt(base.name, config.language), SCHEMA, budgetMs = BUDGET_MS)
             .mapCatching {
                 runCatching { read(it.text, base, System.currentTimeMillis()) }.getOrElse { throw UnreadableAnswerException() }
             }

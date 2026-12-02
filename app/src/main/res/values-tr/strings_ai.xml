@@ -102,4 +102,15 @@
     <string name="ai_live_failed">Gemini yanıt vermiyor. Bağlantıyı kontrol edin.</string>
     <string name="ai_live_own">Aracı tanıyan Gemini</string>
     <string name="ai_live_own_detail">Gemini anahtarınızı kullanır: aracı, yolculuğu ve panoyu okur ve bunlara göre hareket eder. Kapalı: Google\'ın Gemini uygulaması</string>
+
+    <!-- Settings dialog: other providers (AiClient) -->
+    <string name="ai_provider">Yanıtlayan</string>
+    <string name="ai_provider_detail">Arıza kodları, araç bilgileri, fotoğraflar ve sensör soruları bu servise gider. Sesli sorular ve canlı asistan her zaman Gemini anahtarını kullanır.</string>
+    <string name="ai_claude_key">Claude API anahtarı</string>
+    <string name="ai_claude_key_hint">platform.claude.com → API keys adresinden</string>
+    <string name="ai_openai_url">Sunucu adresi</string>
+    <string name="ai_openai_model">Model</string>
+    <string name="ai_openai_model_hint">örn. gpt-4o-mini, mistral-small-latest, llama3.2</string>
+    <string name="ai_openai_key">API anahtarı (yerel sunucu için boş)</string>
+    <string name="ai_test_ok_provider">%1$s çalışıyor: %2$s</string>
 </resources>

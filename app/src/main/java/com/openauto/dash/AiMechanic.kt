@@ -66,8 +66,25 @@ data class AiConfig(
     /** The driver's pick for Gemini's written answers; null follows the launcher's language. */
     val languageChoice: AiLanguage? = null,
     /** Gemini Live is Dashwheel's own (DashAssistant, knows the car), not Google's Gemini app. */
-    val ownLive: Boolean = true
+    val ownLive: Boolean = true,
+    /** Who answers text and photo questions; voice stays with Gemini ([AiClient]). */
+    val provider: AiProvider = AiProvider.GEMINI,
+    val claudeKey: String = "",
+    val openAiKey: String = "",
+    val openAiUrl: String = "https://api.openai.com/v1",
+    val openAiModel: String = ""
 ) {
+    /** Whether the chosen provider can be asked a text question. */
+    val textReady: Boolean get() = when (provider) {
+        AiProvider.GEMINI -> apiKey.isNotBlank()
+        AiProvider.CLAUDE -> claudeKey.isNotBlank()
+        // The key is optional: a local server takes none.
+        AiProvider.OPENAI -> openAiUrl.isNotBlank() && openAiModel.isNotBlank()
+    }
+
+    /** What a cached or refused answer is tied to: the provider and its key. */
+    val textIdentity: Int get() = listOf(provider, apiKey, claudeKey, openAiKey, openAiUrl, openAiModel).hashCode()
+
     /**
      * The language Gemini writes in: the pick, else the launcher's current one.
      * The voice is the launcher's whatever this says ([InAppNav.locale]); what
@@ -91,7 +108,12 @@ object AiSettings {
         return AiConfig(
             apiKey = if (shared) "" else p.getString("api_key", "").orEmpty(),
             languageChoice = p.getString("language", null)?.let { runCatching { AiLanguage.valueOf(it) }.getOrNull() },
-            ownLive = p.getBoolean("own_live", true)
+            ownLive = p.getBoolean("own_live", true),
+            provider = p.getString("provider", null)?.let { runCatching { AiProvider.valueOf(it) }.getOrNull() } ?: AiProvider.GEMINI,
+            claudeKey = p.getString("claude_key", "").orEmpty(),
+            openAiKey = p.getString("openai_key", "").orEmpty(),
+            openAiUrl = p.getString("openai_url", null) ?: AiConfig().openAiUrl,
+            openAiModel = p.getString("openai_model", "").orEmpty()
         )
     }
 
@@ -101,6 +123,11 @@ object AiSettings {
             .remove("key_from_code")
             .apply { config.languageChoice?.let { putString("language", it.name) } ?: remove("language") }
             .putBoolean("own_live", config.ownLive)
+            .putString("provider", config.provider.name)
+            .putString("claude_key", config.claudeKey.trim())
+            .putString("openai_key", config.openAiKey.trim())
+            .putString("openai_url", config.openAiUrl.trim())
+            .putString("openai_model", config.openAiModel.trim())
             .apply()
         _revision.value++
     }
@@ -683,7 +710,7 @@ object AiMechanic {
             say(d.summary)
             return
         }
-        if (config.apiKey.isBlank()) {
+        if (!config.textReady) {
             _state.value = State(codes = codes, note = Note.NoKey)
             say(offline)
             return
@@ -692,7 +719,7 @@ object AiMechanic {
         // The same question with the same key, refused a moment ago (quota used
         // up, key turned down): every scan, one at each reconnect of the adapter,
         // used to send it again to each model in turn.
-        val ask = cacheKey + "|" + config.apiKey.hashCode()
+        val ask = cacheKey + "|" + config.textIdentity
         val refused = refusal
         if (!asked && refused != null && ask == refusedAsk && SystemClock.elapsedRealtime() - refusedAt < retryAfterMs(refused)) {
             _state.value = State(codes = codes, note = Note.Unavailable(refused), canRetry = true)
@@ -703,7 +730,7 @@ object AiMechanic {
         _state.value = State(codes = codes, thinking = true)
         val references = codes.mapNotNull { code -> ObdCodes.tableTitle(code)?.let { code to it } }.toMap()
         val prompt = MechanicPrompt.build(codes, car.promptDescription(), config.language, readings, references, car.currency)
-        GeminiClient.generate(config.apiKey, prompt, MechanicPrompt.schema(codes))
+        AiClient.generate(config, prompt, MechanicPrompt.schema(codes))
             .mapCatching { reply -> reply to (MechanicPrompt.parse(reply.text) ?: throw UnreadableAnswerException()) }
             .onSuccess { (reply, diagnosis) ->
                 DiagnosisCache.put(context, cacheKey, reply)

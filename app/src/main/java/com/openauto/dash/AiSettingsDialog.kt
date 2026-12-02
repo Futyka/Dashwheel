@@ -81,12 +81,13 @@ internal fun AiSettingsDialog(onDismiss: () -> Unit) {
             // test gives up after a while instead of waiting on a dead link.
             val online = GeminiClient.reachGoogle()
             val reply = online.exceptionOrNull()?.let { Result.failure(it) }
-                ?: GeminiClient.generate(config.apiKey.trim(), "Reply with the single word OK.", budgetMs = TEST_BUDGET_MS)
+                ?: AiClient.generate(config, "Reply with the single word OK.", budgetMs = TEST_BUDGET_MS)
             testing = false
             // The voice is the launcher's, whatever language Gemini writes its answers in.
             val voiceLocale = InAppNav.locale(context)
             reply.onSuccess {
-                val works = context.getString(R.string.ai_test_ok, it.model)
+                val works = if (config.provider == AiProvider.GEMINI) context.getString(R.string.ai_test_ok, it.model)
+                    else context.getString(R.string.ai_test_ok_provider, config.provider.label, it.model)
                 // The missing voice is named in the screen's language ("allemand" on a French screen).
                 val voice = if (CarVoice.canSpeak(voiceLocale) == false) {
                     " " + context.getString(R.string.ai_no_voice, voiceLocale.getDisplayLanguage(Locale.getDefault()))
@@ -127,6 +128,25 @@ internal fun AiSettingsDialog(onDismiss: () -> Unit) {
             colors = fieldColors()
         )
 
+        Label(stringResource(R.string.ai_provider))
+        Text(stringResource(R.string.ai_provider_detail), color = DashColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+        ChoiceRow(AiProvider.entries, config.provider, { it.label }) { config = config.copy(provider = it); result = null }
+        when (config.provider) {
+            AiProvider.GEMINI -> Unit
+            AiProvider.CLAUDE -> {
+                Label(stringResource(R.string.ai_claude_key))
+                AiField(config.claudeKey, stringResource(R.string.ai_claude_key_hint)) { config = config.copy(claudeKey = it.trim()); result = null }
+            }
+            AiProvider.OPENAI -> {
+                Label(stringResource(R.string.ai_openai_url))
+                AiField(config.openAiUrl, "https://api.openai.com/v1") { config = config.copy(openAiUrl = it.trim()); result = null }
+                Label(stringResource(R.string.ai_openai_model))
+                AiField(config.openAiModel, stringResource(R.string.ai_openai_model_hint)) { config = config.copy(openAiModel = it.trim()); result = null }
+                Label(stringResource(R.string.ai_openai_key))
+                AiField(config.openAiKey, "") { config = config.copy(openAiKey = it.trim()); result = null }
+            }
+        }
+
         // The mechanic answers for the car set in "My car".
         Label(stringResource(R.string.car_ai_car))
         Text(
@@ -159,7 +179,7 @@ internal fun AiSettingsDialog(onDismiss: () -> Unit) {
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Button(
-                enabled = !testing && config.apiKey.isNotBlank(),
+                enabled = !testing && config.textReady,
                 onClick = { test() },
                 colors = buttonColors()
             ) { Text(stringResource(R.string.ai_test)) }
@@ -182,6 +202,18 @@ internal fun AiSettingsDialog(onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun AiField(value: String, hint: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        placeholder = { Text(hint, color = DashColors.Muted) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        colors = fieldColors()
+    )
 }
 
 // Explicit disabled colours: the Material defaults vanish on the light theme cards.

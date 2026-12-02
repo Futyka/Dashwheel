@@ -560,7 +560,7 @@ object PidExplorer {
             }
 
             val config = AiSettings.load(context)
-            if (config.apiKey.isBlank()) {
+            if (!config.textReady) {
                 _state.value = _state.value.copy(searching = false, searched = true, error = context.getString(R.string.car_fetch_no_key))
                 return Result.success(Unit)
             }
@@ -568,7 +568,7 @@ object PidExplorer {
                 _state.value = _state.value.copy(searching = false, searched = true, error = AiMechanic.describe(context, it))
                 return Result.success(Unit)
             }
-            val candidates = GeminiClient.generate(config.apiKey, PidProbe.prompt(car.promptDescription()), PidProbe.SCHEMA, budgetMs = BUDGET_MS)
+            val candidates = AiClient.generate(config, PidProbe.prompt(car.promptDescription()), PidProbe.SCHEMA, budgetMs = BUDGET_MS)
                 .mapCatching { runCatching { PidProbe.readCandidates(it.text) }.getOrElse { throw UnreadableAnswerException() } }
                 .getOrElse {
                     _state.value = _state.value.copy(searching = false, searched = true, error = AiMechanic.describe(context, it))

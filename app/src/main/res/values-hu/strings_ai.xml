@@ -107,4 +107,15 @@
     <string name="ai_live_failed">A Gemini nem válaszol. Ellenőrizze a kapcsolatot.</string>
     <string name="ai_live_own">Az autót ismerő Gemini</string>
     <string name="ai_live_own_detail">Az Ön Gemini-kulcsát használja: olvassa az autót, az utat és a műszerfalat, és műveleteket végez rajtuk. Kikapcsolva: a Google Gemini alkalmazása</string>
+
+    <!-- Settings dialog: other providers (AiClient) -->
+    <string name="ai_provider">Válaszol</string>
+    <string name="ai_provider_detail">A hibakódok, autóadatok, fotók és szenzorkérdések ehhez a szolgáltatáshoz mennek. A hangos kérdések és az élő asszisztens mindig a Gemini kulcsot használják.</string>
+    <string name="ai_claude_key">Claude API-kulcs</string>
+    <string name="ai_claude_key_hint">A platform.claude.com → API keys oldalon</string>
+    <string name="ai_openai_url">Szerver címe</string>
+    <string name="ai_openai_model">Modell</string>
+    <string name="ai_openai_model_hint">pl. gpt-4o-mini, mistral-small-latest, llama3.2</string>
+    <string name="ai_openai_key">API-kulcs (helyi szerverhez üresen)</string>
+    <string name="ai_test_ok_provider">%1$s működik: %2$s</string>
 </resources>

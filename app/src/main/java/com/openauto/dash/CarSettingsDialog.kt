@@ -66,7 +66,7 @@ internal fun CarSettingsDialog(onDismiss: () -> Unit) {
     // (worked, message) from the last fetch.
     var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     // Without a Gemini key the fetch can only fail: a line says where the key goes instead of the button.
-    val hasAiKey = remember { AiSettings.load(context).apiKey.isNotBlank() }
+    val hasAiKey = remember { AiSettings.load(context).textReady }
 
     fun replace(p: CarProfile) {
         draft = p

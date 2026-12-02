@@ -279,11 +279,11 @@ object UpkeepPlan {
 
     suspend fun fetch(context: Context, car: CarProfile): Result<List<UpkeepInterval>> {
         val config = AiSettings.load(context)
-        if (config.apiKey.isBlank()) return Result.failure(IllegalStateException(context.getString(R.string.car_fetch_no_key)))
+        if (!config.textReady) return Result.failure(IllegalStateException(context.getString(R.string.car_fetch_no_key)))
         GeminiClient.reachGoogle().exceptionOrNull()?.let {
             return Result.failure(IllegalStateException(AiMechanic.describe(context, it)))
         }
-        return GeminiClient.generate(config.apiKey, prompt(car.promptDescription()), SCHEMA, budgetMs = BUDGET_MS)
+        return AiClient.generate(config, prompt(car.promptDescription()), SCHEMA, budgetMs = BUDGET_MS)
             .mapCatching { runCatching { read(it.text) }.getOrElse { throw UnreadableAnswerException() } }
             .recoverCatching { throw IllegalStateException(AiMechanic.describe(context, it)) }
     }
@@ -384,7 +384,7 @@ object Maintenance {
      */
     private fun autoFetch(car: CarProfile, hash: Int) {
         val context = appContext ?: return
-        if (AiSettings.load(context).apiKey.isBlank() || DemoMode.isOn) return
+        if (!AiSettings.load(context).textReady || DemoMode.isOn) return
         val now = System.currentTimeMillis()
         if (hash == autoTriedFor && now - autoTriedAt < AUTO_RETRY_MS) return
         autoTriedFor = hash

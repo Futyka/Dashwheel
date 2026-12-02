@@ -110,4 +110,15 @@
     <string name="ai_live_failed">Gemini nie odpowiada. Sprawdź połączenie.</string>
     <string name="ai_live_own">Gemini, które zna auto</string>
     <string name="ai_live_own_detail">Używa Twojego klucza Gemini: czyta auto, trasę i pulpit i działa na nich. Wyłączone: aplikacja Gemini od Google</string>
+
+    <!-- Settings dialog: other providers (AiClient) -->
+    <string name="ai_provider">Odpowiada</string>
+    <string name="ai_provider_detail">Kody błędów, dane auta, zdjęcia i czujniki trafiają do tej usługi. Pytania głosowe i asystent na żywo zawsze używają klucza Gemini.</string>
+    <string name="ai_claude_key">Klucz API Claude</string>
+    <string name="ai_claude_key_hint">Na platform.claude.com → API keys</string>
+    <string name="ai_openai_url">Adres serwera</string>
+    <string name="ai_openai_model">Model</string>
+    <string name="ai_openai_model_hint">np. gpt-4o-mini, mistral-small-latest, llama3.2</string>
+    <string name="ai_openai_key">Klucz API (pusty dla serwera lokalnego)</string>
+    <string name="ai_test_ok_provider">%1$s działa: %2$s</string>
 </resources>
