@@ -14,8 +14,13 @@ enum class OwnCar { HIDDEN, DRAWN, PICTURE }
 /** What a screen paints, in its own pixels, in the order given. Colours are ARGB. */
 sealed interface RoadShape {
     /** A filled outline, [points] as x, y pairs; shaded from [argb] at its top to [argbBelow] at its bottom. */
-    class Poly(val points: FloatArray, val argb: Int, val argbBelow: Int = argb) : RoadShape
-    class Disc(val x: Float, val y: Float, val r: Float, val argb: Int, val ringArgb: Int = 0, val ringWidth: Float = 0f) : RoadShape
+    /**
+     * For a screen that paints in depth ([RoadRaster]; [RoadPainter.paint]'s `solid`): [depth], how far from the eye each
+     * corner is, metres; [normals], which way the surface faces at each corner (x right, y up, z away from the eye), when
+     * it is a rounded one to be lit as it is painted, [argb] then its colour before the light; [gloss]: how it shines.
+     */
+    class Poly(val points: FloatArray, val argb: Int, val argbBelow: Int = argb, val depth: FloatArray? = null, val normals: FloatArray? = null, val gloss: Float = 0f) : RoadShape
+    class Disc(val x: Float, val y: Float, val r: Float, val argb: Int, val ringArgb: Int = 0, val ringWidth: Float = 0f, val depth: Float = 0f) : RoadShape
     /** Words on a rounded plate, its bottom middle at ([x], [y]). */
     class Label(val x: Float, val y: Float, val text: String, val argb: Int, val textArgb: Int) : RoadShape
     /**
@@ -39,8 +44,9 @@ object RoadPainter {
      * [zoom]: 1 the usual view; less shows more of the road around the car, more brings the car nearer.
      * [seat]: the road as the driver sees it over the dashboard, the car itself out of the picture.
      */
-    fun paint(picture: RoadPicture, w: Float, h: Float, look: RoadLook, zoom: Float = 1f, own: OwnCar = OwnCar.DRAWN, seat: Boolean = false): List<RoadShape> =
-        Scene(picture, w, h, if (look == RoadLook.DAY) DAY else NIGHT, zoom.coerceIn(0.5f, 2f), if (seat) OwnCar.HIDDEN else own, seat).shapes()
+    /** [solid]: for a screen that paints in depth ([RoadRaster]): each shape with how far it is, rounded bodies left unlit with the way they face. */
+    fun paint(picture: RoadPicture, w: Float, h: Float, look: RoadLook, zoom: Float = 1f, own: OwnCar = OwnCar.DRAWN, seat: Boolean = false, solid: Boolean = false): List<RoadShape> =
+        Scene(picture, w, h, if (look == RoadLook.DAY) DAY else NIGHT, zoom.coerceIn(0.5f, 2f), if (seat) OwnCar.HIDDEN else own, seat, solid).shapes()
 
     private const val LANE = RoadPicture.LANE_M
     /** The car's tail this far from the eye, and the car this long: things [z] metres ahead stand at ZC + CAR + z. */
@@ -64,6 +70,9 @@ object RoadPainter {
     private const val TWO_WAY_HALF_M = 4.5f
     /** Things further than this are not drawn. */
     private const val MAX_AHEAD = 160f
+    /** The shoulder beside the road, and how far apart its marker posts stand, metres. */
+    private const val SHOULDER = 1.1f
+    private const val POST_EVERY = 25f
     /** A vehicle in the next lane nearer than this is close alongside. */
     private const val BESIDE_WITHIN_M = 7f
     private const val DASH_EVERY = 9f
@@ -172,7 +181,10 @@ object RoadPainter {
 
     private fun shade(argb: Int, k: Float): Int = mix(argb, if (k > 0) WHITE else BLACK, abs(k))
 
-    private class Scene(val p: RoadPicture, val w: Float, val h: Float, val c: Colours, zoom: Float, val own: OwnCar, seat: Boolean) {
+    private class Scene(val p: RoadPicture, val w: Float, val h: Float, val c: Colours, zoom: Float, val own: OwnCar, seat: Boolean, val solid: Boolean = false) {
+        /** The next [shaded] shape's corners' facing and shine ([RoadShape.Poly.normals]), for a rounded body; taken once. */
+        private var facing: FloatArray? = null
+        private var gloss = 0f
         private val out = ArrayList<RoadShape>()
         private val wide = w > h
         private val horizon = h * if (seat) (if (wide) 0.46f else 0.4f) else if (wide) 0.3f else 0.38f
@@ -252,7 +264,10 @@ object RoadPainter {
                 pts[i * 2] = sx(xyz[i * 3], xyz[i * 3 + 2])
                 pts[i * 2 + 1] = sy(xyz[i * 3 + 1], xyz[i * 3 + 2])
             }
-            out += RoadShape.Poly(pts, argb, below)
+            // (Cut behind the eye its corners are no longer those its facing was given for: lit flat.)
+            val n = facing?.takeIf { it.size == xyz.size }
+            facing = null
+            out += if (solid) RoadShape.Poly(pts, argb, below, FloatArray(xyz.size / 3) { xyz[it * 3 + 2] - back }, n, gloss) else RoadShape.Poly(pts, argb, below)
         }
 
         private fun rect(x0: Float, y0: Float, x1: Float, y1: Float, argb: Int, below: Int = argb) {
@@ -360,7 +375,7 @@ object RoadPainter {
         private fun disc(x0: Float, y: Float, z0: Float, r: Float, argb: Int, ring: Int = 0, ringWidth: Float = 0f) {
             val x = if (ys == 0f) x0 else px + yc * (x0 - px) + ys * (z0 - pz)
             val z = if (ys == 0f) z0 else pz - ys * (x0 - px) + yc * (z0 - pz)
-            out += RoadShape.Disc(sx(x, z), sy(y, z), r * f / (z - back), argb, ring, ringWidth * f / (z - back))
+            out += RoadShape.Disc(sx(x, z), sy(y, z), r * f / (z - back), argb, ring, ringWidth * f / (z - back), z - back)
         }
 
         /** The three faces the eye sees of a box: the side towards the middle, the top, the back. */
@@ -397,8 +412,24 @@ object RoadPainter {
             val lean = if (slices === SALOON) 0.78f else 0.9f
             val rings = slices.map { ring(it, x, w / 2, z + l * if (nose) 1 - it.t else it.t, lean) }
             // Each face: its corners, and its colour before the light.
-            class Face(val pts: FloatArray, val col: Int)
+            class Face(val pts: FloatArray, val col: Int, val at: IntArray = IntArray(0))
             val faces = ArrayList<Face>()
+            // Painted in depth, the skin is lit as it is painted, smoothly: which way it faces at each corner of each ring,
+            // across what runs round the ring and what runs along the car there, turned as the car is.
+            val out3 = if (!solid) null else Array(rings.size) { i ->
+                FloatArray(30).also { n ->
+                    val a = rings[maxOf(i - 1, 0)]; val b = rings[minOf(i + 1, rings.size - 1)]; val r = rings[i]
+                    for (k in 0..9) {
+                        val k0 = maxOf(k - 1, 0) * 3; val k1 = minOf(k + 1, 9) * 3
+                        val ux = r[k1] - r[k0]; val uy = r[k1 + 1] - r[k0 + 1]
+                        val vx = b[k * 3] - a[k * 3]; val vy = b[k * 3 + 1] - a[k * 3 + 1]; val vz = b[k * 3 + 2] - a[k * 3 + 2]
+                        var nx = uy * vz; var ny = -ux * vz; var nz = ux * vy - uy * vx
+                        if (nx * (r[k * 3] - x) + ny * (r[k * 3 + 1] - 0.7f) + nz * (r[k * 3 + 2] - (z + l / 2)) < 0) { nx = -nx; ny = -ny; nz = -nz }
+                        val len = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6f)
+                        n[k * 3] = (yc * nx + ys * nz) / len; n[k * 3 + 1] = ny / len; n[k * 3 + 2] = (-ys * nx + yc * nz) / len
+                    }
+                }
+            }
             for (i in 0 until slices.size - 1) {
                 val a = rings[i]; val b = rings[i + 1]
                 val cabA = slices[i].hr - slices[i].hb > 0.25f
@@ -406,7 +437,7 @@ object RoadPainter {
                 for (k in 0 until 9) {
                     // Glass: the side windows between two slices of the cabin, and the screens where it rises and falls.
                     val pane = if (cabA && cabB) k == 2 || k == 6 else (cabA != cabB) && k in 2..6
-                    faces += Face(floatArrayOf(a[k * 3], a[k * 3 + 1], a[k * 3 + 2], a[k * 3 + 3], a[k * 3 + 4], a[k * 3 + 5], b[k * 3 + 3], b[k * 3 + 4], b[k * 3 + 5], b[k * 3], b[k * 3 + 1], b[k * 3 + 2]), if (pane) glass else body)
+                    faces += Face(floatArrayOf(a[k * 3], a[k * 3 + 1], a[k * 3 + 2], a[k * 3 + 3], a[k * 3 + 4], a[k * 3 + 5], b[k * 3 + 3], b[k * 3 + 4], b[k * 3 + 5], b[k * 3], b[k * 3 + 1], b[k * 3 + 2]), if (pane) glass else body, intArrayOf(i, k, i, k + 1, i + 1, k + 1, i + 1, k))
                 }
             }
             faces += Face(rings.first(), body)
@@ -445,6 +476,12 @@ object RoadPainter {
                 val tx = px + yc * (mx / n - px) + ys * (mz / n - pz)
                 val tz = pz - ys * (mx / n - px) + yc * (mz / n - pz)
                 if (wx * (ex - tx) + ny * (eye - my / n) + wz * (ez - tz) < 0f) continue
+                if (out3 != null && f.at.isNotEmpty()) {
+                    facing = FloatArray(12) { j -> out3[f.at[j / 3 * 2]][f.at[j / 3 * 2 + 1] * 3 + j % 3] }
+                    gloss = if (f.col == glass) 1f else 0.45f
+                    poly(f.col, *q)
+                    continue
+                }
                 val lit = ((wx * LX + ny * LY + wz * LZ) / len).coerceIn(-1f, 1f)
                 // A little larger than it is, about its middle: no hairline of what is behind shows between two faces.
                 val g = FloatArray(q.size)
@@ -620,6 +657,8 @@ object RoadPainter {
             val xl = minOf(-LANE * (left + 0.5f), mapped)
             val xr = LANE * (right + 0.5f)
             if (onRoad) {
+                // A shoulder either side, between the road's tone and the ground's.
+                strip((xl + xr) / 2, (xr - xl) / 2 + SHOULDER, near, FAR, mix(c.road, c.ground, 0.55f))
                 strip((xl + xr) / 2, (xr - xl) / 2, near, FAR, c.road)
                 strip(xl, 0.1f, near, FAR, alpha(c.line, 0.6f))
                 strip(xr, 0.1f, near, FAR, alpha(c.line, 0.6f))
@@ -670,6 +709,21 @@ object RoadPainter {
             for (b in p.around?.buildings.orEmpty()) {
                 val depth = b.ring.filterIndexed { i, _ -> i % 2 == 1 }.average().toFloat()
                 standing += depth to { bent = false; block(b, (0.25f + depth / 160f).coerceIn(0.25f, 0.8f)); bent = true }
+            }
+            // In open country (no building on the map about the car), marker posts along the road's edges, passing by.
+            if (onRoad && back == 0f && p.around?.buildings.isNullOrEmpty()) {
+                var zp = POST_EVERY - p.travelledM % POST_EVERY
+                while (zp < 150f) {
+                    val z = ahead(zp)
+                    val fog = ((zp - 40f) / 70f).coerceIn(0f, 0.88f)
+                    standing += zp to {
+                        for (x in floatArrayOf(xl - SHOULDER * 0.7f, xr + SHOULDER * 0.7f)) {
+                            box(x - 0.06f, x + 0.06f, 0f, 0.95f, z, z + 0.12f, mix(c.line, c.fog, fog))
+                            poly(mix(if (x < 0) c.line else c.crit, c.fog, fog), x - 0.06f, 0.62f, z, x + 0.06f, 0.62f, z, x + 0.06f, 0.82f, z, x - 0.06f, 0.82f, z)
+                        }
+                    }
+                    zp += POST_EVERY
+                }
             }
             for (t in things) standing += t.z to {
                 // Far things fade into the haze; a thing whose distance is a guess is fainter still.

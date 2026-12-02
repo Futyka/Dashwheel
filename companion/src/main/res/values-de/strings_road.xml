@@ -34,6 +34,9 @@
     <string name="road_own_car">Ihr Auto ein- oder ausblenden</string>
     <string name="road_test_video">Mit einem Video testen</string>
     <string name="road_view_scene">3D-Straße</string>
+    <string name="road_style_flat">Flach</string>
+    <string name="road_style_solid">3D</string>
+    <string name="road_style_live">Live</string>
     <string name="road_view_seat">Cockpit</string>
     <string name="road_view_camera">Kamera</string>
     <string name="road_bright">Aufhellen</string>

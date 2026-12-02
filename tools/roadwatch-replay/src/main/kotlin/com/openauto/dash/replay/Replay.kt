@@ -86,6 +86,8 @@ class ReplaySession(
     val results: List<FrameResult> get() = _results
 
     private val tracks = VehicleTracker()
+    /** The app's Live style: none of the recorded map is drawn. */
+    var live = false
     private val composer = RoadComposer()
     private var travelledM = 0f
     private var frameAt = 0L
@@ -135,7 +137,7 @@ class ReplaySession(
         travelledM = (travelledM + mps * ((timeMs - frameAt).coerceIn(0L, 500L) / 1000f)) % 9_000f
         frameAt = timeMs
         val placed = DrawnRoad.place(detections, lead, band, lanes.carX, hfovDeg, leads.aspect, across)
-        val around = composer.steadied(map, lane, band, leads.aspect, lanes.carX, Math.tan(Math.toRadians(hfovDeg / 2.0)).toFloat(), speed, timeMs)
+        val around = composer.steadied(map.takeUnless { live }, lane, band, leads.aspect, lanes.carX, Math.tan(Math.toRadians(hfovDeg / 2.0)).toFloat(), speed, timeMs)
         val picture = composer.compose(detections, placed, beside, band, lane, lanes.carX, hfovDeg, leads.aspect, across, mps, mps, map, around, map?.offRoad == true, warning, travelledM, timeMs, sighting.leftSupport, sighting.rightSupport, rgb)
         val result = FrameResult(index, timeMs, lane, lead, warning, speed, place, band.horizonY, lanes.carX, picture, detections)
         _results += result

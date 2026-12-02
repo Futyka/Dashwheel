@@ -421,6 +421,9 @@ private fun RoadWatchScreen(
     // Experimental, and only once the car says its Experimental features are on: the road drawn instead of filmed.
     val experimental by RoadTelemetry.experimental.collectAsState()
     val choice by RoadViewChoice.kind.collectAsState()
+    // The live style: the 3D road from what the camera sees alone.
+    val roadStyle by RoadViewChoice.style.collectAsState()
+    LaunchedEffect(roadStyle) { watch.live = roadStyle == RoadStyle.LIVE }
     // A test at a desk opens on the 3D road, which is what is being tried; the driver's own choice stays as it was kept.
     LaunchedEffect(Unit) { RoadViewChoice.load(context); if (test) RoadViewChoice.show(RoadViewKind.SCENE) }
     val setDimmed: (Boolean) -> Unit = { on -> dimmed = on; onDim(on) }
@@ -839,7 +842,7 @@ private fun RoadControls(
                 }
             }
         }
-        if (shown != null && tall) ViewPicker(shown, onShown)
+        if (shown != null && tall) { ViewPicker(shown, onShown); if (shown == RoadViewKind.SCENE || shown == RoadViewKind.SEAT) StylePicker() }
         // In a test: the angle of the video's camera, to set until a car's distance reads right.
         if (watch.test) {
             var angle by remember { mutableStateOf(watch.testHfov) }
@@ -854,7 +857,10 @@ private fun RoadControls(
         rec?.let { RecorderBadge(it, Modifier.align(Alignment.TopEnd)) }
         // The foot of the screen is where a drawn view has the car: the views' picker keeps to its left corner and the
         // buttons, small and round, to its right one. Upright, where the foot is narrow, the picker goes under the status.
-        if (shown != null && !tall) ViewPicker(shown, onShown, Modifier.align(Alignment.BottomStart))
+        if (shown != null && !tall) Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (shown == RoadViewKind.SCENE || shown == RoadViewKind.SEAT) StylePicker()
+            ViewPicker(shown, onShown)
+        }
         Row(Modifier.align(Alignment.BottomEnd), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val r = rec
             val recState = r?.state?.collectAsState()?.value
@@ -885,6 +891,28 @@ private fun RoadControls(
                 Icon(if (dimmed) Icons.Filled.BrightnessHigh else Icons.Filled.BrightnessLow, contentDescription = stringResource(if (dimmed) R.string.road_bright else R.string.road_dim))
             }
             FilledIconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.road_stop)) }
+        }
+    }
+}
+
+/** How the 3D road is made and painted ([RoadStyle]), to try one against another. */
+@Composable
+private fun StylePicker(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val style by RoadViewChoice.style.collectAsState()
+    Surface(color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(24.dp), modifier = modifier) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            RoadStyle.entries.forEach { s ->
+                val label = stringResource(
+                    when (s) {
+                        RoadStyle.FLAT -> R.string.road_style_flat
+                        RoadStyle.SOLID -> R.string.road_style_solid
+                        RoadStyle.LIVE -> R.string.road_style_live
+                    }
+                )
+                if (s == style) FilledTonalButton(onClick = {}) { Text(label) }
+                else TextButton(onClick = { RoadViewChoice.setStyle(context, s) }) { Text(label, color = Color.White) }
+            }
         }
     }
 }

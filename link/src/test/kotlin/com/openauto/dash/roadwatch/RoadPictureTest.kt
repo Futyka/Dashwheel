@@ -678,4 +678,26 @@ class RoadPictureTest {
         assertEquals(2, c.laneLearner.lanes(-1))
         assertEquals(1, c.compose(emptyList(), emptyList(), emptyList(), band, LaneState(), 0.5f, 60f, 0.5625f, 0.75f, 20f, 20f, Surroundings(halfWidth = 3.5f), Surroundings(halfWidth = 3.5f), false, null, 0f, 4_000L).lanesLeft)
     }
+
+    @Test
+    fun paintedInDepthTheNearerSurfaceShowsWhicheverIsPaintedFirst() {
+        fun square(argb: Int, far: Float, normals: FloatArray? = null) = RoadShape.Poly(floatArrayOf(2f, 2f, 18f, 2f, 18f, 18f, 2f, 18f), argb, argb, FloatArray(4) { far }, normals)
+        val red = 0xFFC00000.toInt()
+        val blue = 0xFF0000C0.toInt()
+        val r = RoadRaster(20, 20)
+        assertEquals(red, r.render(listOf(square(red, 10f), square(blue, 30f)))[10 * 20 + 10])
+        assertEquals(red, r.render(listOf(square(blue, 30f), square(red, 10f)))[10 * 20 + 10])
+        // A see-through one tints what is behind it, and leaves it the nearest thing there.
+        val tinted = r.render(listOf(square(blue, 30f), square(0x80C00000.toInt(), 10f), square(0xFF00C000.toInt(), 20f)))[10 * 20 + 10]
+        assertEquals(0xFF00C000.toInt(), tinted)
+        // A rounded body is lit by the way it faces: towards the light brighter than away from it.
+        fun facing(y: Float) = FloatArray(12) { if (it % 3 == 1) y else if (it % 3 == 2) -0.2f else 0f }
+        val up = r.render(listOf(square(0xFF808080.toInt(), 10f, facing(1f))))[10 * 20 + 10] and 255
+        val down = r.render(listOf(square(0xFF808080.toInt(), 10f, facing(-1f))))[10 * 20 + 10] and 255
+        assertTrue(up > down + 40)
+        // And the painter gives every shape its depth, and a car's skin its facing, when asked to.
+        val shapes = RoadPainter.paint(RoadPicture(listOf(Thing(ThingKind.CAR, 0f, 15f))), 800f, 480f, RoadLook.DAY, solid = true).filterIsInstance<RoadShape.Poly>()
+        assertTrue(shapes.any { it.normals != null })
+        assertTrue(RoadPainter.paint(RoadPicture(listOf(Thing(ThingKind.CAR, 0f, 15f))), 800f, 480f, RoadLook.DAY).filterIsInstance<RoadShape.Poly>().none { it.depth != null || it.normals != null })
+    }
 }

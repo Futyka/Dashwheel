@@ -107,6 +107,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     private val horizon = HorizonLearner(band.horizonY)
     /** A drag not yet handed to [horizon], which the camera's thread alone touches. */
     @Volatile private var dragged: Float? = null
+    /** The 3D road from the camera alone (the screen's Live style): the map still says what kind of road it is, but none of it is drawn. */
+    @Volatile var live = false
     /**
      * The frame stands taller than wide: the phone upright in its holder.
      * Its width then spans the camera's narrower side, and the car sits
@@ -492,7 +494,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                     }
                     b.copy(look = if (b.look != 0) b.look else BuildingLooks.of(b.id), photo = BuildingWalls.wallOf(b.id))
                 })
-            }.let { composer.steadied(it, lane, band, aspect, lanes.carX, Math.tan(Math.toRadians(hfov / 2.0)).toFloat(), speed, now) }
+            // (The live style: none of the map is drawn, the road bends as the lane's lines lean.)
+            }.let { composer.steadied(it.takeUnless { live }, lane, band, aspect, lanes.carX, Math.tan(Math.toRadians(hfov / 2.0)).toFloat(), speed, now) }
             // The road's lanes, with or without lines on it: where vehicles were seen to drive, remembered by stretch of road.
             val heading = bearing
             val cell = if (desk || heading == null) null else fix?.let { RoadLanes.key(it.latitude, it.longitude, heading) }

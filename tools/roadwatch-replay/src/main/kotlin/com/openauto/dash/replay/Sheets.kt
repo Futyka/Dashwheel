@@ -45,7 +45,10 @@ fun readRecorded(file: File): List<Recorded> = file.readLines().filter { it.isNo
 fun List<Recorded>.mapAt(timeMs: Long): Surroundings? =
     minByOrNull { Math.abs(it.offsetMs - timeMs) }?.takeIf { Math.abs(it.offsetMs - timeMs) < 1_000 }?.picture?.around
 
-class Sheets(private val dir: File, private val rows: Int = 4, private val look: RoadLook = RoadLook.DAY) {
+class Sheets(private val dir: File, private val rows: Int = 4, private val look: RoadLook = RoadLook.DAY, private val solid: Boolean = false) {
+    /** How long the depth painter took over the frames it painted, ms. */
+    var solidMs = 0L
+    var solidFrames = 0
     private val pw = 640
     private val ph = 360
     private var sheet = BufferedImage(pw * 2, ph * rows, BufferedImage.TYPE_INT_RGB)
@@ -84,7 +87,15 @@ class Sheets(private val dir: File, private val rows: Int = 4, private val look:
         g.color = Color.WHITE
         g.drawString("%.1f s  f%d  %s km/h  hz %.2f".format(Locale.ROOT, result.timeMs / 1000.0, result.index, result.speedKmh?.toInt() ?: "-", result.horizonY ?: 0f), 4, y0 + 13)
         val road = g.create(pw, y0, pw, ph) as Graphics2D
-        paint(road, RoadPainter.paint(result.picture, pw.toFloat(), ph.toFloat(), look))
+        if (solid) {
+            val t = System.nanoTime()
+            // Painted twice as large and shown at its size, as the app does: smooth edges.
+            val px = com.openauto.dash.roadwatch.RoadRaster(pw * 2, ph * 2).render(RoadPainter.paint(result.picture, pw * 2f, ph * 2f, look, solid = true))
+            solidMs += (System.nanoTime() - t) / 1_000_000; solidFrames++
+            if (solidFrames % 4 == 0) System.err.println("solid: ${solidMs / solidFrames} ms a frame at ${pw * 2}x${ph * 2}")
+            road.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+            road.drawImage(java.awt.image.BufferedImage(pw * 2, ph * 2, java.awt.image.BufferedImage.TYPE_INT_ARGB).also { it.setRGB(0, 0, pw * 2, ph * 2, px, 0, pw * 2) }, 0, 0, pw, ph, null)
+        } else paint(road, RoadPainter.paint(result.picture, pw.toFloat(), ph.toFloat(), look))
         road.dispose()
         g.dispose()
         if (++row == rows) flush()

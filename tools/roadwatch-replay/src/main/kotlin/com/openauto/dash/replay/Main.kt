@@ -50,6 +50,8 @@ import kotlin.system.exitProcess
  *   --report <report.json>      the counts, and the timeline in <report>.csv beside it
  *   --dump <dir> --every <n>    every nth frame as a PNG with a ruler, for labelling
  *   --max <frames>              stop after this many frames
+ *   --style solid               the sheets' 3D road painted in depth, lit smoothly (the app's 3D style)
+ *   --live yes                  the app's Live style: the 3D road from the camera alone, the recorded map not drawn
  *   --look night                the sheets' 3D road in its night look
  *   --oneway yes                the recorded map's road is taken as driven one way (clips recorded before the map said)
  *   --rec <road.jsonl>          what the phone recorded beside the clip: its horizon, its view, and the map about the car
@@ -89,7 +91,8 @@ fun main(args: Array<String>) {
     val hfov = if (o["hfov"] == null && first != null) first.hfov else Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians((o["hfov"]?.toDouble() ?: 66.0) / 2)) / zoom)).toFloat()
     if (zoom != 1f) System.err.println("zoomed $zoom: ${"%.1f".format(Locale.ROOT, hfov)}° across")
     val session = ReplaySession(band, carX = o["car-x"]?.toFloat() ?: first?.carX ?: 0.5f, hfovDeg = hfov, learnHorizon = o["learn-horizon"] != "no", across = if (width > height) 0.75f else 1f)
-    val sheets = o["sheets"]?.let { Sheets(File(it), look = if (o["look"] == "night") com.openauto.dash.roadwatch.RoadLook.NIGHT else com.openauto.dash.roadwatch.RoadLook.DAY) }
+    session.live = o["live"] == "yes"
+    val sheets = o["sheets"]?.let { Sheets(File(it), look = if (o["look"] == "night") com.openauto.dash.roadwatch.RoadLook.NIGHT else com.openauto.dash.roadwatch.RoadLook.DAY, solid = o["style"] == "solid") }
     val detections = o["detections"]?.let { readDetections(File(it)) } ?: emptyMap()
     val lanes = o["lanes"]?.let { readLanes(File(it)) }
     val notes = o["clip"]?.let { readNotes(File(it)) } ?: emptyList()

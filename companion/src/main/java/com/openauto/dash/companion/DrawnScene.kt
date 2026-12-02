@@ -70,6 +70,13 @@ import kotlin.math.roundToInt
 enum class RoadViewKind { CAMERA, DRAWN, SCENE, SEAT }
 
 /**
+ * How the 3D road is made and painted (experimental, to try side by side): [FLAT], each face one colour, the farthest
+ * first; [SOLID], painted in depth and lit smoothly ([com.openauto.dash.roadwatch.RoadRaster]); [LIVE], the flat
+ * painting of what the camera alone sees, the map's roads and buildings left out.
+ */
+enum class RoadStyle { FLAT, SOLID, LIVE }
+
+/**
  * Which of the drawn views the driver chose, kept from one drive to the next.
  * Both are experimental and offered only while the car's Experimental
  * features are on (or in a test at a desk); the drawn road is the one shown
@@ -79,6 +86,15 @@ object RoadViewChoice {
     private const val PREFS = "road_watch"
     private const val KEY = "view"
     private const val KEY_CAR = "own_car"
+    private const val KEY_STYLE = "style"
+
+    private val _style = MutableStateFlow(RoadStyle.FLAT)
+    val style: StateFlow<RoadStyle> = _style
+
+    fun setStyle(context: Context, style: RoadStyle) {
+        _style.value = style
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_STYLE, style.name).apply()
+    }
 
     private val _kind = MutableStateFlow(RoadViewKind.DRAWN)
     val kind: StateFlow<RoadViewKind> = _kind
@@ -91,6 +107,8 @@ object RoadViewChoice {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
         _kind.value = RoadViewKind.entries.firstOrNull { it.name == saved } ?: RoadViewKind.DRAWN
         _car.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CAR, true)
+        val style = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_STYLE, null)
+        _style.value = RoadStyle.entries.firstOrNull { it.name == style } ?: RoadStyle.FLAT
         OwnCarPicture.load(context)
     }
 
@@ -160,6 +178,9 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boo
     val showCar by RoadViewChoice.car.collectAsState()
     val carPicture by OwnCarPicture.picture.collectAsState()
     val own = if (!showCar) OwnCar.HIDDEN else if (carPicture != null) OwnCar.PICTURE else OwnCar.DRAWN
+    val solid = RoadViewChoice.style.collectAsState().value == RoadStyle.SOLID
+    // Painted in depth on the processor: at a share of the screen's size, less while a frame takes too long.
+    var share by remember { mutableFloatStateOf(SOLID_SHARE) }
     val wallMatrix = remember { android.graphics.Matrix() }
     val wallPaint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
     var tick by remember { mutableLongStateOf(0L) }
@@ -185,7 +206,29 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boo
         ) {
             // Read so each step of the motion paints again.
             tick
-            for (s in RoadPainter.paint(motion.shown(view.picture, label), size.width, size.height, look, zoom, own, seat)) when (s) {
+            fun plate(s: RoadShape.Label, k: Float) {
+                val text = measurer.measure(s.text, style)
+                val padX = 12.dp.toPx()
+                val padY = 5.dp.toPx()
+                val plate = Size(text.size.width + 2 * padX, text.size.height + 2 * padY)
+                val at = Offset(s.x * k - plate.width / 2, s.y * k - plate.height)
+                drawRoundRect(Color(s.argb), at, plate, CornerRadius(plate.height / 2))
+                drawText(text, Color(s.textArgb), Offset(at.x + padX, at.y + padY))
+            }
+            if (solid) {
+                val rw = (size.width * share).toInt().coerceAtLeast(64)
+                val rh = (size.height * share).toInt().coerceAtLeast(64)
+                val started = System.nanoTime()
+                // (The car drawn, not its picture: a picture has no depth to stand in.)
+                val shapes = RoadPainter.paint(motion.shown(view.picture, label), rw.toFloat(), rh.toFloat(), look, zoom, if (own == OwnCar.HIDDEN) own else OwnCar.DRAWN, seat, solid = true)
+                val raster = SolidPicture.of(rw, rh)
+                raster.bitmap.setPixels(raster.raster.render(shapes), 0, rw, 0, 0, rw, rh)
+                drawImage(raster.bitmap.asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+                for (s in shapes) if (s is RoadShape.Label) plate(s, size.width / rw)
+                // Smaller when a frame took long, larger again when it is quick: steps, so it does not hunt.
+                val ms = (System.nanoTime() - started) / 1e6f
+                if (ms > SOLID_SLOW_MS && share > SOLID_SHARE_MIN) share -= 0.05f else if (ms < SOLID_QUICK_MS && share < SOLID_SHARE_MAX) share += 0.05f
+            } else for (s in RoadPainter.paint(motion.shown(view.picture, label), size.width, size.height, look, zoom, own, seat)) when (s) {
                 is RoadShape.Poly -> {
                     // One path for every polygon of every repaint (thousands a second), its top and bottom found on the way.
                     val p = s.points
@@ -215,15 +258,7 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boo
                     val tall = s.w * car.height / car.width
                     drawImage(car.asImageBitmap(), dstOffset = IntOffset((s.x - s.w / 2).roundToInt(), (s.y - tall).roundToInt()), dstSize = IntSize(s.w.roundToInt(), tall.roundToInt()))
                 }
-                is RoadShape.Label -> {
-                    val text = measurer.measure(s.text, style)
-                    val padX = 12.dp.toPx()
-                    val padY = 5.dp.toPx()
-                    val plate = Size(text.size.width + 2 * padX, text.size.height + 2 * padY)
-                    val at = Offset(s.x - plate.width / 2, s.y - plate.height)
-                    drawRoundRect(Color(s.argb), at, plate, CornerRadius(plate.height / 2))
-                    drawText(text, Color(s.textArgb), Offset(at.x + padX, at.y + padY))
-                }
+                is RoadShape.Label -> plate(s, 1f)
             }
         }
         // What the driver should not miss, in words too.
@@ -239,6 +274,24 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boo
         }
     }
 }
+
+/** The picture the 3D style paints into, kept while its size is. */
+private class SolidPicture(w: Int, h: Int) {
+    val raster = com.openauto.dash.roadwatch.RoadRaster(w, h)
+    val bitmap: android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+
+    companion object {
+        private var last: SolidPicture? = null
+        fun of(w: Int, h: Int): SolidPicture = last?.takeIf { it.raster.w == w && it.raster.h == h } ?: SolidPicture(w, h).also { last = it }
+    }
+}
+
+/** The 3D style's picture as a share of the screen's size: where it starts, how far it goes, and the frame times that move it. */
+private const val SOLID_SHARE = 0.35f
+private const val SOLID_SHARE_MIN = 0.2f
+private const val SOLID_SHARE_MAX = 0.6f
+private const val SOLID_SLOW_MS = 30f
+private const val SOLID_QUICK_MS = 14f
 
 @Composable
 private fun Chip(text: String, dot: Color?) {
