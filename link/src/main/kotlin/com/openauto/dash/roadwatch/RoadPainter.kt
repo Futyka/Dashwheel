@@ -154,6 +154,16 @@ object RoadPainter {
         return BLACK or ch(16) or ch(8) or ch(0)
     }
 
+    /** A colour off the camera, its hue brought out: under a grey sky a red car films a dull brown. */
+    private fun vivid(rgb: Int): Int {
+        val r = rgb shr 16 and 255
+        val g = rgb shr 8 and 255
+        val b = rgb and 255
+        val mean = (r + g + b) / 3f
+        fun ch(v: Int) = (mean + (v - mean) * 1.5f).toInt().coerceIn(0, 255)
+        return BLACK or (ch(r) shl 16) or (ch(g) shl 8) or ch(b)
+    }
+
     private fun alpha(argb: Int, a: Float): Int = (argb and 0xFFFFFF) or ((a.coerceIn(0f, 1f) * 255).toInt() shl 24)
 
     private fun shade(argb: Int, k: Float): Int = mix(argb, if (k > 0) WHITE else BLACK, abs(k))
@@ -661,7 +671,8 @@ object RoadPainter {
                     ThingKind.TRAFFIC_LIGHT -> light(t.x, z, t.light, fog * 0.6f)
                     ThingKind.STOP_SIGN -> stopSign(t.x, z, fog * 0.6f)
                     // One that comes is drawn nose first: the same turn swings it the other way.
-                    else -> vehicle(t.kind, t.x, z, if (t.lead && danger) c.crit else c.vehicle, fog, t.oncoming, if (t.oncoming) -t.turn else t.turn)
+                    // In its own colour where the camera saw it, toned towards the drawing's so it sits in it.
+                    else -> vehicle(t.kind, t.x, z, if (t.lead && danger) c.crit else if (t.colour == 0) c.vehicle else mix(vivid(t.colour), c.vehicle, if (c.lit) 0.45f else 0.3f), fog, t.oncoming, if (t.oncoming) -t.turn else t.turn)
                 }
                 shift = 0f
                 bent = true

@@ -230,7 +230,9 @@ data class Thing(
     /** How far a vehicle is turned off the road's direction, radians, its nose to the right when positive: 0 seen from behind (or in front), a quarter turn seen side-on. */
     val turn: Float = 0f,
     /** The same from frame to frame while the thing is followed, for a screen to move it smoothly; 0 when not followed. */
-    val id: Int = 0
+    val id: Int = 0,
+    /** A vehicle's own colour as the camera saw it, 0xRRGGBB; 0 while not known: the drawing's own. */
+    val colour: Int = 0
 )
 
 /**

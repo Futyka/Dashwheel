@@ -20,6 +20,32 @@ class RoadComposer {
     /** The car's place in its lane over the last moments, and when its two lines were last a lane's. */
     private val offsets = ArrayDeque<Pair<Long, Float>>()
     private var laneAt = Long.MIN_VALUE / 2
+    /** Each followed vehicle's colour as the camera has seen it so far: red, green, blue. */
+    private val colours = HashMap<Int, FloatArray>()
+
+    /**
+     * Vehicle [id]'s own colour, 0xRRGGBB, read off the frame ([rgb]: its colour at a place 0..1 across and down it) in
+     * the band of [box] under its windows, and held over the frames it is followed; 0 while none was read. The middle
+     * one of each of red, green and blue over the band: its lamps, its plate and a gleam on it are the fewer. Not read
+     * off a box too small to have a band, or one [cut] by the detector's side (half of it is road).
+     */
+    private fun colourOf(id: Int, box: Box, cut: Boolean, rgb: ((Float, Float) -> Int)?): Int {
+        if (rgb != null && !cut && box.width >= COLOUR_FROM) {
+            val parts = Array(3) { IntArray(15) }
+            for (j in 0 until 3) for (i in 0 until 5) {
+                val c = rgb(box.left + box.width * (0.26f + 0.12f * i), box.top + box.height * (0.5f + 0.1f * j))
+                parts[0][j * 5 + i] = c shr 16 and 255
+                parts[1][j * 5 + i] = c shr 8 and 255
+                parts[2][j * 5 + i] = c and 255
+            }
+            val seen = FloatArray(3) { parts[it].sorted()[7].toFloat() }
+            val held = colours[id]
+            if (held == null) colours[id] = seen else for (k in 0..2) held[k] += (seen[k] - held[k]) * COLOUR_EASE
+        }
+        val held = colours[id] ?: return 0
+        // Never 0: that is "not known".
+        return ((held[0].toInt() shl 16) or (held[1].toInt() shl 8) or held[2].toInt()).coerceAtLeast(1)
+    }
 
     fun reset() {
         things.reset()
@@ -29,6 +55,7 @@ class RoadComposer {
         lean = 0f
         offsets.clear()
         laneAt = Long.MIN_VALUE / 2
+        colours.clear()
     }
 
     /**
@@ -73,15 +100,17 @@ class RoadComposer {
      * [found]: the frame's vehicles as tracked; [placed]: those on the road ([DrawnRoad.place]); [beside]: what the detector
      * saw that is no vehicle. [speedMps]: the car's own; [ownMps]: the same, or what a desk test takes it for. [map]: the
      * car's road as the map has it now, for its bend; [around]: the map as it is drawn. [across]: how much of the frame's
-     * width the detector looks at ([DrawnRoad.cut]).
+     * width the detector looks at ([DrawnRoad.cut]). [rgb]: the frame's colour (0xRRGGBB) at a place 0..1 across and
+     * down it, for the vehicles' own colours; null: drawn in the drawing's.
      */
     fun compose(
         found: List<Detection>, placed: List<PlacedVehicle>, beside: List<Seen>,
         band: RoadBand, seenLane: LaneState, carX: Float, hfov: Float, aspect: Float, across: Float,
         speedMps: Float, ownMps: Float, map: Surroundings?, around: Surroundings?, offRoad: Boolean,
-        warning: RoadWarning?, travelledM: Float, now: Long
+        warning: RoadWarning?, travelledM: Float, now: Long, rgb: ((Float, Float) -> Int)? = null
     ): RoadPicture {
         val boxes = found.associateBy { it.id }
+        colours.keys.retainAll(boxes.keys)
         // The lane's lines only where they are a lane's; one line alone, while two were a moment ago.
         val lane = GroundPlace.trusted(band, seenLane, aspect)
         if (lane.lines == 2) laneAt = now
@@ -117,7 +146,8 @@ class RoadComposer {
                 // One that comes drives the other lane, wherever its small far box seemed to stand; it is not the vehicle ahead.
                 // (Not one seen side-on: it crosses the road where it is.)
                 val other = towards && abs(turn) < 0.5f
-                Thing(if (van) ThingKind.VAN else kind, if (other) minOf(aside, -RoadPicture.LANE_M) else aside, ahead, lead = leads && !towards && !offRoad, oncoming = towards, turn = turn, id = p.id)
+                Thing(if (van) ThingKind.VAN else kind, if (other) minOf(aside, -RoadPicture.LANE_M) else aside, ahead, lead = leads && !towards && !offRoad, oncoming = towards, turn = turn, id = p.id,
+                    colour = boxes[p.id]?.let { colourOf(p.id, it.box, DrawnRoad.cut(it.box, across), rgb) } ?: 0)
             } + things.update(
                 // A person whose height and feet give different distances is not one to draw on the road.
                 seen.map { it to GroundPlace.of(it.box, it.kind, band, lane, carX, hfov, aspect).let { at -> if (lane.lines == 2) at else at.copy(x = at.x - (around?.bendAt(at.z) ?: 0f)) } }
@@ -135,6 +165,9 @@ class RoadComposer {
     }
 
     companion object {
+        /** A vehicle's colour is read off a box at least this wide in the frame (a car within some 50 m), and eased this fast. */
+        const val COLOUR_FROM = 0.03f
+        const val COLOUR_EASE = 0.25f
         /** The car's place in its lane is drawn when it has held within [OFFSET_SPREAD] of a lane for this long, the car driving. */
         const val OFFSET_OVER_MS = 1_500L
         const val OFFSET_SPREAD = 0.2f

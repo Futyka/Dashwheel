@@ -104,11 +104,14 @@ class ReplaySession(
     ): FrameResult {
         leads.aspect = height.toFloat() / width
         val luma = Luma.fromRgba(rgba, width, height, rowStride, 0, lumaWidth)
-        return frame(index, timeMs, luma, detections, telemetry, lanes?.let { SeenRoad.fromModel(it.chances, it.w, it.h, it.top, it.height, luma.w, luma.h) }, beside, map)
+        return frame(index, timeMs, luma, detections, telemetry, lanes?.let { SeenRoad.fromModel(it.chances, it.w, it.h, it.top, it.height, luma.w, luma.h) }, beside, map) { fx, fy ->
+            val i = (fy * height).toInt().coerceIn(0, height - 1) * rowStride + (fx * width).toInt().coerceIn(0, width - 1) * 4
+            ((rgba.get(i).toInt() and 255) shl 16) or ((rgba.get(i + 1).toInt() and 255) shl 8) or (rgba.get(i + 2).toInt() and 255)
+        }
     }
 
     /** [beside]: what the detector saw that is no vehicle; [map]: the map about the car, as the phone had it. */
-    fun frame(index: Int, timeMs: Long, luma: Luma, found: List<Detection>, telemetry: Telemetry, fresh: SeenRoad? = null, beside: List<Seen> = emptyList(), map: Surroundings? = null): FrameResult {
+    fun frame(index: Int, timeMs: Long, luma: Luma, found: List<Detection>, telemetry: Telemetry, fresh: SeenRoad? = null, beside: List<Seen> = emptyList(), map: Surroundings? = null, rgb: ((Float, Float) -> Int)? = null): FrameResult {
         if (fresh != null) seen = fresh
         // As the phone: the vehicles followed over the frames (detect.py takes the two looks in turns, as the phone).
         val detections = tracks.update(found, timeMs)
@@ -133,7 +136,7 @@ class ReplaySession(
         frameAt = timeMs
         val placed = DrawnRoad.place(detections, lead, band, lanes.carX, hfovDeg, leads.aspect, across)
         val around = composer.steadied(map, lane, band, leads.aspect, lanes.carX, Math.tan(Math.toRadians(hfovDeg / 2.0)).toFloat(), speed, timeMs)
-        val picture = composer.compose(detections, placed, beside, band, lane, lanes.carX, hfovDeg, leads.aspect, across, mps, mps, map, around, map?.offRoad == true, warning, travelledM, timeMs)
+        val picture = composer.compose(detections, placed, beside, band, lane, lanes.carX, hfovDeg, leads.aspect, across, mps, mps, map, around, map?.offRoad == true, warning, travelledM, timeMs, rgb)
         val result = FrameResult(index, timeMs, lane, lead, warning, speed, place, band.horizonY, lanes.carX, picture, detections)
         _results += result
         return result

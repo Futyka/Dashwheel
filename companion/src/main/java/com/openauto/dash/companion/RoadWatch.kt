@@ -506,7 +506,11 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             val drawn = composer.compose(
                 found.orEmpty(), placed, seen, band, lane, lanes.carX, hfov, aspect, across,
                 (speed ?: 0f) / 3.6f, ownMps, mapNow, around, offRoad, warning, travelledM, now
-            )
+            ) { fx, fy ->
+                // The frame's colour there, for each vehicle's own.
+                val i = Upright.index((fx * uprightW).toInt().coerceIn(0, uprightW - 1), (fy * uprightH).toInt().coerceIn(0, uprightH - 1), w, h, rowStride, rotation)
+                ((buffer.get(i).toInt() and 255) shl 16) or ((buffer.get(i + 1).toInt() and 255) shl 8) or (buffer.get(i + 2).toInt() and 255)
+            }
             if (cell != null) RoadLanes.learned(cell, laneLearner.lanes(-1), laneLearner.lanes(1))
             drawn
         }

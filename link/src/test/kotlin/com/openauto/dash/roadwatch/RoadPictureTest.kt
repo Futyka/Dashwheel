@@ -567,4 +567,20 @@ class RoadPictureTest {
         assertFalse(StopSign.red { x, y -> if (kotlin.math.hypot(x - 0.5f, y - 0.5f) > 0.4f) 0xC02020 else 0xF0F0F0 })
         assertTrue(StopSign.red { x, _ -> if (x in 0.4f..0.6f) 0xF0F0F0 else 0xC02020 })
     }
+
+    @Test
+    fun aVehicleIsDrawnInTheColourTheCameraSawIt() {
+        val band = RoadBand(horizonY = 0.45f, bonnetY = 0.99f)
+        val car = Detection(Box(0.45f, 0.5f, 0.55f, 0.6f), VehicleKind.CAR, 0.8f, id = 7)
+        val placed = DrawnRoad.place(listOf(car), null, band, 0.5f, 60f)
+        fun picture(rgb: ((Float, Float) -> Int)?) = RoadComposer().compose(listOf(car), placed, emptyList(), band, LaneState(), 0.5f, 60f, 0.5625f, 0.75f, 10f, 10f, null, null, false, null, 0f, 0L, rgb)
+        // A red car, its lamps brighter and its plate white: red. With no frame to read: the drawing's own.
+        val red = picture { x, y -> if (y > 0.58f) 0xF0F0F0 else if (x < 0.47f) 0xFF5040 else 0xB02020 }.things.single().colour
+        assertEquals(0xB02020, red)
+        assertEquals(0, picture(null).things.single().colour)
+        // Painted so: redder than the drawing's grey.
+        fun reds(colour: Int) = RoadPainter.paint(RoadPicture(listOf(Thing(ThingKind.CAR, 0f, 15f, colour = colour))), 800f, 480f, RoadLook.DAY, own = OwnCar.HIDDEN)
+            .filterIsInstance<RoadShape.Poly>().count { (it.argb shr 16 and 255) > (it.argb and 255) + 60 }
+        assertTrue(reds(red) > reds(0) + 10)
+    }
 }
