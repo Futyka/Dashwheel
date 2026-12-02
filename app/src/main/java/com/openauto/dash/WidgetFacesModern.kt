@@ -207,6 +207,9 @@ internal fun LiquidLayout(f: WidgetFace, look: FaceLook, m: FaceMetrics) {
     // two paths, instead of a new hundred-point path each.
     val backWave = remember { Path() }
     val frontWave = remember { Path() }
+    // The colours once per look, not four copies on each step.
+    val backColors = remember(c2) { listOf(c2.copy(alpha = 0.30f), c2.copy(alpha = 0.12f)) }
+    val frontColors = remember(c1) { listOf(c1.copy(alpha = 0.55f), c1.copy(alpha = 0.22f)) }
     Box(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(look.radius))) {
         // Its own layer: the waves' steps redraw the water, not the words over it.
         Canvas(modifier = Modifier.fillMaxSize().graphicsLayer()) {
@@ -226,8 +229,8 @@ internal fun LiquidLayout(f: WidgetFace, look: FaceLook, m: FaceMetrics) {
                 lineTo(w, h)
                 close()
             }
-            drawPath(wave(backWave, 1.1f, t, -amp * 0.6f), Brush.verticalGradient(listOf(c2.copy(alpha = 0.30f), c2.copy(alpha = 0.12f)), top, h))
-            drawPath(wave(frontWave, 1.6f, -t + 0.25f, 0f), Brush.verticalGradient(listOf(c1.copy(alpha = 0.55f), c1.copy(alpha = 0.22f)), top, h))
+            drawPath(wave(backWave, 1.1f, t, -amp * 0.6f), Brush.verticalGradient(backColors, top, h))
+            drawPath(wave(frontWave, 1.6f, -t + 0.25f, 0f), Brush.verticalGradient(frontColors, top, h))
         }
         Column(modifier = Modifier.fillMaxSize().padding(m.pad.dp), verticalArrangement = Arrangement.spacedBy(m.dp(1.8f))) {
             FaceHeader(f, look, m)

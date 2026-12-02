@@ -41,7 +41,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -62,6 +67,14 @@ internal object VoiceNotes {
     private const val KEPT = 30
     const val SHOWN = 3
 
+    /**
+     * The recorder and the player are set up, stopped and their files listed here, one tap after the
+     * other: on the main thread each cost the dashboard a few frames (the encoder's set-up, the file's
+     * flush). [recorder], [player] and [current] are only touched on it.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
     private var recorder: MediaRecorder? = null
     private var player: MediaPlayer? = null
     private var current: File? = null
@@ -76,15 +89,23 @@ internal object VoiceNotes {
     private fun dir(context: Context) = File(context.filesDir, DIR).apply { mkdirs() }
 
     fun load(context: Context) {
+        val app = context.applicationContext
+        worker.launch { list(app) }
+    }
+
+    private fun list(context: Context) {
         _notes.value = dir(context).listFiles { f -> f.extension == "m4a" }.orEmpty()
             .sortedByDescending { it.lastModified() }.map { VoiceNote(it) }
     }
 
-    fun toggle(context: Context) = if (recorder != null) stop(context) else record(context)
+    fun toggle(context: Context) {
+        val app = context.applicationContext
+        worker.launch { if (recorder != null) stop(app) else record(app) }
+    }
 
     @Suppress("DEPRECATION")
     private fun record(context: Context) {
-        stopPlaying()
+        endPlaying()
         val file = File(dir(context), "note-${System.currentTimeMillis()}.m4a")
         val r = MediaRecorder()
         try {
@@ -116,33 +137,47 @@ internal object VoiceNotes {
         current = null
         // Only the latest are kept.
         dir(context).listFiles { f -> f.extension == "m4a" }.orEmpty().sortedByDescending { it.lastModified() }.drop(KEPT).forEach { it.delete() }
-        load(context)
+        list(context)
     }
 
     fun play(note: VoiceNote) {
-        if (_playing.value == note.file) return stopPlaying()
-        stopPlaying()
-        runCatching {
-            player = MediaPlayer().apply {
-                setDataSource(note.file.absolutePath)
-                setOnCompletionListener { stopPlaying() }
-                prepare()
-                start()
+        worker.launch {
+            if (_playing.value == note.file) return@launch endPlaying()
+            endPlaying()
+            runCatching {
+                player = MediaPlayer().apply {
+                    setDataSource(note.file.absolutePath)
+                    // Called on the main thread: the player is let go on the worker like the rest.
+                    setOnCompletionListener { stopPlaying() }
+                    prepare()
+                    start()
+                }
+                _playing.value = note.file
+            }.onFailure {
+                Log.w(TAG, "can't play ${note.file.name}", it)
+                endPlaying()
             }
-            _playing.value = note.file
-        }.onFailure { Log.w(TAG, "can't play ${note.file.name}", it) }
+        }
     }
 
     fun stopPlaying() {
+        worker.launch { endPlaying() }
+    }
+
+    /** On the worker. */
+    private fun endPlaying() {
         player?.let { runCatching { it.stop() }; it.release() }
         player = null
         _playing.value = null
     }
 
     fun delete(context: Context, note: VoiceNote) {
-        if (_playing.value == note.file) stopPlaying()
-        note.file.delete()
-        load(context)
+        val app = context.applicationContext
+        worker.launch {
+            if (_playing.value == note.file) endPlaying()
+            note.file.delete()
+            list(app)
+        }
     }
 }
 

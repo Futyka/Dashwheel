@@ -324,8 +324,11 @@ object PhoneLink {
     /** An open link, and for Bluetooth the guard that closes it when it goes quiet (it has no read timeout). */
     private class Opened(val link: LinkSession, val idle: IdleGuard? = null)
 
-    /** How the Bluetooth try went: no radio or no paired phone, nobody answering, or a phone that did. */
-    private enum class Reach { UNAVAILABLE, NOBODY, ANSWERED }
+    /**
+     * How the Bluetooth try went: no radio or no paired phone, nobody answering, a phone that
+     * answered without knowing any of this unit's codes, or a phone that linked.
+     */
+    private enum class Reach { UNAVAILABLE, NOBODY, REFUSED, ANSWERED }
 
     /** The Bluetooth address of the phone that linked last: tried first next time. */
     @Volatile private var lastBluetoothPhone: String? = null
@@ -488,14 +491,23 @@ object PhoneLink {
         val id = logIds.incrementAndGet()
         val answer = CompletableDeferred<Boolean>()
         logsWaiting[id] = answer
+        val fitted = CarLog.fit(text)
         return try {
-            if (!send(CarLog(id, title, CarLog.fit(text)))) null else withTimeoutOrNull(LOG_TIMEOUT_MS) { answer.await() }
+            if (!send(CarLog(id, title, fitted))) null
+            else withTimeoutOrNull(logWaitMs(fitted.length, sessionOverBluetooth)) { answer.await() }
         } finally {
             logsWaiting.remove(id)
         }
     }
 
     private const val LOG_TIMEOUT_MS = 20_000L
+
+    /**
+     * How long the phone gets to say it has a log of [chars]: over Bluetooth the time the
+     * paced writer takes to send it comes on top (512 bytes per [BLUETOOTH_PIECE_PAUSE_MS]).
+     */
+    internal fun logWaitMs(chars: Int, overBluetooth: Boolean): Long =
+        if (overBluetooth) LOG_TIMEOUT_MS + chars.toLong() * BLUETOOTH_PIECE_PAUSE_MS / 512 else LOG_TIMEOUT_MS
 
     /** [DemoMode]'s lists. */
     internal fun demoWrite(lists: PhoneLists) {
@@ -649,6 +661,9 @@ object PhoneLink {
             for (phone in candidates) {
                 val isPending = phone.id == pendingId
                 val what = "Bluetooth ${if (isPending) "new code" else "paired"}"
+                // Our own dial connects the radio link: that "device connected" is not news,
+                // and taken for some, it started the tries over at their quickest every 30 s.
+                lastBluetoothWake = SystemClock.elapsedRealtime()
                 when (attempt(context, what, null, phone, isPending) { connectBluetooth(device, phone) }) {
                     Attempt.LINKED -> {
                         lastBluetoothPhone = device.address
@@ -662,7 +677,8 @@ object PhoneLink {
         }
         // The last line the log keeps: refused (a phone answered, wrong code) is not nobody answering.
         note(if (answered) "Bluetooth: phone answered but does not know this code" else "Bluetooth: ${phones.size} paired phone(s), nobody answering")
-        return if (answered) Reach.ANSWERED else Reach.NOBODY
+        // Refused is not linked: another driver's phone paired here must not keep ours, on the hotspot, from its turn.
+        return if (answered) Reach.REFUSED else Reach.NOBODY
     }
 
     /** The paired devices that are phones, the one that linked last first. The OBD adapter and the rest are left alone. */
@@ -683,7 +699,12 @@ object PhoneLink {
             guard.kick()
             val link = SecureChannel.client(
                 guard.hearing(socket.inputStream),
-                inPieces(socket.outputStream, pauseMs = BLUETOOTH_PIECE_PAUSE_MS) { bluetoothSent.addAndGet(it.toLong()) },
+                inPieces(socket.outputStream, pauseMs = BLUETOOTH_PIECE_PAUSE_MS) {
+                    bluetoothSent.addAndGet(it.toLong())
+                    // A piece that left is a send going on, not one stuck: at this pace a long message
+                    // (the unit log) takes over 20 s by itself, and the stall watchdog closed the link on it.
+                    sending?.let { (stuckIn, _) -> sending = stuckIn to SystemClock.elapsedRealtime() }
+                },
                 phone.id, phone.secret,
                 onClose = { guard.stop(); runCatching { socket.close() } }
             )
@@ -721,7 +742,8 @@ object PhoneLink {
             )
             socket.soTimeout = READ_TIMEOUT_MS
             return link
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            // Not only IOException: a crypto provider missing an algorithm left a socket open at every try.
             runCatching { socket.close() }
             throw e
         }
@@ -852,7 +874,8 @@ object PhoneLink {
             }
             val link = try {
                 connect(gateway, phone)
-            } catch (e: IOException) {
+            } catch (e: Exception) {
+                // Not only IOException: nothing above catches here, and anything thrown on ended the launcher.
                 null
             }
             if (link != null) {
@@ -873,8 +896,8 @@ object PhoneLink {
         when (message) {
             is Hello -> {
                 if (isPending) {
-                    // The QR code was used: this phone is now paired.
-                    _pending.value = null
+                    // The QR code was used: this phone is now paired. A newer code put on screen meanwhile stays.
+                    if (_pending.value?.id == phone.id) _pending.value = null
                     val paired = PairedPhone(phone.id, phone.secret, message.deviceName, System.currentTimeMillis())
                     updatePhones(context) { phones -> phones.filter { it.id != phone.id } + paired }
                 } else {

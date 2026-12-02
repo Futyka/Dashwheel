@@ -849,7 +849,8 @@ private fun ChromeTelemetry(env: SkinTileEnv) {
         // Chips at least 140 dp wide; one row on a wide or low tile, else two by two.
         val maxCols = ((maxWidth.value + gap.value) / 150f).toInt().coerceAtLeast(1)
         val rows = if (maxWidth >= maxHeight * 2.2f || maxHeight < 200.dp) 1 else 2
-        val cols = min(maxCols, if (rows == 1) readings.size else 2)
+        // At least one: linked with nothing answered yet there are no readings, and chunked(0) throws.
+        val cols = min(maxCols, if (rows == 1) readings.size else 2).coerceAtLeast(1)
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             readings.take(cols * rows).chunked(cols).forEach { row ->
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {

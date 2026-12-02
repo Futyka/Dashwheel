@@ -77,6 +77,7 @@ object RoadWatch {
     private val rules = RoadRules()
     private var started = false
     private var sceneAt = 0L
+    @Volatile private var sketchAt = 0L
     private var telemetryAt = 0L
     private var carKmh: Int? = null
 
@@ -128,6 +129,8 @@ object RoadWatch {
             _live.collectLatest { on ->
                 while (on) {
                     delay(500)
+                    // The drawing can stop on its own (the phone's switch turned off mid-drive): not left frozen under live warnings.
+                    if (SystemClock.elapsedRealtime() - sketchAt > STALE_MS) _sketch.value = null
                     if (SystemClock.elapsedRealtime() - sceneAt > STALE_MS) {
                         rules.clear()
                         _warning.value = null
@@ -141,6 +144,7 @@ object RoadWatch {
 
     /** The phone's drawing of the road; its scenes, which come with it, say when it stops. */
     fun feed(sketch: RoadSketch) {
+        sketchAt = SystemClock.elapsedRealtime()
         _sketch.value = sketch.picture
     }
 
@@ -322,6 +326,7 @@ internal fun RoadAlert(style: AlertStyle, warning: RoadWarning) {
 internal fun RoadAlertHost() {
     val style by RoadAlertOverlay.style.collectAsState()
     val s = style ?: return
-    if (android.provider.Settings.canDrawOverlays(androidx.compose.ui.platform.LocalContext.current)) return
+    // The window shows through the accessibility service too (AlertWindow.show): this popup is for when neither can.
+    if (SplitAccessibilityService.isConnected || android.provider.Settings.canDrawOverlays(androidx.compose.ui.platform.LocalContext.current)) return
     AlertPopup(s, AlertKind.ROAD.cardAt.alignment) { RoadAlertContent(s) }
 }

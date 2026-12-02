@@ -208,7 +208,11 @@ open class MainActivity : ComponentActivity() {
                     { WazeWake.start(this) },
                     // The unit's own keys (wheel and panel), straight from its firmware's key service, and
                     // what else it tells: headlights, the phone, CarPlay / Android Auto.
-                    { UnitPlatform.adapter.keys?.let { src -> src.start(this) { press -> SteeringWheelStore.onUnitKey(this, press, src) } } },
+                    // Some firmwares (FYT, MTC) hand a key over on a thread of their own: the wheel map and its actions are the main thread's.
+                    { UnitPlatform.adapter.keys?.let { src ->
+                        val main = android.os.Handler(mainLooper)
+                        src.start(this) { press -> main.post { SteeringWheelStore.onUnitKey(this, press, src) } }
+                    } },
                     { UnitSignals.start(this) },
                     // Everything the car's bus says through the firmware (the CAN box stream, the car
                     // app's shared data, RDS, voltage), into the dashboard's flows.

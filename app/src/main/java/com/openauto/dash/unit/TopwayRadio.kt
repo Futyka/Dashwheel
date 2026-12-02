@@ -117,16 +117,11 @@ internal object TopwayRadio {
                 set(_isSource, radio)
             }
             TopwayProtocol.CH_TUNER -> {
-                val was = _station.value ?: Station(0, 0, null, null, -1)
-                val now = when (msg.arg1) {
-                    // Each band has its own presets: the new band's come after it.
-                    TopwayProtocol.TUNER_BAND -> was.copy(band = msg.arg2).also { if (msg.arg2 != was.band) set(_presets, emptyList()) }
-                    // A new frequency forgets the last station's RDS; its name may come with it.
-                    TopwayProtocol.TUNER_FREQ -> if (msg.arg2 == was.freq) was.copy(name = rds(msg.obj) ?: was.name)
-                        else was.copy(freq = msg.arg2, name = rds(msg.obj), text = null)
-                    TopwayProtocol.TUNER_PRESET -> was.copy(preset = msg.arg2)
-                    else -> return
-                }
+                val was = tuner
+                val now = tuned(was, msg.arg1, msg.arg2, rds(msg.obj)) ?: return
+                tuner = now
+                // Each band has its own presets: the new band's come after it. Not for the first band heard, which changes none.
+                if (bandChanged(was, now)) set(_presets, emptyList())
                 if (now.freq > 0 && now.freq != _station.value?.freq) app?.let { DebugLog.note(it, "Topway radio: station ${now.freq}, band ${now.band}") }
                 if (now.freq > 0) set(_station, now)
             }
@@ -137,9 +132,30 @@ internal object TopwayRadio {
                 if (msg.arg2 > 0) list += Preset(slot, msg.arg2, rds(msg.obj).orEmpty())
                 set(_presets, list.sortedBy { it.slot })
             }
-            TopwayProtocol.CH_RDS_TEXT -> _station.value?.let { set(_station, it.copy(text = rds(msg.obj))) }
+            TopwayProtocol.CH_RDS_TEXT -> if (tuner.freq > 0) {
+                tuner = tuner.copy(text = rds(msg.obj))
+                set(_station, tuner)
+            }
         }
     }
+
+    /**
+     * The tuner as its messages built it up, on the link's thread only. Kept apart from [station], which waits for a
+     * frequency: a band or a preset that came before the first frequency was lost, and an AM station then read as FM.
+     */
+    private var tuner = Station(0, 0, null, null, -1)
+
+    /** [was] after one tuner message ([field], [value], the RDS [name] sent with a frequency); null for a field not read. Pure. */
+    internal fun tuned(was: Station, field: Int, value: Int, name: String?): Station? = when (field) {
+        TopwayProtocol.TUNER_BAND -> was.copy(band = value)
+        // A new frequency forgets the last station's RDS; its name may come with it.
+        TopwayProtocol.TUNER_FREQ -> if (value == was.freq) was.copy(name = name ?: was.name) else was.copy(freq = value, name = name, text = null)
+        TopwayProtocol.TUNER_PRESET -> was.copy(preset = value)
+        else -> null
+    }
+
+    /** Whether the band changed under a station already tuned: only then are the presets heard another band's. */
+    internal fun bandChanged(was: Station, now: Station): Boolean = was.freq > 0 && now.band != was.band
 
     private fun rds(obj: Any?): String? = (obj as? String)?.trim()?.takeIf { it.isNotEmpty() }
 

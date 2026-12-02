@@ -76,6 +76,13 @@ internal fun channelOrder(last: Int, count: Int): List<Int> {
  */
 internal fun stoppedSpeedKnown(lastSpeedKmh: Int?): Boolean = lastSpeedKmh == 0
 
+/**
+ * Whether the engine computer has said nothing at all on this link: neither speed nor revs in this poll
+ * ([alive]), none before ([everAnswered]), and not even which PIDs it serves ([knowsPids]). Until it has,
+ * the adapter searches for the car's protocol at every request, so the poll asks no more than those two.
+ */
+internal fun ecuSilent(alive: Boolean, everAnswered: Boolean, knowsPids: Boolean): Boolean = !alive && !everAnswered && !knowsPids
+
 private val FAST_PIDS = listOf(Pid.SPEED to 0x0D, Pid.RPM to 0x0C, Pid.THROTTLE to 0x11, Pid.LOAD to 0x04)
 /** Data bytes of each PID that can go in a combined request. */
 internal val FAST_PID_BYTES = mapOf(0x0D to 1, 0x0C to 2, 0x11 to 1, 0x04 to 1)
@@ -989,27 +996,32 @@ object ObdBluetoothManager {
             supported = ObdParser.supportedPids { sendCommand(it) }
         }
 
-        val throttle = if (Pid.THROTTLE in plan) fastOr(0x11, { it[0] * 100 / 255 }) { read(0x11, alive, cycle) { ObdParser.percentFrom(it, "4111") } } else null
-        val load = if (Pid.LOAD in plan) fastOr(0x04, { it[0] * 100 / 255 }) { read(0x04, alive, cycle) { ObdParser.percentFrom(it, "4104") } } else null
+        // Nothing from the engine computer yet on this link (dialled with the key off): each request more is
+        // another search for the car's protocol, seconds long, with the adapter held from a scan or a test
+        // meanwhile. The speed and the revs asked above are enough to notice it wake; the rest waits for it.
+        val rest = if (ecuSilent(alive, ecuAnswered, supported != null)) emptySet() else plan
+        val throttle = if (Pid.THROTTLE in rest) fastOr(0x11, { it[0] * 100 / 255 }) { read(0x11, alive, cycle) { ObdParser.percentFrom(it, "4111") } } else null
+        val load = if (Pid.LOAD in rest) fastOr(0x04, { it[0] * 100 / 255 }) { read(0x04, alive, cycle) { ObdParser.percentFrom(it, "4104") } } else null
         // The fuel the engine asks for, only while something wants it (the LPG tank counting with it): the
         // engine's own fuel rate where it serves one, else worked out from the air flow.
-        val wantFlow = Pid.FUEL_FLOW in plan
+        val wantFlow = Pid.FUEL_FLOW in rest
         val flow = if (wantFlow) {
             read(0x5E, alive, cycle) { ObdParser.parseFuelRate(it) } ?: read(0x10, alive, cycle) { ObdParser.parseMafAsPetrol(it) }
         } else null
-        val coolant = if (Pid.COOLANT in plan) read(0x05, alive, cycle) { ObdParser.parseCoolant(it) } else null
-        val intake = if (Pid.INTAKE in plan) read(0x0F, alive, cycle) { ObdParser.tempFrom(it, "410F") } else null
-        val fuel = if (Pid.FUEL_LEVEL in plan) read(0x2F, alive, cycle) { ObdParser.percentFrom(it, "412F") } else null
-        val ambient = if (Pid.AMBIENT in plan) read(0x46, alive, cycle) { ObdParser.tempFrom(it, "4146") } else null
+        val coolant = if (Pid.COOLANT in rest) read(0x05, alive, cycle) { ObdParser.parseCoolant(it) } else null
+        val intake = if (Pid.INTAKE in rest) read(0x0F, alive, cycle) { ObdParser.tempFrom(it, "410F") } else null
+        val fuel = if (Pid.FUEL_LEVEL in rest) read(0x2F, alive, cycle) { ObdParser.percentFrom(it, "412F") } else null
+        val ambient = if (Pid.AMBIENT in rest) read(0x46, alive, cycle) { ObdParser.tempFrom(it, "4146") } else null
         var ecuVolt: Double? = null
         var volt: Double? = null
+        // Asked of the first plan: with the engine computer silent the adapter's own ATRV still answers.
         if (Pid.VOLTS in plan) {
             // Prefer the ECU's control-module voltage (PID 0142) — it reads the real
             // bus voltage. Many ELM327 clones report a miscalibrated ATRV (e.g. 16.9V
             // when the bus is ~14.5V), so ATRV is only a fallback when 0142 is
             // unsupported (then it is the only request, not a second one each time).
             // The unit's own supply voltage is not mixed in here: it is a source of its own on the bus.
-            ecuVolt = read(0x42, alive, cycle) { ObdParser.parseControlModuleVoltage(it) }
+            ecuVolt = if (Pid.VOLTS !in rest) null else read(0x42, alive, cycle) { ObdParser.parseControlModuleVoltage(it) }
             volt = ecuVolt ?: sendCommand("ATRV")?.let { ObdParser.parseVoltage(it) }
         }
 

@@ -383,7 +383,7 @@ class CarMediaController(private val context: Context) {
     private val stockTick = object : Runnable {
         override fun run() {
             selectActive()
-            if (stockShown != null) main.postDelayed(this, STOCK_TICK_MS)
+            if (stockTicks(stockShown)) main.postDelayed(this, STOCK_TICK_MS)
         }
     }
 
@@ -406,11 +406,12 @@ class CarMediaController(private val context: Context) {
         val state = unitState ?: pkg?.let(HeadUnitMedia::state)
         val was = stockShown
         stockShown = if (state != null) pkg else null
-        if (stockShown != null && was == null) main.postDelayed(stockTick, STOCK_TICK_MS)
-        if (stockShown == null) {
-            if (was != null) main.removeCallbacks(stockTick)
-            return false
+        // Only a player whose state nothing announces is read again each second: the phone and Topway's radio tell their changes.
+        if (stockTicks(stockShown) != stockTicks(was)) {
+            main.removeCallbacks(stockTick)
+            if (stockTicks(stockShown)) main.postDelayed(stockTick, STOCK_TICK_MS)
         }
+        if (stockShown == null) return false
         emptySince = 0L
         main.removeCallbacks(emptyRecheck)
         _mediaState.value = state!!
@@ -678,6 +679,10 @@ class CarMediaController(private val context: Context) {
  * The artist line of a tile that gives the station its own line above the song: without the
  * station again. On a radio's own text the artist field is the station, and the line stays empty.
  */
+/** Whether the head unit player [shown] has to be read again every second: its play state is a property nothing announces. */
+internal fun stockTicks(shown: String?): Boolean =
+    shown != null && shown != HeadUnitMedia.PHONE && shown != HeadUnitMedia.TOPWAY_RADIO
+
 /** Whether the unit's session names the track the linked phone plays. */
 internal fun sameTrack(phoneTitle: String?, sessionTitle: String?): Boolean =
     !phoneTitle.isNullOrBlank() && phoneTitle.trim().equals(sessionTitle?.trim(), ignoreCase = true)

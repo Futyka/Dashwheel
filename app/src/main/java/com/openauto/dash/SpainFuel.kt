@@ -28,7 +28,14 @@ object SpainFuel {
      * named by their sign ("Rótulo"). Coordinates and prices come with a
      * decimal comma; an empty price means the grade is not sold there.
      */
-    fun parse(json: String, lat: Double, lng: Double): List<FuelStation> {
+    fun parse(json: String, lat: Double, lng: Double): List<FuelStation> = near(parseAll(json), lat, lng)
+
+    /** Those of [stations] within [FuelPrices.RADIUS_KM] of the car. */
+    fun near(stations: List<FuelStation>, lat: Double, lng: Double): List<FuelStation> =
+        stations.filter { it.distanceKm(lat, lng) <= FuelPrices.RADIUS_KM }
+
+    /** Every station of the answer, the whole province: kept by [FuelPriceRepo] so a move asks the feed nothing. */
+    fun parseAll(json: String): List<FuelStation> {
         val list = JSONObject(json).optJSONArray("ListaEESSPrecio") ?: return emptyList()
         return (0 until list.length()).mapNotNull { i ->
             val s = list.optJSONObject(i) ?: return@mapNotNull null
@@ -43,7 +50,7 @@ object SpainFuel {
                 lat = sLat, lng = sLng,
                 prices = prices,
                 name = FuelPrices.tidy(s.optString("Rótulo"))
-            ).takeIf { it.distanceKm(lat, lng) <= FuelPrices.RADIUS_KM }
+            )
         }
     }
 

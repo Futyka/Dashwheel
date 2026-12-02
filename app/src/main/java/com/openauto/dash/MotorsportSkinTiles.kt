@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LongState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -114,6 +115,8 @@ private const val REV_BLOCKS = 14
 internal fun MsDriverDisplay(env: SkinTileEnv) {
     val speed = rememberSpeedKmh()
     val gear = rememberGear()
+    // The reading changes with every rev sample: the tile follows the gear alone, the revs are read where they show.
+    val gearNow by remember(gear) { derivedStateOf { gear.value.gear } }
     val vs = rememberVsUsual()
     val idle = env.obdConnection.isIdle
     val obd = env.obdConnection == ObdConnectionState.CONNECTED
@@ -133,13 +136,13 @@ internal fun MsDriverDisplay(env: SkinTileEnv) {
         val tall = h > w * 1.15f
         if (tall) {
             Column(Modifier.fillMaxSize().padding(pad)) {
-                LcdGear(gear.value.gear, Modifier.fillMaxWidth().weight(0.44f))
+                LcdGear(gearNow, Modifier.fillMaxWidth().weight(0.44f))
                 Spacer(Modifier.height(pad))
                 SpeedBlock(speed, obd, gear, redline, vs, idle, Modifier.fillMaxWidth().weight(0.56f))
             }
         } else {
             Row(Modifier.fillMaxSize().padding(pad)) {
-                LcdGear(gear.value.gear, Modifier.fillMaxHeight().width((w - pad * 2) * 0.42f))
+                LcdGear(gearNow, Modifier.fillMaxHeight().width((w - pad * 2) * 0.42f))
                 Spacer(Modifier.width(pad))
                 SpeedBlock(speed, obd, gear, redline, vs, idle, Modifier.weight(1f).fillMaxHeight())
             }
@@ -270,8 +273,7 @@ private fun SpeedBlock(speed: Int?, obd: Boolean, gear: State<GearReading>, redl
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                         MsText(stringResource(R.string.skin_motorsport_rpm_caps), msCaps(fixedSp(capsSp)))
                         Spacer(Modifier.weight(1f))
-                        val rpm = gear.value.rpm
-                        MsText(rpm?.toString() ?: "----", msHero(fixedSp(capsSp * 1.45f), if (rpm != null) DashColors.TextPrimary else DashColors.Muted))
+                        RevsReadout(gear, capsSp * 1.45f)
                     }
                     Spacer(Modifier.height(6.dp))
                     // The last blocks past 78 % of the red line are red (the red line itself ends the bar).
@@ -285,6 +287,13 @@ private fun SpeedBlock(speed: Int?, obd: Boolean, gear: State<GearReading>, redl
             if (showVs) VsUsualBox(vs, Modifier.fillMaxWidth().height(vsH.dp))
         }
     }
+}
+
+/** The revs in figures, following the reading in its own scope: the rest of the tile is not composed again for them. */
+@Composable
+private fun RevsReadout(gear: State<GearReading>, sizeDp: Float) {
+    val rpm = gear.value.rpm
+    MsText(rpm?.toString() ?: "----", msHero(fixedSp(sizeDp), if (rpm != null) DashColors.TextPrimary else DashColors.Muted))
 }
 
 /** "VS USUAL" over the gap in minutes: green when this drive is quicker, plain when slower. */
@@ -418,7 +427,8 @@ internal fun MsTelemetry(env: SkinTileEnv) {
     val batt = stringResource(R.string.skin_motorsport_batt_caps)
     val air = stringResource(R.string.skin_motorsport_air_caps)
     val load = stringResource(R.string.skin_motorsport_load_caps)
-    val coolantC = g.coolantTempC?.takeIf { it > 0 }
+    // A gauge the car does not answer is null already: 0 °C and below are readings (a frosty start).
+    val coolantC = g.coolantTempC
     val voltage = g.voltage?.takeIf { it > 0.0 }
     val coolant = coolantC?.let { "${units.temp(it)}°" }
     val volts = voltage?.let { String.format(Locale.getDefault(), "%.1f V", it) }
@@ -1526,7 +1536,7 @@ internal fun MsPitBoard(item: DashboardItem, env: SkinTileEnv) {
                 if (low) {
                     MsText(stringResource(R.string.skin_motorsport_box_box_caps), msCaps(fixedSp(footSp), DashColors.Warning, FontWeight.ExtraBold))
                 } else {
-                    val litres = String.format(Locale.getDefault(), "%.0f L", fuel.liters)
+                    val litres = units.volumeText(fuel.liters)
                     MsText("$litres$DOT${units.economyText(fuel.avgUse)}", msBody(fixedSp(footSp), DashColors.TextSecondary))
                 }
             }

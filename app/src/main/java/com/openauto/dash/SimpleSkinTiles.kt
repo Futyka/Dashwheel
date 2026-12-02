@@ -638,7 +638,7 @@ private fun RangePane(fuel: FuelInfo, doors: McuReader.DoorState?, editing: Bool
             }
             FuelBar(fuel.percent / 100f, if (low) DashColors.Warning else DashColors.Good, Modifier.fillMaxWidth().height(barH))
             SimpleLine(
-                String.format(Locale.getDefault(), "%s%d %%$DOT%.0f L", if (fuel.percentEstimated) "≈ " else "", fuel.percent, fuel.liters),
+                (if (fuel.percentEstimated) "≈ " else "") + "${fuel.percent} %$DOT${units.volumeText(fuel.liters)}",
                 simpleText(lineSize, if (low) DashColors.Warning else DashColors.TextSecondary)
             )
         }

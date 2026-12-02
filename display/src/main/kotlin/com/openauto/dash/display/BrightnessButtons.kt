@@ -62,7 +62,12 @@ class BrightnessButtons(
     private var wanted: Int? = null
     /** The next wish starts the long way, whatever level was counted to. */
     private var startOver = false
-    private var worker: Thread? = null
+    /**
+     * A worker is taking the wishes, by its own word under [lock]. Asking the thread
+     * whether it was alive lost a wish made between its last look and its end: it
+     * looked alive, no other was started, and the level stayed where it was.
+     */
+    private var working = false
 
     /** The level last set, or null until the first one since the start. */
     @Volatile var level: Int? = null
@@ -84,19 +89,26 @@ class BrightnessButtons(
         synchronized(lock) {
             wanted = target.coerceIn(DisplayBrightness.MIN, DisplayBrightness.MAX)
             if (fresh) startOver = true
-            else if (level == null && from != null && worker?.isAlive != true) level = from.coerceIn(DisplayBrightness.MIN, DisplayBrightness.MAX)
-            if (worker?.isAlive == true) return
-            worker = Thread({ work() }, "display-brightness").apply { isDaemon = true; start() }
+            else if (level == null && from != null && !working) level = from.coerceIn(DisplayBrightness.MIN, DisplayBrightness.MAX)
+            if (working) return
+            working = true
+            Thread({ work() }, "display-brightness").apply { isDaemon = true; start() }
         }
     }
 
     private fun work() {
-        while (true) {
-            val target = synchronized(lock) {
-                if (startOver) { level = null; startOver = false }
-                wanted.also { wanted = null }
-            } ?: return
-            apply(target)
+        try {
+            while (true) {
+                val target = synchronized(lock) {
+                    if (startOver) { level = null; startOver = false }
+                    wanted.also { wanted = null; if (it == null) working = false }
+                } ?: return
+                apply(target)
+            }
+        } catch (e: Throwable) {
+            // The buttons threw: the next wish must find no worker, and start one.
+            synchronized(lock) { working = false }
+            throw e
         }
     }
 

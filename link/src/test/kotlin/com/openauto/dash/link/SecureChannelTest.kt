@@ -214,6 +214,43 @@ class SecureChannelTest {
     }
 
     @Test
+    fun aFrameIsOneWriteItsLengthThenItsBytes() {
+        // Each write is a packet on the display's socket: the length must not go ahead on its own.
+        val writes = mutableListOf<ByteArray>()
+        val counting = { out: java.io.OutputStream ->
+            object : java.io.OutputStream() {
+                override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    synchronized(writes) { writes += b.copyOfRange(off, off + len) }
+                    out.write(b, off, len)
+                }
+                override fun flush() = out.flush()
+            }
+        }
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            val phoneSide = phone(server) { if (it == offer.id) offer.secret else null }
+            val s = Socket(InetAddress.getLoopbackAddress(), server.localPort)
+            s.soTimeout = 5_000
+            val unit = SecureChannel.client(s.getInputStream(), counting(s.getOutputStream()), offer.id, offer.secret, onClose = s::close)
+            val phone = phoneSide.get(5, TimeUnit.SECONDS)
+            // The handshake: the hello, then the proof, a write each.
+            assertEquals(2, writes.size)
+            writes.clear()
+
+            unit.send(Ping)
+            unit.sendBinary(ByteArray(3_000) { it.toByte() })
+            assertEquals(2, writes.size)
+            for (frame in writes) assertEquals(frame.size - 4, java.nio.ByteBuffer.wrap(frame).int)
+            // And the other side reads them as before.
+            assertEquals(Ping, phone.receive())
+            val raw = phone.receiveAny() as Incoming.Binary
+            assertTrue(ByteArray(3_000) { it.toByte() }.contentEquals(raw.bytes))
+            unit.close()
+            phone.close()
+        }
+    }
+
+    @Test
     fun piecesKeepEveryByteInOrder() {
         val writes = mutableListOf<Int>()
         val sink = object : java.io.ByteArrayOutputStream() {

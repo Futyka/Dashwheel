@@ -27,11 +27,25 @@ permissions:
 
 jobs:
   checks:
-    name: Lint and unit tests
+    name: Lint and unit tests (${{ matrix.edition }})
     # A pull request from a branch of this repository is already checked by its
     # push; only a fork's pull request has nothing else running for it.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
+    # Both editions are linted and tested; see Edition.kt. Each has a machine
+    # of its own: one after the other on one machine they took 13 minutes
+    # before anything was built, side by side the slower one's 8. (Compiling
+    # both flavors in one Gradle run has crashed the Kotlin compiler anyway.)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: github
+            lint: ':app:lintGithubDebug :companion:lintGithubDebug'
+            tests: ':app:testGithubDebugUnitTest :companion:testGithubDebugUnitTest :link:test :display:test :unitproto:test :roadreplay:test'
+          - edition: play
+            lint: ':app:lintPlayDebug :companion:lintPlayDebug'
+            tests: ':app:testPlayDebugUnitTest'
 
     steps:
       - name: Checkout repository
@@ -55,29 +69,20 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
-      # Both editions are linted and tested; see Edition.kt. Each flavor gets
-      # its own Gradle invocation (compiling both in one run has crashed the
-      # Kotlin compiler).
-      - name: Android Lint, GitHub edition
-        run: ./gradlew :app:lintGithubDebug :companion:lintGithubDebug --stacktrace
+      - name: Android Lint
+        run: ./gradlew ${{ matrix.lint }} --stacktrace
 
-      - name: Android Lint, Play edition
-        run: ./gradlew :app:lintPlayDebug :companion:lintPlayDebug --stacktrace
-
-      - name: Unit tests, GitHub edition
-        run: ./gradlew :app:testGithubDebugUnitTest :companion:testGithubDebugUnitTest :link:test :display:test :unitproto:test :roadreplay:test --stacktrace
-
-      - name: Unit tests, Play edition
-        run: ./gradlew :app:testPlayDebugUnitTest --stacktrace
+      - name: Unit tests
+        run: ./gradlew ${{ matrix.tests }} --stacktrace
 
       - name: Upload lint report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lint-report
+          name: lint-report-${{ matrix.edition }}
           path: |
-            app/build/reports/lint-results-githubDebug.html
-            app/build/reports/lint-results-playDebug.html
+            app/build/reports/lint-results-*.html
+            companion/build/reports/lint-results-*.html
           if-no-files-found: ignore
 
   debug-build:
@@ -116,14 +121,28 @@ jobs:
             companion/build/outputs/apk/github/debug/*.apk
           if-no-files-found: error
 
-  release:
-    name: Signed build and release
+  # The two editions are built side by side, each on a machine of its own (one
+  # after the other they took ten minutes), and published by a job of its own
+  # (release, below) once both are there. The machines that hold the signing
+  # key and run Gradle can then only read the repository; the one that can
+  # write to it runs no build.
+  build:
+    name: Signed build (${{ matrix.edition }})
     if: ${{ github.event_name != 'pull_request' }}
     needs: checks
     runs-on: ubuntu-latest
-    # Needed so the build can publish a GitHub Release with the APK.
-    permissions:
-      contents: write
+    strategy:
+      matrix:
+        include:
+          # The GitHub edition ships as an APK the in-app updater installs; the
+          # Google Play edition as an App Bundle to upload to the Play Console,
+          # with a test APK for sideloading (see Edition.kt).
+          - edition: github
+            tasks: ':app:assembleGithubRelease :companion:assembleGithubRelease'
+          - edition: play
+            tasks: ':app:bundlePlayRelease :app:assemblePlayRelease :companion:bundlePlayRelease'
+    outputs:
+      version: ${{ steps.version.outputs.name }}
 
     steps:
       - name: Checkout repository
@@ -140,6 +159,7 @@ jobs:
       # last run-number build (v1.0.662). Renaming or recreating this workflow
       # changes nothing; only rewriting main's history could lower it.
       - name: Work out the version
+        id: version
         run: |
           # A branch counts only up to where it left main: its test build then
           # carries a number the next build of main (one more commit) beats, so
@@ -154,6 +174,7 @@ jobs:
           code=$(( $(git rev-list --count --first-parent "$base") + 200 ))
           echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
           echo "VERSION_NAME=1.0.$code" >> "$GITHUB_ENV"
+          echo "name=1.0.$code" >> "$GITHUB_OUTPUT"
           echo "Version 1.0.$code"
 
       - name: Set up JDK 21
@@ -190,44 +211,27 @@ jobs:
             exit 1
           fi
 
-      # Two editions from one code base (see Edition.kt): the GitHub edition
-      # ships as an APK the in-app updater installs; the Google Play edition
-      # ships as an App Bundle to upload to the Play Console, with a test APK
-      # for sideloading. Each edition is built in its own Gradle invocation:
-      # compiling both flavors in one run has crashed the Kotlin compiler.
-      - name: Build the GitHub edition
+      - name: Build the ${{ matrix.edition }} edition
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleGithubRelease :companion:assembleGithubRelease --stacktrace
-
-      - name: Build the Google Play edition
-        env:
-          KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:bundlePlayRelease :app:assemblePlayRelease :companion:bundlePlayRelease --stacktrace
+        run: ./gradlew ${{ matrix.tasks }} --stacktrace
 
       # The launcher ships as Dashwheel-<version>.apk (the in-app updater takes
       # any .apk but the companion). The phone companion app ships in the same
       # release, under the name the launcher's pairing screen links to (and its
       # updater skips).
-      # The Play edition (bundles and APK) is a workflow artifact only, never a
-      # release asset: the updater takes the first launcher .apk of a release,
-      # and the bundles are for the Play Console, not for drivers.
-      - name: Name the outputs
+      - name: Name the outputs (GitHub edition)
+        if: ${{ matrix.edition == 'github' }}
         run: |
           v=$VERSION_NAME
           cp app/build/outputs/apk/github/release/app-github-release.apk "Dashwheel-$v.apk"
           cp companion/build/outputs/apk/github/release/companion-github-release.apk dashwheel-companion.apk
-          cp app/build/outputs/bundle/playRelease/app-play-release.aab "Dashwheel-$v-play.aab"
-          cp app/build/outputs/apk/play/release/app-play-release.apk "Dashwheel-$v-play.apk"
-          cp companion/build/outputs/bundle/playRelease/companion-play-release.aab dashwheel-companion-play.aab
 
       - name: Upload APK artifact
+        if: ${{ matrix.edition == 'github' }}
         uses: actions/upload-artifact@v4
         with:
           name: openauto-dash-apk
@@ -236,7 +240,19 @@ jobs:
             dashwheel-companion.apk
           if-no-files-found: error
 
+      # The Play edition (bundles and APK) is a workflow artifact only, never a
+      # release asset: the updater takes the first launcher .apk of a release,
+      # and the bundles are for the Play Console, not for drivers.
+      - name: Name the outputs (Play edition)
+        if: ${{ matrix.edition == 'play' }}
+        run: |
+          v=$VERSION_NAME
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab "Dashwheel-$v-play.aab"
+          cp app/build/outputs/apk/play/release/app-play-release.apk "Dashwheel-$v-play.apk"
+          cp companion/build/outputs/bundle/playRelease/companion-play-release.aab dashwheel-companion-play.aab
+
       - name: Upload Play edition artifact
+        if: ${{ matrix.edition == 'play' }}
         uses: actions/upload-artifact@v4
         with:
           name: dashwheel-play
@@ -245,6 +261,32 @@ jobs:
             Dashwheel-${{ env.VERSION_NAME }}-play.apk
             dashwheel-companion-play.aab
           if-no-files-found: error
+
+  # Nothing is published unless both editions built.
+  release:
+    name: Release
+    if: ${{ github.event_name == 'push' || github.ref == 'refs/heads/main' }}
+    needs: build
+    runs-on: ubuntu-latest
+    # Needed to publish a GitHub Release with the APK.
+    permissions:
+      contents: write
+    env:
+      VERSION_NAME: ${{ needs.build.outputs.version }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # Full history and tags: the release notes list every commit since
+          # the previous release.
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Fetch the signed APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: openauto-dash-apk
 
       # Readable changelog: one section per commit since the previous build of
       # main (beta or stable), using the commit subject as the heading and its

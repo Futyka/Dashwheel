@@ -115,7 +115,8 @@ private class Motion {
 /** The drawn road for [view], with the speed large over it. */
 @Composable
 internal fun RoadDrawn(view: RoadView, modifier: Modifier = Modifier) {
-    val now by produceState(0L) { while (true) withFrameNanos { value = it } }
+    // 30 pictures a second, as the 3D road ([DrawnScene]): light on a phone that is also filming and looking.
+    val now by produceState(0L) { while (true) withFrameNanos { if (it - value >= 33_000_000L) value = it } }
     val motion = remember { Motion() }
     val measurer = rememberTextMeasurer()
     val distance = view.lead?.let { stringResource(R.string.road_lead_m, it.distanceM.roundToInt()) }

@@ -954,7 +954,7 @@ private fun SpRange(item: DashboardItem, env: SkinTileEnv) {
             if (showLine) {
                 Spacer(Modifier.height(8.dp))
                 SpLine(
-                    String.format(Locale.getDefault(), "%s%.0f L", if (fuel.percentEstimated) "≈ " else "", fuel.liters),
+                    (if (fuel.percentEstimated) "≈ " else "") + units.volumeText(fuel.liters),
                     spText(lineSize, DashColors.TextSecondary)
                 )
             }

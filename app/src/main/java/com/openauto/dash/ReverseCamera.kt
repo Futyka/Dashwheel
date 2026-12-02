@@ -356,6 +356,8 @@ internal object ReverseCamera {
             // The driver's front camera setting is never left off, nor the flag while still reversing:
             // the stop may have run out of time with the flag already cleared, and the ROM app ignores a start without it ([fail]).
             withContext(NonCancellable) {
+                // Reverse ended while this stop was still starting: the flag is no longer ours to hold off.
+                if (!reversingNow()) flagHeldOff = false
                 val back = after.back + if (reversingNow()) listOf("setprop sys.qf.backcar_state true") else emptyList()
                 if (back.isNotEmpty()) runCatching { DockShell.shell(context, back.joinToString("; ")) }
                     .onSuccess { flagHeldOff = false }

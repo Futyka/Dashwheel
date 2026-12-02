@@ -2,6 +2,7 @@ package com.openauto.dash
 
 import android.content.Context
 import android.location.Location
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -110,12 +111,39 @@ internal object ShadowRoute {
         // fix a second cancelled a request inside collectLatest before any router
         // answered, so a slow answer never landed. Its answer is taken at the next fix.
         var request: Deferred<Plan?>? = null
-        val dest = resolve(target) ?: run {
+        if ((target.lat == null || target.lng == null) && target.query.isNullOrBlank()) {
             Log.i(TAG, "no position for ${target.name}: no shadow route")
             return@coroutineScope
         }
+        // Looked up beside the fixes too, and again after a failure: a lookup made once, before the
+        // hotspot was up, left the whole trip without a route.
+        var dest: Point? = null
+        var lookup: Deferred<Point?>? = null
+        var lastLookup = 0L
+        var lookupFailures = 0
+        // The car reached the destination: nothing more is asked or shown for it. The collector itself
+        // only ends when the navigation app does, and until then a car driving on (to park) left the
+        // old line and was given a new route back to where it had just been.
+        var arrived = false
         LocationFeed.location.filterNotNull().collect { here ->
-            val now = System.currentTimeMillis()
+            if (arrived) return@collect
+            // A clock that only goes forward: GPS sets the unit's time mid-drive, which held every request off or fired them at once.
+            val now = SystemClock.elapsedRealtime()
+            if (dest == null) {
+                lookup?.takeIf { it.isCompleted }?.let { done ->
+                    lookup = null
+                    dest = runCatching { done.getCompleted() }.getOrNull()
+                    if (dest == null) {
+                        lookupFailures++
+                        Log.i(TAG, "no position for ${target.name} yet")
+                    }
+                }
+                if (dest == null && lookup == null && (lastLookup == 0L || now - lastLookup > Backoff.doubling(REROUTE_GAP_MS, REROUTE_GAP_MAX_MS, lookupFailures))) {
+                    lastLookup = now
+                    lookup = async { resolve(target) }
+                }
+            }
+            val to = dest ?: return@collect
             request?.takeIf { it.isCompleted }?.let { done ->
                 request = null
                 val fresh = runCatching { done.getCompleted() }.getOrNull()
@@ -133,15 +161,18 @@ internal object ShadowRoute {
             val off = fix != null && fix.offM > OFF_ROUTE_M
             if (off) { if (offSince == 0L) offSince = now } else offSince = 0L
             val stale = off && now - offSince > OFF_ROUTE_MS
-            if ((current == null || stale) && request == null && now - lastRequest > Backoff.doubling(REROUTE_GAP_MS, REROUTE_GAP_MAX_MS, failures)) {
+            if ((current == null || stale) && request == null && (lastRequest == 0L || now - lastRequest > Backoff.doubling(REROUTE_GAP_MS, REROUTE_GAP_MAX_MS, failures))) {
                 lastRequest = now
-                request = async(Dispatchers.IO) { runCatching { plan(context, here, dest) }.onFailure { Log.w(TAG, "no route: ${it.message}") }.getOrNull() }
+                request = async(Dispatchers.IO) { runCatching { plan(context, here, to) }.onFailure { Log.w(TAG, "no route: ${it.message}") }.getOrNull() }
             }
             val p = plan ?: return@collect
             val at = p.progress.locate(here.latitude, here.longitude)
             if (p.progress.lengthM - at.alongM < ARRIVED_M && at.offM < OFF_ROUTE_M) {
                 Log.i(TAG, "arrived at ${target.name}")
                 request?.cancel()
+                request = null
+                plan = null
+                arrived = true
                 activeTarget = null
                 clear()
                 return@collect
@@ -249,16 +280,17 @@ internal class RouteProgress(val points: List<Pair<Double, Double>>) {
             val dy = ys[i] - ay
             val len2 = dx * dx + dy * dy
             if (len2 == 0.0) continue
-            val road = Math.toDegrees(Math.atan2(dx, dy)).toFloat().mod(360f)
-            if (headingDeg != null && Math.abs((road - headingDeg + 540f).mod(360f) - 180f) > SNAP_TURN_DEG) continue
             val t = (((px - ax) * dx + (py - ay) * dy) / len2).coerceIn(0.0, 1.0)
             val cx = ax + t * dx
             val cy = ay + t * dy
             val off = Math.hypot(px - cx, py - cy)
-            if (off <= bestOff) {
-                bestOff = off
-                best = Snapped(cy / kLat, cx / kLon, road)
-            }
+            // The distance first: the road's heading (an arc tangent) only for the few pieces near enough,
+            // not for every piece of a long route at every fix.
+            if (off > bestOff) continue
+            val road = Math.toDegrees(Math.atan2(dx, dy)).toFloat().mod(360f)
+            if (headingDeg != null && Math.abs((road - headingDeg + 540f).mod(360f) - 180f) > SNAP_TURN_DEG) continue
+            bestOff = off
+            best = Snapped(cy / kLat, cx / kLon, road)
         }
         return best
     }

@@ -54,6 +54,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /*
@@ -385,11 +386,17 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
             }
         }
         toolkit.connect()
-        watch()
+        watchJob?.cancel()
+        watchJob = watch()
     }
+
+    /** The watcher: it waits on the driver's choice, so it is ended by hand, not by its loop coming round. */
+    private var watchJob: kotlinx.coroutines.Job? = null
 
     override fun stop() {
         onKey = null
+        watchJob?.cancel()
+        watchJob = null
         toolkit.feed.post { release() }
     }
 
@@ -436,7 +443,13 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
         takeJob = scope.launch {
             if (carPlay()) return@launch
             val was = SysProps.get(FytProtocol.PROP_CARLINK_TYPE).orEmpty()
-            if (was == FytProtocol.CARLINK_TAKE_KEYS) { _listening.value = true; Log.i(TAG, "the unit's keys were already ours"); return@launch }
+            if (was == FytProtocol.CARLINK_TAKE_KEYS) {
+                // Taken by the process before this one (sys.* outlives it): what was there then is not known, the firmware's 0 is given back.
+                if (previousType == null) previousType = "0"
+                _listening.value = true
+                Log.i(TAG, "the unit's keys were already ours")
+                return@launch
+            }
             // sys.* is gone after every reboot, and the root shell may not be up yet at boot: a few tries.
             repeat(TAKE_TRIES) { attempt ->
                 val out = runCatching { DockShell.shell(app, "setprop ${FytProtocol.PROP_CARLINK_TYPE} ${FytProtocol.CARLINK_TAKE_KEYS}") }
@@ -472,6 +485,8 @@ internal class FytKeys(private val app: Context, private val toolkit: FytToolkit
      */
     private fun watch() = scope.launch {
         while (onKey != null) {
+            // Not wanted (the usual case): nothing to look at each second, the next look waits for the driver's choice.
+            _taking.first { it }
             delay(WATCH_MS)
             if (!_taking.value || takeJob?.isActive == true) continue
             if (failedAt != 0L && SystemClock.elapsedRealtime() - failedAt < FAILED_WAIT_MS) continue
@@ -546,7 +561,8 @@ internal class FytPhone(private val toolkit: FytToolkit) : PhoneBridge {
     private val _call = MutableStateFlow<PhoneCall?>(null)
     override val call: StateFlow<PhoneCall?> = _call
 
-    private var module: FytToolkit.FytModule? = null
+    /** Written on the feed thread, looked at by [dial] on the caller's. */
+    @Volatile private var module: FytToolkit.FytModule? = null
     @Volatile private var phoneName: String? = null
     private var started = false
 
@@ -595,9 +611,10 @@ internal class FytPhone(private val toolkit: FytToolkit) : PhoneBridge {
 
     /** The number as strs[0] of [FytBt.C_DIAL], the way fyt-dialer places a call. */
     override fun dial(number: String): Boolean {
-        val placed = module?.cmd(FytBt.C_DIAL, strs = arrayOf<String?>(number)) == true
-        if (placed) UnitPlatform.markUsed(Cap.PHONE_BRIDGE)
-        return placed
+        val m = module ?: return false
+        // Tapped on the main thread, like the three above: the binder call is made on the feed thread.
+        toolkit.feed.post { if (m.cmd(FytBt.C_DIAL, strs = arrayOf<String?>(number))) UnitPlatform.markUsed(Cap.PHONE_BRIDGE) }
+        return true
     }
 
     companion object {

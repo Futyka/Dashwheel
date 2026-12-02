@@ -36,6 +36,14 @@ class QuickSwitchStoreTest {
     }
 
     @Test
+    fun aListChosenBeforeQuietGetsItOnce() {
+        val old = setOf(QuickSwitch.MUTE, QuickSwitch.WIFI)
+        assertEquals(old + QuickSwitch.QUIET, QuickSwitchStore.withQuietOnce(old, alreadyAdded = false))
+        // Taken out by the driver afterwards: it stays out.
+        assertEquals(old, QuickSwitchStore.withQuietOnce(old, alreadyAdded = true))
+    }
+
+    @Test
     fun screenOffNeedsTheQfFirmwareAndAShell() {
         assertTrue(QuickSwitch.SCREEN_OFF in QuickSwitchStore.available(qf = true, shell = true, telephony = false))
         assertFalse(QuickSwitch.SCREEN_OFF in QuickSwitchStore.available(qf = true, shell = false, telephony = false))

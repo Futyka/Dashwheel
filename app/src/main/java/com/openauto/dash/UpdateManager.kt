@@ -108,6 +108,10 @@ class UpdateManager(private val context: Context) {
         if (keep is UpdateStatus.Downloading || keep is UpdateStatus.Ready || keep is UpdateStatus.Installing) return
         _status.value = UpdateStatus.Checking
         val info = withContext(Dispatchers.IO) { fetchLatestRelease() }
+        // Another check ended while this one waited on GitHub and its download has begun (or is done):
+        // this answer would write "available" over the percentage.
+        val now = _status.value
+        if (now is UpdateStatus.Downloading || now is UpdateStatus.Ready || now is UpdateStatus.Installing) return
         val downloaded = info?.let { downloadedFile(it) }
         if (info != null && info.buildNumber <= currentVersionCode) withContext(Dispatchers.IO) { forgetDownloads() }
         _status.value = when {
@@ -141,7 +145,7 @@ class UpdateManager(private val context: Context) {
     private fun fetchLatestRelease(): UpdateInfo? {
         val base = "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases"
         if (!beta(context)) return fetchJson("$base/latest")?.let { runCatching { releaseInfo(JSONObject(it)) }.getOrNull() }
-        val list = fetchJson("$base?per_page=30")?.let { runCatching { org.json.JSONArray(it) }.getOrNull() } ?: return null
+        val list = fetchJson("$base?per_page=100")?.let { runCatching { org.json.JSONArray(it) }.getOrNull() } ?: return null
         return (0 until list.length())
             .mapNotNull { list.optJSONObject(it) }
             .filter { !it.optBoolean("draft") && isMainTag(it.optString("tag_name")) }
@@ -168,7 +172,7 @@ class UpdateManager(private val context: Context) {
     suspend fun previousReleases(): List<UpdateInfo> = withContext(Dispatchers.IO) {
         if (Edition.play) return@withContext emptyList()
         val base = "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases"
-        val list = fetchJson("$base?per_page=30")?.let { runCatching { org.json.JSONArray(it) }.getOrNull() } ?: return@withContext emptyList()
+        val list = fetchJson("$base?per_page=100")?.let { runCatching { org.json.JSONArray(it) }.getOrNull() } ?: return@withContext emptyList()
         val beta = beta(context)
         (0 until list.length())
             .mapNotNull { list.optJSONObject(it) }
@@ -287,6 +291,12 @@ class UpdateManager(private val context: Context) {
     fun install(file: File) {
         if (Edition.play) return
         val ready = _status.value as? UpdateStatus.Ready
+        // The file went meanwhile ("Previous version" clears the system's downloader, files included):
+        // downloaded again rather than "download failed" on an update that is still there to have.
+        if (ready != null && !file.exists()) {
+            scope.launch { downloadAndInstall(ready.info) }
+            return
+        }
         // The update is on offer again, to try once more, or nothing is if it was lost.
         fun offerAgain() {
             _status.value = ready?.takeIf { it.file.exists() } ?: UpdateStatus.Idle

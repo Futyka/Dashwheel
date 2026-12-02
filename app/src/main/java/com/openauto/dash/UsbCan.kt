@@ -62,6 +62,8 @@ internal object UsbCan {
     private const val READ_POLL_MS = 200
     private const val ANSWER_MS = 600L
     private const val WRITE_MS = 500
+    /** The most the input is read away for before the channel is opened ([openListenOnly]). */
+    private const val DRAIN_MS = 1_000L
 
     /** No frame for this long: open but the bus is quiet (ignition off, or the wrong bit rate). */
     private const val QUIET_MS = 3_000L
@@ -104,6 +106,7 @@ internal object UsbCan {
         listen(context.applicationContext)
     }
 
+    @Synchronized
     fun forget(context: Context) {
         start(context)
         prefs(context).edit().remove(KEY_DEVICE).apply()
@@ -236,9 +239,14 @@ internal object UsbCan {
             }
         } catch (e: IOException) {
             Log.i(TAG, "USB ${adapter.key}: ${e.message}")
-            _state.value = UsbCanState.UNPLUGGED
+            // Not a reader that was told to stop (forgotten, another adapter): its last read failing is not an unplug.
+            if (currentCoroutineContext().isActive && _device.value == adapter.key) _state.value = UsbCanState.UNPLUGGED
         } finally {
-            if (opened) runCatching { port.write(Slcan.CLOSE.toByteArray(), WRITE_MS) }
+            // Its answer is read too: left waiting in the adapter, it was taken for the next open's first answer.
+            if (opened) runCatching {
+                port.write(Slcan.CLOSE.toByteArray(), WRITE_MS)
+                port.read(buffer, READ_POLL_MS)
+            }
             runCatching { port.close() }
         }
     }
@@ -250,7 +258,12 @@ internal object UsbCan {
      */
     private fun openListenOnly(port: UsbSerialPort, lines: SlcanLineReader, buffer: ByteArray, bps: Int): UsbCanState? {
         // Closed first: a channel left open answers the speed with an error. Its answer doesn't matter.
-        command(port, lines, buffer, Slcan.CLOSE)
+        command(port, SlcanLineReader(), buffer, Slcan.CLOSE)
+        // Then whatever is still on its way (frames of a channel left open, an answer nobody read) is read
+        // away, with a reader of its own: taken for the answers below, every one was read a command late
+        // and a good adapter said it could not listen only, until it was plugged in again.
+        val until = SystemClock.elapsedRealtime() + DRAIN_MS
+        while (SystemClock.elapsedRealtime() < until && port.read(buffer, READ_POLL_MS) > 0) Unit
         val speed = Slcan.bitrateCommand(bps) ?: return UsbCanState.NOT_SLCAN
         if (command(port, lines, buffer, speed) != true) return UsbCanState.NOT_SLCAN
         command(port, lines, buffer, Slcan.NO_TIMESTAMPS)

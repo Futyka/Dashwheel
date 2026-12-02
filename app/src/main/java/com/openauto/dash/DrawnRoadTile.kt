@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -66,21 +67,26 @@ internal fun DrawnRoadTile(modifier: Modifier = Modifier) {
             return@Card
         }
         Box(Modifier.fillMaxSize().clipToBounds()) {
+            val path = remember { Path() }
             Canvas(Modifier.fillMaxSize()) {
                 val lead = picture.things.firstOrNull { it.lead }
                 val shown = picture.copy(warning = warning, leadLabel = lead?.let { "${it.z.roundToInt()} m" })
                 for (s in RoadPainter.paint(shown, size.width, size.height, look)) when (s) {
                     is RoadShape.Poly -> {
+                        // One path for every polygon of every repaint, its top and bottom found on the way.
                         val p = s.points
-                        val path = Path().apply {
-                            moveTo(p[0], p[1])
-                            for (i in 2 until p.size step 2) lineTo(p[i], p[i + 1])
-                            close()
+                        var top = p[1]
+                        var bottom = p[1]
+                        path.rewind()
+                        path.moveTo(p[0], p[1])
+                        for (i in 2 until p.size step 2) {
+                            path.lineTo(p[i], p[i + 1])
+                            if (p[i + 1] < top) top = p[i + 1]
+                            if (p[i + 1] > bottom) bottom = p[i + 1]
                         }
-                        if (s.argb == s.argbBelow) drawPath(path, Color(s.argb)) else {
-                            val ys = p.filterIndexed { i, _ -> i % 2 == 1 }
-                            drawPath(path, Brush.verticalGradient(listOf(Color(s.argb), Color(s.argbBelow)), ys.min(), ys.max()))
-                        }
+                        path.close()
+                        if (s.argb == s.argbBelow) drawPath(path, Color(s.argb))
+                        else drawPath(path, Brush.verticalGradient(listOf(Color(s.argb), Color(s.argbBelow)), top, bottom))
                     }
                     is RoadShape.Disc -> {
                         if (s.argb != 0) drawCircle(Color(s.argb), s.r, Offset(s.x, s.y))

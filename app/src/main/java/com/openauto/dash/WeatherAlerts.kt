@@ -84,17 +84,26 @@ internal object WeatherWarnings {
 
     /** "Drôme" and "drome", "Landkreis Kassel" and "Kassel" are the same place. */
     fun normalize(s: String): String =
-        Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase(Locale.ROOT)
-            .replace(Regex("[^a-z0-9]+"), " ").trim()
+        Normalizer.normalize(s, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT)
+            .replace(NOT_ALNUM, " ").trim()
+
+    // Compiled once: normalize() runs for every warning of a country's feed, and for each place name against it.
+    private val MARKS = Regex("\\p{M}")
+    private val NOT_ALNUM = Regex("[^a-z0-9]+")
 
     /** Words areas carry in one list and not the other ("Landkreis" here, "Kreis" there). */
     private val generic = setOf("landkreis", "kreis", "stadt", "kreisfreie", "provincia", "province", "provincie", "departement", "de", "du", "di", "del")
 
     private fun key(s: String): String = normalize(s).split(' ').filter { it !in generic }.joinToString(" ")
 
-    fun inArea(warning: WeatherWarning, places: Collection<String>): Boolean {
+    fun inArea(warning: WeatherWarning, places: Collection<String>): Boolean = inAreaKeys(warning, areaKeys(places))
+
+    /** The [places] as [inAreaKeys] compares them: worked out once for a whole feed, not once per warning. */
+    fun areaKeys(places: Collection<String>): Set<String> = places.mapTo(HashSet()) { key(it) }
+
+    fun inAreaKeys(warning: WeatherWarning, keys: Set<String>): Boolean {
         val a = key(warning.area)
-        return a.isNotEmpty() && places.any { key(it) == a }
+        return a.isNotEmpty() && a in keys
     }
 
     /** MeteoAlarm's feed name for a country (its ISO code), null for one it does not cover. */
@@ -185,9 +194,13 @@ internal object WeatherAlerts {
             }
         }
         fun worst(list: List<WeatherWarning>) = list.sortedByDescending { it.level }.distinctBy { it.hazard to it.area }
-        val now = worst(warnings(hereArea).filter { WeatherWarnings.inArea(it, hereArea.names) })
+        val hereKeys = WeatherWarnings.areaKeys(hereArea.names)
+        val now = worst(warnings(hereArea).filter { WeatherWarnings.inAreaKeys(it, hereKeys) })
         _here.value = now
-        _ahead.value = destArea?.let { a -> worst(warnings(a).filter { WeatherWarnings.inArea(it, a.names) }) }.orEmpty()
+        _ahead.value = destArea?.let { a ->
+            val keys = WeatherWarnings.areaKeys(a.names)
+            worst(warnings(a).filter { WeatherWarnings.inAreaKeys(it, keys) })
+        }.orEmpty()
         val fresh = (now + _ahead.value).filter { it.level >= 2 && markSaid(context, w = it) }
         if (fresh.isEmpty() || !SpokenEvents.isOn(context, SpokenEvent.WEATHER)) return true
         val app = AppLanguage.wrap(context)

@@ -16,7 +16,9 @@ import android.view.PixelCopy
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageView
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
 import kotlin.coroutines.resume
@@ -121,8 +123,13 @@ internal object MainScreenCover {
             (view == null && !capturing).also { if (it) capturing = true }
         }
         if (!first) return
-        val picture = withTimeoutOrNull(COPY_WAIT_MS) { snapshot(act) }
-        onWorker { capturing = false }
+        // A placing cancelled during the copy (its host opened something else) must not leave the claim taken:
+        // every later cover would then find a copy "under way" and show nothing.
+        val picture = try {
+            withTimeoutOrNull(COPY_WAIT_MS) { snapshot(act) }
+        } finally {
+            withContext(NonCancellable) { onWorker { capturing = false } }
+        }
         if (picture == null) {
             Log.w(TAG, "$packageName: no picture of the dashboard in time")
             return

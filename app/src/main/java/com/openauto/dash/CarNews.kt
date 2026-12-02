@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -39,19 +40,29 @@ internal object CarNews {
         if (appContext != null) return
         appContext = context.applicationContext
         scope.launch {
-            combine(Maintenance.state, AiMechanic.state, CarCare.state, battery, SensorWatch.findings) { upkeep, mechanic, care, weak, drifts ->
+            // Only the filter's streak of the car-care state: the whole state changes at every reading
+            // (ten a second with the adapter), and each change built every notice again on the main thread.
+            val streak = CarCare.state.map { it.filter.shortStreak }.distinctUntilChanged()
+            combine(Maintenance.state, AiMechanic.state, streak, battery, SensorWatch.findings) { upkeep, mechanic, shortStreak, weak, drifts ->
                 val res = AppLanguage.wrap(context.applicationContext).resources
                 val now = System.currentTimeMillis()
                 buildList {
                     addAll(upkeepNotices(res, upkeep.statuses(now), now))
-                    faultNotice(res, mechanic.codes, mechanic.diagnosis?.summary, now)?.let(::add)
-                    filterNotice(res, care.filter.shortStreak, now)?.let(::add)
+                    // Once the mechanic has answered, or can't: the notice is sent once per set of codes,
+                    // and one made as the scan ended never carried the summary that came seconds later.
+                    if (faultSettled(mechanic.diagnosis != null, mechanic.note != null)) {
+                        faultNotice(res, mechanic.codes, mechanic.diagnosis?.summary, now)?.let(::add)
+                    }
+                    filterNotice(res, shortStreak, now)?.let(::add)
                     weak?.let(::add)
                     addAll(driftNotices(res, drifts))
                 }
             }.distinctUntilChanged { a, b -> a.map { it.id } == b.map { it.id } }.collect { _notices.value = it }
         }
     }
+
+    /** Whether the fault codes' explanation is in, or known not to come (no key, a refusal): the notice waits for it. */
+    internal fun faultSettled(explained: Boolean, unavailable: Boolean): Boolean = explained || unavailable
 
     /** [AiMechanic]'s live watch found the battery weak with the engine off. */
     fun weakBattery(volts: Double) {

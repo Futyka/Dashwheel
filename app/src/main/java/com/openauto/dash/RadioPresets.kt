@@ -99,10 +99,11 @@ internal object RadioPresets {
     /** The radio's band from its last broadcast: 0..2 FM1..FM3, 3 AM, -1 not heard yet. */
     @Volatile private var band = -1
 
-    fun installed(context: Context): Boolean = isPackageInstalled(context, PACKAGE) || TopwayRadio.present(context)
+    // Asked once per package ([UnitPlatform.hasPackage]): the tile asks at every recomposition.
+    fun installed(context: Context): Boolean = UnitPlatform.hasPackage(context, PACKAGE) || TopwayRadio.present(context)
 
     /** A Topway unit's radio ([TopwayRadio]): its presets and station from the MCU, its buttons through the firmware. */
-    private fun topway(context: Context): Boolean = !isPackageInstalled(context, PACKAGE) && TopwayRadio.present(context)
+    private fun topway(context: Context): Boolean = !UnitPlatform.hasPackage(context, PACKAGE) && TopwayRadio.present(context)
 
     private var topwayFeed: kotlinx.coroutines.Job? = null
 

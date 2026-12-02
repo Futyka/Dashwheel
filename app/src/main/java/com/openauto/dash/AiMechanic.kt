@@ -264,8 +264,10 @@ internal class LiveWatch {
      * A voltage from the adapter's own pin rather than the engine computer
      * ([ObdData.voltageFromEcu]) reads low by a diode's drop, so its limits
      * are [ADAPTER_MARGIN_V] lower: a healthy battery must not sound weak.
+     * [wallNow]: the date for the once-a-day rule ([weakSaidAt]), where [now]
+     * comes from a clock the unit has not set yet ([UnitClock]).
      */
-    fun check(d: ObdData, now: Long, hotC: Int = DEFAULT_HOT_C): Alert? {
+    fun check(d: ObdData, now: Long, hotC: Int = DEFAULT_HOT_C, wallNow: Long = now): Alert? {
         // Timers only count uninterrupted readings; a gap (adapter dropped) restarts them.
         if (lastSample.let { it == null || now - it > GAP_MS }) {
             lowChargeSince = null
@@ -320,10 +322,10 @@ internal class LiveWatch {
         if (v >= BATTERY_CLEAR_V - margin) batteryArmed = true
         if (d.rpm == 0 && v < WEAK_BATTERY_V - margin) {
             val since = weakSince ?: now.also { weakSince = it }
-            val saidToday = weakSaidAt > 0 && now - weakSaidAt in 0 until WEAK_REPEAT_MS
+            val saidToday = weakSaidAt > 0 && wallNow - weakSaidAt in 0 until WEAK_REPEAT_MS
             if (batteryArmed && !saidToday && now - since >= WEAK_BATTERY_MS) {
                 batteryArmed = false
-                weakSaidAt = now
+                weakSaidAt = wallNow
                 return Alert.WEAK_BATTERY
             }
         } else {
@@ -535,7 +537,16 @@ object AiMechanic {
         appContext = context.applicationContext
         CarVoice.setContext(context)
         liveWatch.weakSaidAt = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_WEAK_SAID, 0L)
+        // Read once: [watch] runs ten times a second, and the moment barely moves while the app runs.
+        clockFloor = UnitClock.now(context)
     }
+
+    /**
+     * A moment known to be past when the app started. Many units start with their clock at
+     * 1 January 2025 until GPS sets it: read then, "said today" never held, and a weak battery
+     * was said at every start.
+     */
+    @Volatile private var clockFloor = 0L
 
     private const val KEY_WEAK_SAID = "weak_battery_said_at"
 
@@ -620,7 +631,8 @@ object AiMechanic {
     fun watch(data: ObdData) {
         if (DemoMode.isOn) return
         if (rescan.due(data.rpm, System.currentTimeMillis())) scope.launch { autoScan() }
-        val alert = liveWatch.check(data, System.currentTimeMillis(), CarProfileStore.current.hotC) ?: return
+        val now = System.currentTimeMillis()
+        val alert = liveWatch.check(data, now, CarProfileStore.current.hotC, wallNow = trustedNow(now, clockFloor)) ?: return
         val context = appContext ?: return
         if (alert == LiveWatch.Alert.WEAK_BATTERY) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_WEAK_SAID, liveWatch.weakSaidAt).apply()

@@ -111,6 +111,8 @@ internal class DashboardUiState(
         showTemplates = false
         fillPage = null
         showMoments = false
+        // The bar's settings have no lock of their own, unlike the bar's other sheets (ParkedOnly).
+        barSettings = false
         showSystemDialog = false
         showAddSheet = false
         tileOptions = null

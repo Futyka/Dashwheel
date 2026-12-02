@@ -651,11 +651,14 @@ object DisplayLink {
     private fun holdWifi(context: Context, hold: Boolean) {
         if (hold) {
             if (wifiLock == null) {
+                // Low latency only exists from Android 10: asked for on Android 9, the lock was refused and none was held.
+                @Suppress("DEPRECATION")
+                val mode = if (android.os.Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
                 wifiLock = runCatching {
                     context.getSystemService(WifiManager::class.java)
-                        ?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "dashwheel:display")
+                        ?.createWifiLock(mode, "dashwheel:display")
                         ?.apply { setReferenceCounted(false); acquire() }
-                }.getOrNull()
+                }.onFailure { Log.w(TAG, "no Wi-Fi lock", it) }.getOrNull()
             }
         } else {
             runCatching { wifiLock?.release() }

@@ -74,6 +74,8 @@ internal fun DashShareSheet(
     val dropped = items.count { it is DashboardItem.SystemWidget }
 
     var typed by remember { mutableStateOf(incoming.orEmpty()) }
+    // A code that arrives while the sheet is open shows too: closing the sheet would have dropped it unseen.
+    LaunchedEffect(incoming) { incoming?.let { typed = it } }
     val shared = remember(typed) { DashShare.decode(typed) }
     var takeLook by remember { mutableStateOf(true) }
 

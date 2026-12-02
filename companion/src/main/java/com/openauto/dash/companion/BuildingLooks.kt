@@ -69,7 +69,32 @@ internal object BuildingWalls {
             width[id] = p.getFloat(id.toString(), 0f)
         }
         dir = d
+        io.execute { prune(d, p) }
     }
+
+    /** Keeps the [MAX_PHOTOS] photos taken last: every wall ever passed was kept for ever, a few kB each. */
+    private fun prune(d: File, p: SharedPreferences) {
+        runCatching {
+            val files = d.listFiles().orEmpty()
+            if (files.size <= MAX_PHOTOS) return
+            val edit = p.edit()
+            for (f in files.sortedBy { it.lastModified() }.take(files.size - MAX_PHOTOS)) {
+                val parts = f.name.removeSuffix(".jpg").split('_')
+                val id = parts.getOrNull(0)?.toLongOrNull()
+                synchronized(this) {
+                    // Not one photographed again since the listing.
+                    if (id != null && wall[id] == parts.getOrNull(1)?.toIntOrNull()) {
+                        wall.remove(id); width.remove(id); cache.remove(id)
+                        edit.remove(id.toString())
+                    }
+                }
+                f.delete()
+            }
+            edit.apply()
+        }
+    }
+
+    private const val MAX_PHOTOS = 3000
 
     @Synchronized
     fun wallOf(id: Long): Int = wall[id] ?: -1
@@ -142,7 +167,8 @@ internal object RoadLanes {
     fun learned(key: String, left: Int, right: Int) {
         val v = left * 4 + right
         // More lanes than known: kept at once. Fewer: only what the learner still holds after its long fade.
-        if (known[key] == v) return
+        // Nothing learned of a stretch not known is nothing to keep: a line was written for every 100 m driven.
+        if ((known[key] ?: 0) == v) return
         known[key] = v
         prefs?.edit()?.putInt(key, v)?.apply()
     }

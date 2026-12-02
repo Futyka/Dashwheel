@@ -77,7 +77,6 @@ internal fun HeadsUpMedia(env: SkinTileEnv) {
     val access = env.hasMediaAccess
     val context = env.context
     val hasTrack = ms.hasMedia && ms.title.isNotBlank()
-    val fraction = if (access && ms.durationMs > 0L) rememberMediaFraction(ms, env.mediaController) else 0f
     val halo = headsUpHalo()
     BoxWithConstraints(
         modifier = Modifier
@@ -88,7 +87,7 @@ internal fun HeadsUpMedia(env: SkinTileEnv) {
         val disc = min(maxHeight, maxWidth * 0.42f).coerceIn(DISC_MIN, DISC_MAX)
         val wide = maxWidth - disc >= 300.dp
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Disc(ms.artwork, fraction, disc)
+            Disc(ms, env.mediaController, access, disc)
             Spacer(Modifier.width(20.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 val title = when {
@@ -124,9 +123,14 @@ internal fun HeadsUpMedia(env: SkinTileEnv) {
     }
 }
 
-/** The cover cut round inside its progress ring, with a hole at the centre like a record's. */
+/**
+ * The cover cut round inside its progress ring, with a hole at the centre like a record's. The position is read
+ * here, so its tick (twice a second) recomposes the disc and not the whole tile.
+ */
 @Composable
-private fun Disc(cover: android.graphics.Bitmap?, fraction: Float, size: Dp) {
+private fun Disc(ms: MediaState, controller: CarMediaController, access: Boolean, size: Dp) {
+    val cover = ms.artwork
+    val fraction = if (access && ms.durationMs > 0L) rememberMediaFraction(ms, controller) else 0f
     val bitmap = remember(cover) { cover?.asImageBitmap() }
     val ring = DashColors.Accent
     val track = DashColors.TextPrimary.copy(alpha = 0.22f)

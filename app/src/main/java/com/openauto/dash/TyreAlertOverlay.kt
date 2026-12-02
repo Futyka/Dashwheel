@@ -292,6 +292,7 @@ internal fun TyreAlertHost() {
     val style by TyreAlertOverlay.style.collectAsState()
     val t = tyres ?: return
     val s = style ?: return
-    if (android.provider.Settings.canDrawOverlays(androidx.compose.ui.platform.LocalContext.current)) return
+    // The window shows through the accessibility service too (AlertWindow.show): this popup is for when neither can.
+    if (SplitAccessibilityService.isConnected || android.provider.Settings.canDrawOverlays(androidx.compose.ui.platform.LocalContext.current)) return
     AlertPopup(s, AlertKind.TYRES.cardAt.alignment) { TyreAlert(t, s) }
 }

@@ -31,6 +31,46 @@ class PainterTest {
     }
 
     @Test
+    fun theWaitingScreenIsOnlyDrawnAgainWhenItsWordsChange() {
+        val painter = Painter(1024, 600, overscanPct = 0)
+        painter.paintIdle("Car", "Waiting", 0, pairingUri = null)
+        assertFalse(painter.unchanged)
+        // The clock's tick within the same minute: nothing to draw.
+        painter.paintIdle("Car", "Waiting", 30_000, pairingUri = null, mayReuse = true)
+        assertTrue(painter.unchanged)
+        // The next minute, another line, or a redraw that was asked for: drawn.
+        painter.paintIdle("Car", "Waiting", 60_000, pairingUri = null, mayReuse = true)
+        assertFalse(painter.unchanged)
+        painter.paintIdle("Car", "Connected", 60_000, pairingUri = null, mayReuse = true)
+        assertFalse(painter.unchanged)
+        painter.paintIdle("Car", "Connected", 60_000, pairingUri = null)
+        assertFalse(painter.unchanged)
+        // After the head unit's readings, the waiting screen is drawn afresh over them.
+        painter.paintCluster(ClusterState(clock = 0, speedKmh = 50), 60_000)
+        painter.paintIdle("Car", "Connected", 60_000, pairingUri = null, mayReuse = true)
+        assertFalse(painter.unchanged)
+    }
+
+    @Test
+    fun turningThePictureRedrawsTheWholePageNotOnlyItsMap() {
+        // A board with a map: with the readings the same only the map's slot is drawn again,
+        // but not when the picture was turned in between.
+        val state = ClusterState(
+            clock = 0, speedKmh = 50,
+            layout = ClusterState.Layout("HALVES", listOf("MAP", "SPEED")),
+            position = ClusterState.Position(48.85, 2.35, headingDeg = 90),
+            mapView = ClusterState.MapView(tilted = false)
+        )
+        fun pixels(painter: Painter) = painter.paintCluster(state, 0).let { it.getRGB(0, 0, it.width, it.height, null, 0, it.width) }
+        val turned = Painter(1024, 600, overscanPct = 0).apply { upsideDown = true }
+        val expected = pixels(turned)
+        val painter = Painter(1024, 600, overscanPct = 0)
+        pixels(painter)
+        painter.upsideDown = true
+        assertArrayEquals(expected, pixels(painter))
+    }
+
+    @Test
     fun pairedIdleScreenShowsTheBootLogoWherePlymouthDrewIt() {
         // A 300×200 red logo: on 1920×1080 it stays full size, centred.
         val logo = java.awt.image.BufferedImage(300, 200, java.awt.image.BufferedImage.TYPE_INT_RGB)

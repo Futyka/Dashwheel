@@ -163,7 +163,9 @@ internal fun ServiceCard(modifier: Modifier = Modifier) {
     val reveal = rememberEditReveal()
     // Once an hour: a unit left on overnight otherwise keeps yesterday's "due in N days".
     val now = rememberWallClock(3_600_000L).longValue
-    val dues = remember(state, now) { state.statuses(now) }
+    // Counted from today's date as far as it is known (UnitClock): a clock still at 2025 after a start said nothing was due.
+    val context = LocalContext.current
+    val dues = remember(state, now) { state.statuses(UnitClock.now(context)) }
     val first = dues.firstOrNull { it.stage != UpkeepStage.UNKNOWN }
     val lock = LocalDriveLock.current
     Card(modifier = modifier) { Box(Modifier.fillMaxSize()) {

@@ -464,10 +464,16 @@ private fun rememberStage(model: File): Staged {
     var ready by remember(model) { mutableStateOf(false) }
     var failed by remember(model) { mutableStateOf(false) }
     val stage = remember { Stage(context) }
+    // A pack imported again puts its model at the same path: the file alone is the same key, so
+    // the car as published is one too, and the file's date tells a new model from a picture added.
+    val look by MyCarLook.shown.collectAsState()
 
-    LaunchedEffect(model) {
-        if (stage.holding) { stage.holding = false; Car3D.done() }
+    LaunchedEffect(model, look) {
         val key = model.path + ":" + model.lastModified()
+        if (stage.holding && stage.modelKey == key) return@LaunchedEffect
+        if (stage.holding) { stage.holding = false; Car3D.done() }
+        ready = false
+        failed = false
         val glb = if (Car3D.loadedKey() == key) null else withContext(Dispatchers.IO) {
             runCatching {
                 val bytes = model.readBytes()
@@ -476,8 +482,10 @@ private fun rememberStage(model: File): Staged {
         }
         if (Car3D.use(model, glb)) {
             stage.holding = true
-            ready = true
+            stage.modelKey = key
             stage.start()
+            stage.reframe()
+            ready = true
         } else {
             Car3D.done()
             failed = true
@@ -556,6 +564,8 @@ private class Stage(context: Context) : Choreographer.FrameCallback {
     private var resumed = true
     private var disposed = false
     var holding = false
+    /** The model this stage is framed for ([Car3D.loadedKey]'s form). */
+    var modelKey: String? = null
     var onPin: (Offset?) -> Unit = {}
 
     private var pose: CamPose? = null
@@ -635,6 +645,15 @@ private class Stage(context: Context) : Choreographer.FrameCallback {
         }
         // A surface that came before the model gets its swap chain now.
         if (swapChain == null) windowSurface?.let { s -> swapChain = e.createSwapChain(s, ui.swapChainFlags) }
+        pose = whole(); to = pose; from = pose
+        wake()
+    }
+
+    /** The model in the scene is this stage's (a first one, or another car's): the whole car, framed for its box. */
+    fun reframe() {
+        if (renderer == null) return
+        target = null
+        glowing = emptyList()
         pose = whole(); to = pose; from = pose
         wake()
     }

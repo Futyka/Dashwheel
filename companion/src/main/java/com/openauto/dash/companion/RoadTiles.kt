@@ -76,7 +76,9 @@ object RoadTiles {
         val map = runCatching {
             val dir = File(context.cacheDir, "road_tiles").apply { mkdirs() }
             val file = File(dir, "${MapTile.ZOOM}_${x}_$y.pbf")
-            if (!file.exists()) {
+            // Used again: among the last to be dropped, however long ago it was downloaded.
+            if (file.exists()) file.setLastModified(System.currentTimeMillis())
+            else {
                 val part = File(file.path + ".part")
                 part.writeBytes(fetch(x, y))
                 if (!part.renameTo(file)) throw IOException("could not keep the tile")
