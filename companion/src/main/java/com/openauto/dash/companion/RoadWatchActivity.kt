@@ -701,7 +701,7 @@ private fun RoadDrawing(watch: RoadWatch, shown: RoadViewKind, onTap: () -> Unit
             if (hud) {
                 // The HUD view: what is read in the picture lit up on it ([RoadHud]), placed over the frame.
                 val path = androidx.compose.ui.graphics.Path()
-                for (s in com.openauto.dash.roadwatch.RoadHud.paint(view.band, view.lane, view.found, view.lead, warn, view.picture, view.carX, frame.width, frame.height, view.seen)) {
+                for (s in com.openauto.dash.roadwatch.RoadHud.paint(view.band, view.lane, view.found, view.lead, warn, view.picture, view.carX, frame.width, frame.height, view.seen, view.outlines)) {
                     if (s !is com.openauto.dash.roadwatch.RoadShape.Poly) continue
                     val p = s.points
                     path.rewind()

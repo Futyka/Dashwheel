@@ -53,6 +53,8 @@ class Sheets(private val dir: File, private val rows: Int = 4, private val look:
     var bonnetY = 0.92f
     /** The lane model's masks of the frame being added, when the replay has them (--lanes). */
     var seen: com.openauto.dash.roadwatch.SeenRoad? = null
+    /** The outline model's outlines of the frame being added, when the replay has them (--outlines). */
+    var outlines: List<com.openauto.dash.roadwatch.Outline> = emptyList()
     private val pw = 640
     private val ph = 360
     private var sheet = BufferedImage(pw * 2, ph * rows, BufferedImage.TYPE_INT_RGB)
@@ -94,7 +96,7 @@ class Sheets(private val dir: File, private val rows: Int = 4, private val look:
         if (hud) {
             // The app's HUD view: the film with what is read in it lit up on it, and what the status line says.
             road.drawImage(frame, 0, 0, pw, ph, null)
-            paint(road, com.openauto.dash.roadwatch.RoadHud.paint(com.openauto.dash.roadwatch.RoadBand(result.horizonY ?: 0.5f, bonnetY), result.lane, result.found, result.lead, result.warning, result.picture, result.carX ?: 0.5f, pw.toFloat(), ph.toFloat(), seen))
+            paint(road, com.openauto.dash.roadwatch.RoadHud.paint(com.openauto.dash.roadwatch.RoadBand(result.horizonY ?: 0.5f, bonnetY), result.lane, result.found, result.lead, result.warning, result.picture, result.carX ?: 0.5f, pw.toFloat(), ph.toFloat(), seen, outlines))
             val status = com.openauto.dash.roadwatch.RoadHud.status(result.warning)
             road.font = Font(Font.MONOSPACED, Font.BOLD, 15)
             val text = "STATUS: " + status.name.replace('_', ' ')

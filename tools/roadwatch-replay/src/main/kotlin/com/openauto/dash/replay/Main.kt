@@ -38,6 +38,7 @@ import kotlin.system.exitProcess
  *
  *   --detections <file.jsonl>   the vehicles per frame, from detect.py (none: the lane only)
  *   --lanes <file.lanes>        what the lane model saw, from lanes.py (none: lines found by brightness)
+ *   --outlines <file.outlines>  the vehicles' outlines, from outlines_model.py look, for --style hud (none: their boxes)
  *   --clip <clip.json>          the recorder's notes beside the clip: its speeds and indicators
  *   --speed <km/h>              a steady speed instead, when there are no notes
  *   --horizon <0..1>            where the horizon starts in the picture (default 0.5); it is then learned from the lane
@@ -96,6 +97,7 @@ fun main(args: Array<String>) {
     val sheets = o["sheets"]?.let { Sheets(File(it), look = if (o["look"] == "night") com.openauto.dash.roadwatch.RoadLook.NIGHT else com.openauto.dash.roadwatch.RoadLook.DAY, solid = o["style"] == "solid", hud = o["style"] == "hud").also { s -> s.bonnetY = band.bonnetY } }
     val detections = o["detections"]?.let { readDetections(File(it)) } ?: emptyMap()
     val lanes = o["lanes"]?.let { readLanes(File(it)) }
+    val outlines = o["outlines"]?.let { readOutlines(File(it)) } ?: emptyMap()
     val notes = o["clip"]?.let { readNotes(File(it)) } ?: emptyList()
     val steady = o["speed"]?.toFloat()
     val labels = o["labels"]?.let { readLabels(File(it)) } ?: emptyList()
@@ -150,6 +152,7 @@ fun main(args: Array<String>) {
                 // --show rec: what the phone itself drew then, in place of what is made of the frame now.
                 val then = recorded.takeIf { o["show"] == "rec" }?.minByOrNull { Math.abs(it.offsetMs - timeMs) }
                 sheets.seen = session.seen
+                sheets.outlines = outlines[index].orEmpty()
                 sheets.add(image, if (then != null) result.copy(picture = then.picture) else result)
             }
             if (signs != null && index % SIGN_EVERY == 0) findSigns(bytes, width, height, index, signs, signRows)
@@ -222,6 +225,24 @@ private fun readDetections(file: File): Map<Int, Looks> {
             if (a.size > 6 && a[6] == 1f) horizon += d else square += d
         }
         out[frame] = Looks(square, horizon, tagged, beside, besideHorizon)
+    }
+    return out
+}
+
+/** outlines_model.py look's file: a line a frame, each vehicle's box and its mask (32 x 32 bytes, base64). */
+private fun readOutlines(file: File): Map<Int, List<com.openauto.dash.roadwatch.Outline>> {
+    val out = HashMap<Int, List<com.openauto.dash.roadwatch.Outline>>()
+    file.forEachLine { line ->
+        if (line.isBlank()) return@forEachLine
+        val obj = Json.parseToJsonElement(line).jsonObject
+        out[obj["frame"]!!.jsonPrimitive.int] = obj["outlines"]!!.jsonArray.map { o ->
+            val a = o.jsonArray
+            val mask = java.util.Base64.getDecoder().decode(a[4].jsonPrimitive.content)
+            com.openauto.dash.roadwatch.Outline(
+                Box(a[0].jsonPrimitive.floatOrNull ?: 0f, a[1].jsonPrimitive.floatOrNull ?: 0f, a[2].jsonPrimitive.floatOrNull ?: 0f, a[3].jsonPrimitive.floatOrNull ?: 0f),
+                com.openauto.dash.roadwatch.Luma(32, 32, IntArray(mask.size) { mask[it].toInt() and 0xFF })
+            )
+        }
     }
     return out
 }

@@ -721,4 +721,31 @@ class RoadPictureTest {
         // All of it within the picture.
         assertTrue(shapes(null).all { p -> p.points.indices.all { p.points[it] in -1f..(if (it % 2 == 0) 1001f else 601f) } })
     }
+
+    @Test
+    fun aVehicleIsFilledAsItsOutlineWhereTheModelGaveOne() {
+        val band = RoadBand(horizonY = 0.45f, bonnetY = 0.95f)
+        val car = Detection(Box(0.4f, 0.5f, 0.6f, 0.7f), VehicleKind.CAR, 0.8f, id = 1)
+        // A round blob in the middle of the mask, fading over two pixels at its rim.
+        val mask = Luma(32, 32, IntArray(32 * 32) { i -> (255 * (11.5f - kotlin.math.hypot(i % 32 - 15.5f, i / 32 - 15.5f))).toInt().coerceIn(0, 255) })
+        val outline = Outline(car.box, mask)
+        val shape = outline.shape()!!
+        // Down one side and up the other: every row a point each side, the right of the left, all within the model's picture.
+        assertEquals(0, shape.size % 4)
+        val n = shape.size / 4
+        assertTrue(n in 20..24)
+        for (k in 0 until n) {
+            assertEquals(shape[2 * k + 1], shape[shape.size - 1 - 2 * k], 1e-6f)
+            assertTrue(shape[2 * k] < shape[shape.size - 2 - 2 * k])
+        }
+        assertTrue(shape.indices.all { shape[it] in (if (it % 2 == 0) outline.cut.left..outline.cut.right else outline.cut.top..outline.cut.bottom) })
+        // As wide at its middle as the blob: 22 of the mask's 32 pixels, of the grown box's width.
+        assertEquals(22f / 32 * outline.cut.width, shape[shape.size - 2 - 2 * (n / 2)] - shape[2 * (n / 2)], 0.01f)
+        // The HUD fills that shape for the vehicle, not its box; a vehicle elsewhere keeps its box; no vehicle found, no shape.
+        fun red(of: Detection) = RoadHud.paint(band, LaneState(null, null, offset = 0f), listOf(of), null, null, RoadPicture(emptyList()), 0.5f, 1000f, 600f, outlines = listOf(outline))
+            .filterIsInstance<RoadShape.Poly>().single { it.argb and 0xFFFFFF == 0xFF3B30 }
+        assertEquals(shape.size, red(car).points.size)
+        assertEquals(16, red(car.copy(box = Box(0.1f, 0.5f, 0.2f, 0.6f))).points.size)
+        assertEquals(null, Outline(car.box, Luma(32, 32)).shape())
+    }
 }

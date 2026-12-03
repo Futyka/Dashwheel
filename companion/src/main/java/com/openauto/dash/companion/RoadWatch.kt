@@ -91,6 +91,8 @@ data class RoadView(
     val found: List<com.openauto.dash.roadwatch.Detection> = emptyList(),
     /** The lane model's masks of the frame, while the HUD view is shown ([RoadMasks]). */
     val seen: com.openauto.dash.roadwatch.SeenRoad? = null,
+    /** The outline model's outlines of the frame's vehicles, while the HUD view is shown ([VehicleOutlines]). */
+    val outlines: List<com.openauto.dash.roadwatch.Outline> = emptyList(),
     val carX: Float = 0.5f,
     /** The road as the 3D road draws it ([DrawnScene]), while the car's Experimental features are on. */
     val picture: RoadPicture = RoadPicture()
@@ -118,6 +120,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     @Volatile var hud = false
     private var masks: RoadMasks? = null
     private var seenRoad: com.openauto.dash.roadwatch.SeenRoad? = null
+    private var outliner: VehicleOutlines? = null
+    private var outlines: List<com.openauto.dash.roadwatch.Outline> = emptyList()
     /**
      * The frame stands taller than wide: the phone upright in its holder.
      * Its width then spans the camera's narrower side, and the car sits
@@ -290,6 +294,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         detector = null
         signs.close()
         masks?.close()
+        outliner?.close()
     }
 
     override fun analyze(image: ImageProxy) {
@@ -373,6 +378,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         else if (frameCount % 2 == 0L || seenRoad == null) {
             seenRoad = runCatching { (masks ?: RoadMasks(app).also { masks = it }).read(buffer, w, h, rowStride, rotation, band) }.getOrNull()
         }
+        // Every frame: a vehicle's outline must move with it, and the model is small.
+        outlines = if (!hud) emptyList() else runCatching { (outliner ?: VehicleOutlines(app).also { outliner = it }).read(buffer, w, h, rowStride, rotation, found.orEmpty(), band) }.getOrDefault(emptyList())
         if (vehicles != null && trial != Trial.DONE && ++trialFrames >= TRIAL_FRAMES) {
             trialFrames = 0
             if (trial == Trial.GPU) {
@@ -556,7 +563,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             frameW = uprightW, frameH = uprightH,
             band = band, lane = lane, lead = lead, warning = warning,
             vehicles = vehicles != null, speedKmh = speed, fps = fps, horizonSet = horizonSet,
-            found = found.orEmpty(), carX = lanes.carX, seen = seenRoad,
+            found = found.orEmpty(), carX = lanes.carX, seen = seenRoad, outlines = outlines,
             signKmh = RoadSigns.kmh,
             signEnd = RoadSigns.endFresh(SIGN_SHOW_MS, now),
             vfovDeg = if (tall) hfovWide else hfovTall,

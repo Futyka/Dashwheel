@@ -8,7 +8,8 @@ import kotlin.math.abs
  * 2026-12-02): the lane's lines in green, each vehicle filled red (a lorry or a bus blue), a pale zone on the road
  * ahead of the car that turns amber as the car drifts over a line and red on a collision warning, and in a corner a
  * small black panel with the same seen from above. That display fills each vehicle's outline, from a model far too
- * heavy for a phone; here it is the detector's box, its corners cut.
+ * heavy for a phone; here a small one of our own outlines each vehicle the detector boxed ([Outline]), and where it
+ * has none it is the detector's box, its corners cut.
  */
 object RoadHud {
     /** What the status line says: the screen has the words. */
@@ -27,9 +28,9 @@ object RoadHud {
      * The shapes to paint over the camera's picture, [w] x [h] pixels: [found], the frame's vehicles; [lead], the one
      * ahead; [picture], the 3D road's, for the panel's view from above. [carX]: where the car's middle is in the frame.
      * [seen]: the lane model's masks of the frame, when it ran: the road it found is tinted and every marking it found is
-     * lit, in place of the lane's two straight lines.
+     * lit, in place of the lane's two straight lines. [outlines]: the outline model's, of the vehicles it was run on.
      */
-    fun paint(band: RoadBand, lane: LaneState, found: List<Detection>, lead: Lead?, warning: RoadWarning?, picture: RoadPicture, carX: Float, w: Float, h: Float, seen: SeenRoad? = null): List<RoadShape> {
+    fun paint(band: RoadBand, lane: LaneState, found: List<Detection>, lead: Lead?, warning: RoadWarning?, picture: RoadPicture, carX: Float, w: Float, h: Float, seen: SeenRoad? = null, outlines: List<Outline> = emptyList()): List<RoadShape> {
         val out = ArrayList<RoadShape>()
         fun quad(argb: Int, vararg p: Float) { out += RoadShape.Poly(FloatArray(p.size) { if (it % 2 == 0) p[it] * w else p[it] * h }, argb) }
         val state = status(warning)
@@ -85,8 +86,10 @@ object RoadHud {
             val cx = b.width * 0.18f
             val cy = b.height * 0.22f
             val about = lead != null && d.box == lead.box && (state == Status.COLLISION || state == Status.TOO_CLOSE)
-            val col = if (d.kind == VehicleKind.TRUCK || d.kind == VehicleKind.BUS) BLUE else RED
-            quad(alpha(col, if (about) 0.85f else 0.6f), b.left + cx, b.top, b.right - cx, b.top, b.right, b.top + cy, b.right, b.bottom - cy * 0.5f, b.right - cx * 0.5f, b.bottom, b.left + cx * 0.5f, b.bottom, b.left, b.bottom - cy * 0.5f, b.left, b.top + cy)
+            val col = alpha(if (d.kind == VehicleKind.TRUCK || d.kind == VehicleKind.BUS) BLUE else RED, if (about) 0.85f else 0.6f)
+            val outline = outlines.maxByOrNull { it.of.iou(b) }?.takeIf { it.of.iou(b) >= SAME }?.shape()
+            if (outline != null) out += RoadShape.Poly(FloatArray(outline.size) { if (it % 2 == 0) outline[it] * w else outline[it] * h }, col)
+            else quad(col, b.left + cx, b.top, b.right - cx, b.top, b.right, b.top + cy, b.right, b.bottom - cy * 0.5f, b.right - cx * 0.5f, b.bottom, b.left + cx * 0.5f, b.bottom, b.left, b.bottom - cy * 0.5f, b.left, b.top + cy)
         }
 
         // The panel: the same from above, white on black, the car a blue arrowhead at its foot.
@@ -139,6 +142,8 @@ object RoadHud {
     private const val CORRIDOR = 0.3f
     private const val ZONE_INSET = 0.18f
     private const val SLIVER = 0.45f
+    /** An outline is this vehicle's when the box it was made of overlaps the vehicle's this much. */
+    private const val SAME = 0.5f
     /** With no vehicle ahead the zone reaches this far up the road's band (0 its top), and this far on the panel, metres. */
     private const val ZONE_TOP = 0.3f
     private const val ZONE_M = 22f
@@ -147,4 +152,66 @@ object RoadHud {
     private const val LINE_FOOT = 0.011f
     private const val PANEL_AHEAD_M = 70f
     private const val PANEL_ASIDE_M = 9f
+}
+
+/**
+ * A vehicle's outline, from the outline model (the companion's VehicleOutlines; tools/roadwatch-replay/outlines_model.py
+ * trains it): the chance (of 255) each pixel of [mask] is the vehicle, the mask laid over [cut], which is [of], the
+ * detector's box of the vehicle, grown by [MARGIN] of its size on every side.
+ */
+class Outline(val of: Box, val mask: Luma) {
+    val cut: Box get() = Box(of.left - of.width * MARGIN, of.top - of.height * MARGIN, of.right + of.width * MARGIN, of.bottom + of.height * MARGIN)
+
+    /**
+     * The outline as one shape, x and y in turn as shares of the frame: down the vehicle's left side and back up its
+     * right, row by row of the mask. Null where the model found no vehicle.
+     */
+    fun shape(): FloatArray? {
+        val left = FloatArray(mask.h)
+        val right = FloatArray(mask.h)
+        var from = -1
+        var first = -1
+        var last = -1
+        for (y in 0 until mask.h) {
+            // The row's longest run of vehicle (a speck beside it is not its side).
+            var a = -1
+            var b = -1
+            var x = 0
+            while (x < mask.w) {
+                if (mask[x, y] < OVER) { x++; continue }
+                val start = x
+                while (x < mask.w && mask[x, y] >= OVER) x++
+                if (x - start > b - a) { a = start; b = x }
+            }
+            if (a < 0) { from = -1; continue }
+            // Each end between two pixels' middles, where the chance crosses: a slanted side, not a stepped one.
+            left[y] = if (a == 0) 0f else a + 0.5f - (mask[a, y] - OVER).toFloat() / (mask[a, y] - mask[a - 1, y])
+            right[y] = if (b == mask.w) b.toFloat() else b - 0.5f + (mask[b - 1, y] - OVER).toFloat() / (mask[b - 1, y] - mask[b, y])
+            // The tallest stretch of rows with no empty one between is the vehicle.
+            if (from < 0) from = y
+            if (y - from > last - first) { first = from; last = y }
+        }
+        if (last - first < MIN_ROWS) return null
+        val g = cut
+        val n = last - first + 1
+        val out = FloatArray(4 * n)
+        for (i in 0 until n) {
+            val y = first + i
+            // (The first row from its top and the last to its foot, the others through their middles.)
+            val v = (g.top + (if (i == 0) y.toFloat() else if (i == n - 1) y + 1f else y + 0.5f) / mask.h * g.height).coerceIn(0f, 1f)
+            out[2 * i] = (g.left + left[y] / mask.w * g.width).coerceIn(0f, 1f)
+            out[2 * i + 1] = v
+            out[4 * n - 2 - 2 * i] = (g.left + right[y] / mask.w * g.width).coerceIn(0f, 1f)
+            out[4 * n - 1 - 2 * i] = v
+        }
+        return out
+    }
+
+    companion object {
+        /** How much of its size the vehicle's box grows by on every side for the model's picture: the detector's boxes are tight, and sometimes short. */
+        const val MARGIN = 0.15f
+        /** A pixel this likely (of 255) is the vehicle. */
+        private const val OVER = 128
+        private const val MIN_ROWS = 3
+    }
 }
