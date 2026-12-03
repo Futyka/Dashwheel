@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.DesktopAccessDisabled
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.SignalCellularAlt
@@ -28,7 +29,9 @@ internal enum class QuickSwitch(val key: String, val icon: ImageVector, @StringR
     WIFI("wifi", Icons.Filled.Wifi, R.string.apps_radio_wifi, R.string.widgets_switch_wifi_detail),
     BLUETOOTH("bluetooth", Icons.Filled.Bluetooth, R.string.apps_radio_bluetooth, R.string.widgets_switch_bluetooth_detail),
     MOBILE_DATA("mobile_data", Icons.Filled.SignalCellularAlt, R.string.widgets_switch_mobile_data, R.string.widgets_switch_mobile_data_detail),
-    SCREEN_OFF("screen_off", Icons.Filled.DesktopAccessDisabled, R.string.widgets_switch_screen_off, R.string.widgets_switch_screen_off_detail);
+    SCREEN_OFF("screen_off", Icons.Filled.DesktopAccessDisabled, R.string.widgets_switch_screen_off, R.string.widgets_switch_screen_off_detail),
+    // A tap marks the moment something went wrong and saves the unit's log then, for whoever looks into it.
+    REPORT("report", Icons.Filled.BugReport, R.string.widgets_switch_report, R.string.widgets_switch_report_detail);
 
     companion object {
         fun ofKey(key: String): QuickSwitch? = entries.firstOrNull { it.key == key }

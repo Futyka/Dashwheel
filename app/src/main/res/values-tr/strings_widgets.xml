@@ -173,6 +173,9 @@
     <string name="widgets_switch_bluetooth_detail">Bluetooth\'u açar veya kapatır</string>
     <string name="widgets_switch_mobile_data_detail">SIM kartın verisini açar veya kapatır</string>
     <string name="widgets_switch_screen_off_detail">Ekranı ünitenin kendi tuşu gibi kapatır</string>
+    <string name="widgets_switch_report">Sorun bildir</string>
+    <string name="widgets_switch_report_detail">Günlüğü ve ekranların ve Pi\'nin görüntülerini Download, Dashwheel klasörüne kaydeder</string>
+    <string name="widgets_switch_report_listening">Neyin yanlış olduğunu söyle…</string>
     <string name="widgets_consumption">Tüketim</string>
     <string name="widgets_consumption_blurb">Aracın şu an, son yakıt alımından beri ve ortalama tükettiği yakıt</string>
     <string name="widgets_drawn">Çizilmiş yol</string>

@@ -44,8 +44,9 @@ const val DISPLAY_BEACON_PREFIX = "dashwheel-display "
  * 2: [DisplayTime], [DisplayStats.droppedLate] and the board's health, the
  *    words in [DisplayWords.labels], [ClusterState.maneuver] and [ClusterState.layout];
  *    then [ClusterState.position] and [ClusterRoute] for the map the display draws itself.
+ * 3: [DisplayReportAsk] answered with a [DisplayReport].
  */
-const val DISPLAY_PROTOCOL = 2
+const val DISPLAY_PROTOCOL = 3
 
 /** Pi → head unit, first thing on the channel: the screen it drives. */
 @Serializable
@@ -212,6 +213,24 @@ class VideoWindow(private val maxAheadUs: Long = DEFAULT_MAX_AHEAD_US) {
         private const val RESTART_US = 10_000_000L
     }
 }
+
+/**
+ * Head unit → Pi: the driver reported a problem; the Pi answers with a
+ * [DisplayReport]. An older Pi doesn't know it and stays silent.
+ */
+@Serializable
+@SerialName("display_report_ask")
+data object DisplayReportAsk : LinkMessage
+
+/**
+ * Pi → head unit, for the driver's problem report: what it shows and believes
+ * ([text]: its mode, the brightness it counted to, its own log's tail) and the
+ * picture it drew itself, a JPEG; empty while it shows the head unit's video,
+ * which only the display hardware holds.
+ */
+@Serializable
+@SerialName("display_report")
+data class DisplayReport(val text: String, val jpegBase64: String = "") : LinkMessage
 
 /** Pi → head unit. */
 @Serializable

@@ -120,4 +120,6 @@
     <string name="ai_openai_model_hint">e.g. gpt-4o-mini, mistral-small-latest, llama3.2</string>
     <string name="ai_openai_key">API key (leave blank for a local server)</string>
     <string name="ai_test_ok_provider">%1$s works: %2$s</string>
+    <string name="ai_github_token">GitHub token for problem reports</string>
+    <string name="ai_github_token_detail">When no PC takes a report within 10 minutes, the driver\'s words go to GitHub as an issue (never the logs). A fine-grained token with Issues: write on Dashwheel.</string>
 </resources>

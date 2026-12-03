@@ -215,6 +215,8 @@ object CarPower {
         scope.launch {
             kotlinx.coroutines.delay(20_000)
             DebugLog.snapshot(context, "20 s after ignition on")
+            // A problem reported while no PC watched: GitHub, once the unit is on a network again.
+            DebugLog.issueUntakenSoon(context)
         }
         EmbeddedApp.carStarted(context)
         MediaResume.carStarted(context)

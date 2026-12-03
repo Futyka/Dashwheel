@@ -72,7 +72,9 @@ data class AiConfig(
     val claudeKey: String = "",
     val openAiKey: String = "",
     val openAiUrl: String = "https://api.openai.com/v1",
-    val openAiModel: String = ""
+    val openAiModel: String = "",
+    /** Lets a problem report no PC took become an issue on GitHub ([DebugLog.issueUntaken]). */
+    val githubToken: String = ""
 ) {
     /** Whether the chosen provider can be asked a text question. */
     val textReady: Boolean get() = when (provider) {
@@ -113,7 +115,8 @@ object AiSettings {
             claudeKey = p.getString("claude_key", "").orEmpty(),
             openAiKey = p.getString("openai_key", "").orEmpty(),
             openAiUrl = p.getString("openai_url", null) ?: AiConfig().openAiUrl,
-            openAiModel = p.getString("openai_model", "").orEmpty()
+            openAiModel = p.getString("openai_model", "").orEmpty(),
+            githubToken = p.getString("github_token", "").orEmpty()
         )
     }
 
@@ -128,6 +131,7 @@ object AiSettings {
             .putString("openai_key", config.openAiKey.trim())
             .putString("openai_url", config.openAiUrl.trim())
             .putString("openai_model", config.openAiModel.trim())
+            .putString("github_token", config.githubToken.trim())
             .apply()
         _revision.value++
     }

@@ -113,4 +113,6 @@
     <string name="ai_openai_model_hint">örn. gpt-4o-mini, mistral-small-latest, llama3.2</string>
     <string name="ai_openai_key">API anahtarı (yerel sunucu için boş)</string>
     <string name="ai_test_ok_provider">%1$s çalışıyor: %2$s</string>
+    <string name="ai_github_token">Sorun bildirimleri için GitHub jetonu</string>
+    <string name="ai_github_token_detail">10 dakika içinde hiçbir PC bildirimi almazsa sözlerin GitHub\'a issue olarak gider (günlükler asla). Dashwheel üzerinde Issues: yazma izinli ayrıntılı bir jeton.</string>
 </resources>

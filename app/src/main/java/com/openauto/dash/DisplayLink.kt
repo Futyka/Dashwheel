@@ -15,6 +15,8 @@ import com.openauto.dash.link.DISPLAY_PROTOCOL
 import com.openauto.dash.link.DISPLAY_SERVICE_TYPE
 import com.openauto.dash.link.DisplayCommand
 import com.openauto.dash.link.DisplayHello
+import com.openauto.dash.link.DisplayReport
+import com.openauto.dash.link.DisplayReportAsk
 import com.openauto.dash.link.DisplayStats
 import com.openauto.dash.link.DisplayTime
 import com.openauto.dash.link.VideoAck
@@ -31,6 +33,7 @@ import com.openauto.dash.link.SecureChannel
 import com.openauto.dash.link.StoredPairing
 import com.openauto.dash.link.UnknownPairingException
 import com.openauto.dash.link.VideoPacket
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -91,6 +94,8 @@ object DisplayLink {
     private const val KEY_DISPLAYS = "displays"
     private const val KEY_LAST_ADDRESS = "last_address"
     private const val CONNECT_TIMEOUT_MS = 2_000
+    /** A Pi 3 reads its journal and makes a JPEG in a second or two. */
+    private const val REPORT_WAIT_MS = 10_000L
     /** The Pi's own address on a cable straight to it: its eth0 hands out 10.47.0.x (tools/pi/install.sh). */
     const val WIRED_DISPLAY = "10.47.0.1"
     /** A link on Wi-Fi checks this often whether the cable to the display works, to move onto it. */
@@ -259,6 +264,15 @@ object DisplayLink {
         updateDisplays(context) { list -> list.filter { it.id != id } }
         session?.takeIf { it.pairingId == id }?.close()
         refreshIdleState()
+    }
+
+    @Volatile private var reportWanted: CompletableDeferred<DisplayReport>? = null
+
+    /** The display's own report for the driver's problem report; null when none is linked or it didn't answer (an older card). */
+    suspend fun askReport(): DisplayReport? {
+        val wanted = CompletableDeferred<DisplayReport>().also { reportWanted = it }
+        if (!send(DisplayReportAsk)) return null
+        return withTimeoutOrNull(REPORT_WAIT_MS) { wanted.await() }
     }
 
     /** Sends to the connected display; false when none is connected or the queue is full. */
@@ -451,6 +465,7 @@ object DisplayLink {
                     }
                     is DisplayCommand -> if (message.action == DisplayCommand.Action.KEYFRAME_PLEASE) _keyFrameRequests.tryEmit(Unit)
                     is DisplayStats -> _stats.value = message
+                    is DisplayReport -> reportWanted?.complete(message)
                     is VideoAck -> window.acked(message.ptsUs)
                     Ping -> send(Pong)
                     else -> Unit

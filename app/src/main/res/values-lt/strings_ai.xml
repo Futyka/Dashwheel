@@ -122,4 +122,6 @@
     <string name="ai_openai_model_hint">pvz. gpt-4o-mini, mistral-small-latest, llama3.2</string>
     <string name="ai_openai_key">API raktas (tuščias vietiniam serveriui)</string>
     <string name="ai_test_ok_provider">%1$s veikia: %2$s</string>
+    <string name="ai_github_token">GitHub raktas pranešimams apie problemas</string>
+    <string name="ai_github_token_detail">Jei per 10 minučių joks kompiuteris nepaima pranešimo, tavo žodžiai keliauja į GitHub kaip issue (žurnalai niekada). Detalus raktas su Issues: rašymas Dashwheel.</string>
 </resources>

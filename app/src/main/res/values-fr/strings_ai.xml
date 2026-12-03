@@ -119,4 +119,6 @@
     <string name="ai_openai_model_hint">ex. gpt-4o-mini, mistral-small-latest, llama3.2</string>
     <string name="ai_openai_key">Clé API (vide pour un serveur local)</string>
     <string name="ai_test_ok_provider">%1$s fonctionne : %2$s</string>
+    <string name="ai_github_token">Jeton GitHub pour les signalements</string>
+    <string name="ai_github_token_detail">Si aucun PC ne prend un signalement en 10 minutes, tes mots partent sur GitHub en issue (jamais les journaux). Un jeton à accès précis avec Issues : écriture sur Dashwheel.</string>
 </resources>
