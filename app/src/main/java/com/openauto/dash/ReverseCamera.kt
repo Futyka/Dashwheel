@@ -254,6 +254,7 @@ internal object ReverseCamera {
     /** This reverse's second try at the picture, when and why ([openAgain]), for the debug log. */
     private var retried: String? = null
     private var picture = WIDTH to HEIGHT
+    private var opened: String? = null
 
     fun hasPermission(context: Context) =
         context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -283,6 +284,7 @@ internal object ReverseCamera {
                     romLetGoAt = 0L
                     stopTookMs = 0L
                     retried = null
+                    opened = null
                     // The last reverse's camera may still be closing on its thread (#126): opened
                     // over it, the new device gets no picture, and the ROM app would be stopped
                     // before it even took the camera, the "in use" being Dashwheel's own.
@@ -386,8 +388,10 @@ internal object ReverseCamera {
     private fun open(context: Context, texture: SurfaceTexture, retry: Boolean) {
         if (!hasPermission(context)) return fail(context, "no camera permission")
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val id = runCatching { manager.cameraIdList.let { ids -> if (CAMERA_ID in ids) CAMERA_ID else ids.lastOrNull() } }.getOrNull()
-            ?: return fail(context, "no camera")
+        val ids = runCatching { manager.cameraIdList.toList() }.getOrDefault(emptyList())
+        val id = (if (CAMERA_ID in ids) CAMERA_ID else ids.lastOrNull()) ?: return fail(context, "no camera")
+        // For the debug log: on a firmware not mapped yet (FYT), which camera was tried and which others there are.
+        opened = "camera $id of ${ids.joinToString(",")}"
         // The size the camera offers, not the 1080p the ROM app streamed on the K706: the
         // driver may have set it to 720p in the car app, and a buffer of the wrong size
         // leaves the session unconfigured, with no picture from anyone (#108).
@@ -581,7 +585,7 @@ internal object ReverseCamera {
         val let = if (romLetGoAt == 0L) "never let go" else "let go after ${romLetGoAt - startedAt} ms"
         // A slow stop is the car app's, or the root shell's queue: told apart from a slow camera.
         val stop = if (stopTookMs >= 1_000) "stop command took $stopTookMs ms" else null
-        return listOfNotNull(had, let, stop, retried).joinToString(", ")
+        return listOfNotNull(opened, had, let, stop, retried).joinToString(", ")
     }
 
     /** Ends this try at the picture; [texture], the view's surface when it is going, is released once the camera is closed. */
