@@ -176,6 +176,8 @@
     <string name="dash_bar_auto_hide_detail">Recolhe-se quando não está em uso, para dar mais espaço aos painéis</string>
     <string name="dash_bar_nav_keys">Voltar e Apps recentes</string>
     <string name="dash_bar_nav_keys_detail">Mais dois botões nas pontas da barra, para um ecrã sem essas teclas</string>
+    <string name="dash_bar_page_name">Nome do painel</string>
+    <string name="dash_bar_page_name_detail">Na barra e ao mudar de painel</string>
     <string name="dash_bar_hide_after">Ocultar após %1$d s</string>
     <string name="dash_bar_hide_now">Ocultar de imediato</string>
     <string name="dash_bar_swipe_up_detail">Quando estiver oculta, deslize para cima a partir da borda inferior para trazê-la de volta</string>

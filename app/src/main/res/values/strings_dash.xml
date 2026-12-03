@@ -122,6 +122,8 @@
     <string name="dash_bar_auto_hide_detail">Slides away when unused, for more room on the dashboards</string>
     <string name="dash_bar_nav_keys">Back and Recent apps</string>
     <string name="dash_bar_nav_keys_detail">Two more buttons at the ends of the bar, for a screen with no such keys</string>
+    <string name="dash_bar_page_name">Dashboard name</string>
+    <string name="dash_bar_page_name_detail">In the bar and when you swipe to another dashboard</string>
     <string name="dash_bar_hide_after">Hide after %1$d s</string>
     <string name="dash_bar_hide_now">Hide right away</string>
     <string name="dash_bar_swipe_up_detail">When it is hidden, swipe up from the bottom edge to bring it back</string>
