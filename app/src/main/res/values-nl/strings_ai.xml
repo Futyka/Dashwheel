@@ -117,4 +117,6 @@
     <string name="ai_openai_model_hint">bv. gpt-4o-mini, mistral-small-latest, llama3.2</string>
     <string name="ai_openai_key">API-sleutel (leeg voor een lokale server)</string>
     <string name="ai_test_ok_provider">%1$s werkt: %2$s</string>
+    <string name="ai_github_token">GitHub-token voor probleemmeldingen</string>
+    <string name="ai_github_token_detail">Neemt geen pc een melding binnen 10 minuten op, dan gaan je woorden als issue naar GitHub (nooit de logboeken). Een fijnmazig token met Issues: schrijven op Dashwheel.</string>
 </resources>

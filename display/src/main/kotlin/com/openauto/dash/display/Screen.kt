@@ -197,6 +197,10 @@ class Screen(
 
     fun takeVideoStats() = video.takeStats()
 
+    /** The picture this side drew, as it is on the screen; null while the head unit's video is up, which only the display hardware holds. */
+    @Synchronized
+    fun drawnPicture(): java.awt.image.BufferedImage? = if (showing == Showing.VIDEO && !videoLost) null else painter.image
+
     @Synchronized
     fun stop() {
         video.stop()

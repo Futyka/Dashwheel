@@ -122,4 +122,6 @@
     <string name="ai_openai_model_hint">напр. gpt-4o-mini, mistral-small-latest, llama3.2</string>
     <string name="ai_openai_key">API-ключ (пусто для локального сервера)</string>
     <string name="ai_test_ok_provider">%1$s работает: %2$s</string>
+    <string name="ai_github_token">Токен GitHub для сообщений о проблемах</string>
+    <string name="ai_github_token_detail">Если ни один ПК не заберёт сообщение за 10 минут, твои слова уйдут на GitHub как issue (журналы никогда). Детальный токен с Issues: запись в Dashwheel.</string>
 </resources>

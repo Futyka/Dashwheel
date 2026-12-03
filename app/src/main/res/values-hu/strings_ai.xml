@@ -118,4 +118,6 @@
     <string name="ai_openai_model_hint">pl. gpt-4o-mini, mistral-small-latest, llama3.2</string>
     <string name="ai_openai_key">API-kulcs (helyi szerverhez üresen)</string>
     <string name="ai_test_ok_provider">%1$s működik: %2$s</string>
+    <string name="ai_github_token">GitHub-token a hibajelzésekhez</string>
+    <string name="ai_github_token_detail">Ha 10 percen belül egy gép sem veszi át a jelzést, a szavaid issue-ként a GitHubra kerülnek (a naplók soha). Finomhangolt token, Issues: írás a Dashwheelen.</string>
 </resources>

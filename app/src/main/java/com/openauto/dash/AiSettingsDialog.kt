@@ -147,6 +147,11 @@ internal fun AiSettingsDialog(onDismiss: () -> Unit) {
             }
         }
 
+        // A problem report no PC took goes to GitHub, where Claude takes it up (DebugLog.issueUntaken).
+        Label(stringResource(R.string.ai_github_token))
+        Text(stringResource(R.string.ai_github_token_detail), color = DashColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+        AiField(config.githubToken, "github_pat_…") { config = config.copy(githubToken = it.trim()) }
+
         // The mechanic answers for the car set in "My car".
         Label(stringResource(R.string.car_ai_car))
         Text(

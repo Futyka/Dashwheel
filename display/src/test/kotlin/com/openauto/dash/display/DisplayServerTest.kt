@@ -4,6 +4,8 @@ import com.openauto.dash.link.ClusterState
 import com.openauto.dash.link.DisplayCommand
 import com.openauto.dash.link.DisplayHello
 import com.openauto.dash.link.DisplayMode
+import com.openauto.dash.link.DisplayReport
+import com.openauto.dash.link.DisplayReportAsk
 import com.openauto.dash.link.DisplayStats
 import com.openauto.dash.link.LinkMessage
 import com.openauto.dash.link.LinkSession
@@ -91,6 +93,14 @@ class DisplayServerTest {
 
         unit.send(ClusterState(clock = 1, speedKmh = 50))
         waitFor("data mode") { server.screen.showing == Screen.Showing.DATA }
+
+        // The driver's problem report: what shows, and the picture drawn, a JPEG.
+        unit.send(DisplayReportAsk)
+        val report = unit.next() as DisplayReport
+        assertTrue(report.text, report.text.startsWith("Showing DATA"))
+        assertTrue(report.text, "Brightness: not wired" in report.text)
+        val jpeg = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(Base64.getDecoder().decode(report.jpegBase64)))
+        assertEquals(1024, jpeg.width)
 
         val csd = byteArrayOf(0, 0, 0, 1, 0x67)
         unit.send(DisplayMode(DisplayMode.Mode.VIDEO))

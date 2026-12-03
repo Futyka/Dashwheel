@@ -119,4 +119,6 @@
     <string name="ai_openai_model_hint">ex. gpt-4o-mini, mistral-small-latest, llama3.2</string>
     <string name="ai_openai_key">Chave API (vazia para um servidor local)</string>
     <string name="ai_test_ok_provider">%1$s funciona: %2$s</string>
+    <string name="ai_github_token">Token do GitHub para os avisos</string>
+    <string name="ai_github_token_detail">Se nenhum PC recolher um aviso em 10 minutos, as tuas palavras vão para o GitHub como issue (nunca os registos). Um token detalhado com Issues: escrita no Dashwheel.</string>
 </resources>

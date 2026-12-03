@@ -7,6 +7,8 @@ import com.openauto.dash.link.DisplayBrightness
 import com.openauto.dash.link.DisplayCommand
 import com.openauto.dash.link.DisplayHello
 import com.openauto.dash.link.DisplayMode
+import com.openauto.dash.link.DisplayReport
+import com.openauto.dash.link.DisplayReportAsk
 import com.openauto.dash.link.DisplayWords
 import com.openauto.dash.link.DisplayStats
 import com.openauto.dash.link.DisplayTime
@@ -130,6 +132,8 @@ class DisplayServer(
                 log("words now in ${message.language.ifEmpty { "?" }}")
                 screen.wordsChanged()
             }
+            // Off the reading thread: the journal and the JPEG take a moment on a Pi 3.
+            DisplayReportAsk -> timer.execute { session.sendOrClose(report()) }
             is Ping -> session.sendOrClose(Pong)
             is Hello -> log("head unit: ${message.deviceName} ${message.appVersion}, link protocol ${message.protocol}")
             else -> Unit
@@ -145,6 +149,31 @@ class DisplayServer(
         // stats thread, so a head unit that stops reading can't freeze the drawing behind it.
         timer.execute { current?.sendOrClose(DisplayCommand(DisplayCommand.Action.KEYFRAME_PLEASE)) }
     }
+
+    /** For the driver's problem report: what shows, the brightness counted to, the program's own log, the drawn picture. */
+    internal fun report(): DisplayReport {
+        val picture = screen.drawnPicture()
+        val text = buildString {
+            appendLine("Showing ${screen.showing}${if (picture == null) " (the head unit's video: its own capture is in the report)" else ""}")
+            appendLine("Brightness: ${if (buttons == null) "not wired" else buttons.level?.toString() ?: "not set since the start"}")
+            appendLine("Board: ${BoardHealth.read()}")
+            appendLine()
+            append(journal().takeLast(REPORT_LOG_CHARS))
+        }
+        val jpeg = picture?.let { image ->
+            runCatching {
+                val out = java.io.ByteArrayOutputStream()
+                javax.imageio.ImageIO.write(image, "jpg", out)
+                java.util.Base64.getEncoder().encodeToString(out.toByteArray())
+            }.getOrNull()
+        }.orEmpty()
+        return DisplayReport(text, jpeg)
+    }
+
+    private fun journal(): String = runCatching {
+        val p = ProcessBuilder("journalctl", "-u", "dashwheel-display", "-n", "400", "--no-pager").redirectErrorStream(true).start()
+        p.inputStream.bufferedReader().readText().also { p.waitFor() }
+    }.getOrElse { "journal unreadable: ${it.message}" }
 
     /** Every few seconds, in every mode: the video's counts (zero without video) and the board's health; a heartbeat too. */
     private fun sendStats() {
@@ -163,6 +192,8 @@ class DisplayServer(
 
     private companion object {
         const val STATS_MS = 5_000L
+        /** The log's tail in a [DisplayReport]: with the JPEG it stays well inside one link frame. */
+        const val REPORT_LOG_CHARS = 120_000
         /**
          * The head unit pings every 5 s (an older one every 15 s): a link silent
          * this long is dead, and the next connection is let in sooner.
