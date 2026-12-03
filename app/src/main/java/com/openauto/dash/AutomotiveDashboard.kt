@@ -1741,9 +1741,11 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
             if (lockNoticeAt > 0L) {
                 DriveLockChip(modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
             }
+            PagePosition.load(context)
+            val pageNamed by PagePosition.named.collectAsState()
             FadingPageIndicator(
                 // Home alone has no cross to show.
-                shown = pageIndicatorShown && !editing && (cross.row.size > 1 || cross.column.size > 1),
+                shown = pageNamed && pageIndicatorShown && !editing && (cross.row.size > 1 || cross.column.size > 1),
                 page = pageIndicatorFor,
                 cross = cross,
                 wayHome = wayHomeShown,

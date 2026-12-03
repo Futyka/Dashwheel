@@ -641,6 +641,7 @@ private val SETTINGS_INDEX: List<SettingsEntry> by lazy {
 
         SettingsEntry(R.string.dash_bar_auto_hide, SettingsTab.DASHBOARD, detail = R.string.dash_bar_auto_hide_detail),
         SettingsEntry(R.string.dash_bar_size, SettingsTab.DASHBOARD),
+        SettingsEntry(R.string.dash_bar_page_name, SettingsTab.DASHBOARD, detail = R.string.dash_bar_page_name_detail),
         SettingsEntry(R.string.bar_items_custom, SettingsTab.DASHBOARD),
         SettingsEntry(R.string.settings_side_rail, SettingsTab.DASHBOARD, detail = R.string.settings_side_rail_detail),
         SettingsEntry(R.string.settings_tabs_nav, SettingsTab.DASHBOARD),

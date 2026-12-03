@@ -122,6 +122,8 @@
     <string name="dash_bar_auto_hide_detail">Kullanılmadığında kayarak gizlenir, gösterge panellerine daha fazla yer</string>
     <string name="dash_bar_nav_keys">Geri ve Son uygulamalar</string>
     <string name="dash_bar_nav_keys_detail">Bu tuşları olmayan ekranlar için çubuğun iki ucunda iki düğme daha</string>
+    <string name="dash_bar_page_name">Gösterge paneli adı</string>
+    <string name="dash_bar_page_name_detail">Çubukta ve başka bir panele geçerken</string>
     <string name="dash_bar_hide_after">%1$d sn sonra gizle</string>
     <string name="dash_bar_hide_now">Hemen gizle</string>
     <string name="dash_bar_swipe_up_detail">Gizliyken geri getirmek için alt kenardan yukarı kaydırın</string>

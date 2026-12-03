@@ -176,6 +176,8 @@
     <string name="dash_bar_auto_hide_detail">Chowa się, gdy nie jest używany, zostawiając pulpitom więcej miejsca</string>
     <string name="dash_bar_nav_keys">Wstecz i Ostatnie aplikacje</string>
     <string name="dash_bar_nav_keys_detail">Dwa dodatkowe przyciski na końcach paska, dla ekranu bez takich klawiszy</string>
+    <string name="dash_bar_page_name">Nazwa pulpitu</string>
+    <string name="dash_bar_page_name_detail">Na pasku i przy przejściu na inny pulpit</string>
     <string name="dash_bar_hide_after">Ukryj po %1$d s</string>
     <string name="dash_bar_hide_now">Ukryj od razu</string>
     <string name="dash_bar_swipe_up_detail">Gdy jest ukryty, przesuń w górę od dolnej krawędzi, aby go przywrócić</string>
