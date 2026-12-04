@@ -866,6 +866,8 @@ private fun LookPane(theme: ThemeState) {
     Spacer(Modifier.height(16.dp))
     LookLightAndEffects(theme)
     Spacer(Modifier.height(20.dp))
+    WallpaperSetting()
+    Spacer(Modifier.height(20.dp))
     StartAnimationSetting()
     Spacer(Modifier.height(20.dp))
     ScreenOrientationSetting()
