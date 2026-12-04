@@ -86,7 +86,7 @@ class VehicleTracker {
             if (taken[i] || found[i].score < HIGH) continue
             tracks += Track(nextId++, found[i].box, found[i].score, now).also { it.measure(found[i], now) }
         }
-        return tracks.filter { it.hits >= CONFIRM_HITS }.map { Detection(it.predicted(now), it.kind, it.score, it.id) }
+        return tracks.filter { it.hits >= CONFIRM_HITS }.map { Detection(it.predicted(now), it.kind, it.score, it.id, fresh = it.seenAt == now) }
     }
 
     fun forget() {

@@ -89,6 +89,10 @@ class ReplaySession(
     /** The app's Live style: none of the recorded map is drawn. */
     var live = false
     private val composer = RoadComposer()
+    /** How each vehicle of each frame was judged ([RoadComposer.trace]). */
+    var trace: ((String) -> Unit)?
+        get() = composer.trace
+        set(value) { composer.trace = value }
     private var travelledM = 0f
     private var frameAt = 0L
 

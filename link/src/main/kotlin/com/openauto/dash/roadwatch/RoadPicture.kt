@@ -389,7 +389,11 @@ class Oncoming {
             // Nor on its width alone: two parked cars' boxes run into one twice as wide for a moment, and no taller; a car
             // turning shows more of its side. One that comes has grown taller too.
             val taller = byHeight == null || byHeight < -(ownMps + margin / 2)
-            if (s.rate < -(ownMps + margin) && rate < -(ownMps + margin / 2) && taller) s.towards = true else if (s.rate > -(ownMps + margin / 2)) s.towards = false
+            // Nor right of the car's lane: the other way's traffic is on its left. (A box sliding along a row of cars parked
+            // on the right neared like one that comes, and was drawn coming down the car's own lane.)
+            if (s.rate < -(ownMps + margin) && rate < -(ownMps + margin / 2) && taller && x < RoadPicture.LANE_M / 2) s.towards = true
+            // (By its height too: a box that slid along a row of parked cars neared fast by its width for a second on.)
+            else if (s.rate > -(ownMps + margin / 2) || (byHeight != null && byHeight > -(ownMps + margin / 4))) s.towards = false
         }
         if (s.towards) s.toldAt = now
         return s.towards
@@ -416,6 +420,15 @@ class Oncoming {
     }
 
     /**
+     * Whether vehicle [id] stands (parked, or stopped in a queue): followed long enough, the car driving fast enough to
+     * tell, and it nears as fast as a standing thing would.
+     */
+    fun stands(id: Int, ownMps: Float): Boolean {
+        val s = seen[id] ?: return false
+        return !s.towards && ownMps >= TELLING_MPS && s.steps >= MIN_STEPS && !drives(id, ownMps)
+    }
+
+    /**
      * Whether vehicle [id] drives rather than stands (parked, or stopped in a queue): it comes towards the car, or it
      * nears the car slower than a standing thing would. Not told while the car itself is slow: then all look alike.
      */
@@ -437,6 +450,9 @@ class Oncoming {
         if (!cut) s.shape = if (s.shape == 0f) ratio else s.shape + (ratio - s.shape) * 0.2f
         return s.shape > TALL
     }
+
+    /** What is known of vehicle [id], for a replay's trace: its pace, the same by its height, the steps it was judged on, whether it comes. */
+    fun told(id: Int): String = seen[id]?.let { "${it.rate},${it.byHeight},${it.steps},${it.towards}" } ?: ",,,"
 
     /** Vehicle [id]'s outline as [tall] has followed it, its height over its width; 0 while not known. */
     fun shape(id: Int): Float = seen[id]?.shape ?: 0f

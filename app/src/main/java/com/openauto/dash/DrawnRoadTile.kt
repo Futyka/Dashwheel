@@ -15,8 +15,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -36,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.openauto.dash.roadwatch.RoadLook
 import com.openauto.dash.roadwatch.RoadPainter
 import com.openauto.dash.roadwatch.RoadShape
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
@@ -46,6 +51,9 @@ import kotlin.math.roundToInt
  * The painting itself is the Companion's DrawnScene.kt over again: the two
  * apps share no Compose code.
  */
+/** The tile is drawn again this often while the phone's drawing comes, milliseconds. */
+private const val FRAME_MS = 33L
+
 @Composable
 internal fun DrawnRoadTile(modifier: Modifier = Modifier) {
     val sketch by RoadWatch.sketch.collectAsState()
@@ -66,11 +74,22 @@ internal fun DrawnRoadTile(modifier: Modifier = Modifier) {
             }
             return@Card
         }
+        // Drawn at the screen's pace, about 30 a second, each vehicle moved on between the phone's drawings: as they came,
+        // the road moved in steps.
+        var tick by remember { mutableLongStateOf(0L) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                tick = withFrameMillis { it }
+                delay(FRAME_MS)
+            }
+        }
         Box(Modifier.fillMaxSize().clipToBounds()) {
             val path = remember { Path() }
             Canvas(Modifier.fillMaxSize()) {
-                val lead = picture.things.firstOrNull { it.lead }
-                val shown = picture.copy(warning = warning, leadLabel = lead?.let { "${it.z.roundToInt()} m" })
+                // (The frame's time is the monotonic clock's, as SystemClock.uptimeMillis, which the drawings are timed by.)
+                val moved = synchronized(RoadWatch.motion) { RoadWatch.motion.at(tick) } ?: picture
+                val lead = moved.things.firstOrNull { it.lead }
+                val shown = moved.copy(warning = warning, leadLabel = lead?.let { "${it.z.roundToInt()} m" })
                 for (s in RoadPainter.paint(shown, size.width, size.height, look)) when (s) {
                     is RoadShape.Poly -> {
                         // One path for every polygon of every repaint, its top and bottom found on the way.

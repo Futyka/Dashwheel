@@ -139,7 +139,15 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     private val signs = SignReader(app, SignReader.dir(app))
     private var frameCount = 0L
     /** A sign was seen: until then, signs are looked for on every frame, not every few. */
-    private var signBurstUntil = 0L
+    @Volatile private var signBurstUntil = 0L
+    /**
+     * The signs are looked for on a thread of their own, on its copy of the frame: a quarter of a hot phone's time for a
+     * frame (25 of 138 ms, 2026-12-04), which the vehicles no longer wait for. A frame that comes while it works is not
+     * looked at for signs.
+     */
+    private val signThread = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val signBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var signFrame: ByteBuffer? = null
     /** How long each part of a frame takes, ms (running averages): for the speed report. */
     private val took = FloatArray(4)
     /** The detector looks at the horizon closely every other frame; the tracker carries each vehicle over the frames a look misses it. */
@@ -292,6 +300,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         stop()
         detector?.close()
         detector = null
+        signThread.shutdown()
         signs.close()
         masks?.close()
         outliner?.close()
@@ -401,12 +410,25 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         // A round red sign big enough to read: the biggest one goes to the reader. Once one is seen, every
         // frame is looked at for a while: at 80 km/h a sign is big enough to read for under a second.
         // The sign that ends a limit needs no reading: seen, it goes to the reader's count straight away.
-        if (frameCount++ % SIGN_EVERY == 0L || now < signBurstUntil) {
-            val spots = SignFinder.find(buffer, w, h, rowStride, rotation, band.bonnetY)
-                .filter { it.kind == SignKind.END || it.sidePx >= SignFinder.MIN_SIDE_PX }
-            if (spots.isNotEmpty()) signBurstUntil = now + SIGN_BURST_MS
-            spots.filter { it.kind == SignKind.LIMIT }.maxByOrNull { it.sidePx }?.let { signs.read(buffer, w, h, rowStride, rotation, it) }
-            if (spots.any { it.kind == SignKind.END }) signs.sawEnd()
+        if ((frameCount++ % SIGN_EVERY == 0L || now < signBurstUntil) && signBusy.compareAndSet(false, true)) {
+            // The camera takes the frame back when this one returns: the signs' thread reads a copy.
+            val copy = signFrame?.takeIf { it.capacity() == buffer.capacity() } ?: ByteBuffer.allocateDirect(buffer.capacity()).also { signFrame = it }
+            copy.clear()
+            copy.put(buffer.duplicate().apply { rewind() })
+            copy.rewind()
+            val bottom = band.bonnetY
+            runCatching {
+                signThread.execute {
+                    runCatching {
+                        val spots = SignFinder.find(copy, w, h, rowStride, rotation, bottom)
+                            .filter { it.kind == SignKind.END || it.sidePx >= SignFinder.MIN_SIDE_PX }
+                        if (spots.isNotEmpty()) signBurstUntil = now + SIGN_BURST_MS
+                        spots.filter { it.kind == SignKind.LIMIT }.maxByOrNull { it.sidePx }?.let { signs.read(copy, w, h, rowStride, rotation, it) }
+                        if (spots.any { it.kind == SignKind.END }) signs.sawEnd()
+                    }
+                    signBusy.set(false)
+                }
+            }.onFailure { signBusy.set(false) }
         }
         val beforeLane = SystemClock.elapsedRealtimeNanos()
         // Only the sure vehicles hide the road from the lane finder: a doubtful box would take a line with it.
@@ -598,7 +620,10 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         if (desk) return null
         val at = fix ?: return null
         val age = now - speedAt
-        if (age > FIX_FRESH_MS) return null
+        // Standing still, the phone's GPS may give no new place for a while: at the lights the map went 4 s after the car
+        // stopped, and the town was drawn as open country (20261204-133829). The car is where it was, unless it says it moves.
+        val stood = at.speed < MOVING_MPS && (RoadTelemetry.fresh(now)?.speedKmh ?: 0) < MOVING_MPS * 3.6f
+        if (age > (if (stood) STOOD_FIX_MS else FIX_FRESH_MS)) return null
         var lat = at.latitude
         var lon = at.longitude
         val heading = bearing
@@ -667,13 +692,18 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val TEST_HFOV = 115f
         /** A place older than this is no place to draw a map around. */
         const val FIX_FRESH_MS = 5_000L
+        /** And standing still, this much older. */
+        const val STOOD_FIX_MS = 180_000L
         /** Off the road: this much further from its middle than the road is wide and the GPS unsure, slower than this, for this long. */
         const val OFF_ROAD_M = 8f
         const val OFF_ROAD_KMH = 20f
         const val OFF_ROAD_AFTER_MS = 2_000L
         const val MOVING_MPS = 2f
-        /** The drawing goes to the car this often: enough to look alive, light on the link. */
-        const val SKETCH_EVERY_MS = 200L
+        /**
+         * The drawing goes to the car this often: every frame the phone reads (10 to 16 a second). At 5 a second the car's
+         * drawing came in steps and up to 0.2 s late; the car moves it on between them ([com.openauto.dash.roadwatch.RoadMotion]).
+         */
+        const val SKETCH_EVERY_MS = 60L
         /** A building's colour is taken while it is this far ahead: large in the picture, not yet beside the car. */
         /** A wall's photo is taken while the GPS says it is no further off than this. */
         const val PHOTO_ACCURACY_M = 10f
