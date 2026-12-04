@@ -423,6 +423,7 @@ object DisplayLink {
                 val (stuckIn, since) = sending ?: continue
                 if (stuckIn === link && android.os.SystemClock.elapsedRealtime() - since > SEND_STALL_MS) {
                     note("display link stalled: a send took over ${SEND_STALL_MS / 1000} s")
+                    DebugLog.note(context, "second screen link stalled: a send took over ${SEND_STALL_MS / 1000} s")
                     link.close()
                     break
                 }
@@ -439,6 +440,7 @@ object DisplayLink {
                 if (!portOpen(wired, context.getSystemService(ConnectivityManager::class.java)?.let(::linkedNetworks).orEmpty())) continue
                 movedToCableAt = now
                 note("the display answers on the cable: moving the link onto it")
+                DebugLog.note(context, "second screen answers on the cable: moving the link onto it")
                 link.close()
                 break
             }
@@ -473,6 +475,7 @@ object DisplayLink {
             }
         } catch (e: IOException) {
             note("display link ended: ${e.message.orEmpty()}")
+            DebugLog.note(context, "second screen link ended over $address: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
         } finally {
             pinger.cancel()
             watchdog.cancel()
