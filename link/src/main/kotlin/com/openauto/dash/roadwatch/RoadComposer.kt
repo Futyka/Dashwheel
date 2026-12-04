@@ -12,6 +12,7 @@ import kotlin.math.roundToInt
  */
 class RoadComposer {
     val oncoming = Oncoming()
+    private val growth = Growth()
     val things = ThingTracker()
     val laneLearner = LaneLearner()
     private val steady = SteadyVehicles()
@@ -41,6 +42,8 @@ class RoadComposer {
     private val led = HashMap<Int, LongArray>()
     /** When each vehicle was last told to drive. */
     private val drove = HashMap<Int, Long>()
+    /** When each vehicle was last seen to come. */
+    private val came = HashMap<Int, Long>()
     /** When the map last showed the other way's carriageway close on the left of a road it says is driven one way. */
     private var splitAt = Long.MIN_VALUE / 2
     /** For a replay on a PC: told how each vehicle of each frame was judged (a line of comma separated values); null on the phone. */
@@ -53,7 +56,11 @@ class RoadComposer {
      * Sooner than its distance can say: one that comes is a few pixels wide and gone in two seconds, and was drawn tail
      * first until it was 24 m off (22 clips, 2026-12-02).
      */
-    private fun facing(id: Int, box: Box, cut: Boolean, big: Boolean, rgb: ((Float, Float) -> Int)?, before: List<Box> = emptyList()): Int {
+    private fun facing(id: Int, box: Box, cut: Boolean, big: Boolean, rgb: ((Float, Float) -> Int)?, before: List<Box> = emptyList(), face: FloatArray? = null): Int {
+        // The facing network's word first, where it is sure: its front, its tail or its side (no word on its end), on
+        // nine fronts and tails in ten of clips it was not taught on; the lamps said so on one front in twenty-five.
+        val told = face?.let { f -> if (f[0] >= FACE_SURE) 1 else if (f[1] >= FACE_SURE) -1 else null }
+        if (told != null) lamps[id] = ((lamps[id] ?: 0) + told).coerceIn(-2 * LAMP_FRAMES, 2 * LAMP_FRAMES) else
         // (Cut by the picture's side too: half a car still shows a lamp.)
         if (rgb != null && box.width >= LAMP_FROM && !hidden(box, before)) {
             val lum = IntArray(45)
@@ -123,6 +130,7 @@ class RoadComposer {
         things.reset()
         steady.reset()
         oncoming.reset()
+        growth.reset()
         laneLearner.reset()
         mapHeld = null
         lean = 0f
@@ -184,13 +192,16 @@ class RoadComposer {
      * width the detector looks at ([DrawnRoad.cut]). [rgb]: the frame's colour (0xRRGGBB) at a place 0..1 across and
      * down it, for the vehicles' own colours; null: drawn in the drawing's. [leftSupport], [rightSupport]: how solid the
      * lane finder saw each of the lane's lines on this frame ([LaneSighting]), 0 when it did not say.
+     * [faces]: what the facing network makes of vehicle id's picture on this frame: how likely its front, its tail, its side; null: not looked at.
+     * [grey]: the frame's brightness at a pixel of its [greyW] x [greyH], for how each vehicle's picture grows ([Growth]).
      */
     fun compose(
         found: List<Detection>, placed: List<PlacedVehicle>, beside: List<Seen>,
         band: RoadBand, seenLane: LaneState, carX: Float, hfov: Float, aspect: Float, across: Float,
         speedMps: Float, ownMps: Float, map: Surroundings?, around: Surroundings?, offRoad: Boolean,
         warning: RoadWarning?, travelledM: Float, now: Long, leftSupport: Float = 0f, rightSupport: Float = 0f,
-        rgb: ((Float, Float) -> Int)? = null
+        rgb: ((Float, Float) -> Int)? = null, grey: ((Int, Int) -> Int)? = null, greyW: Int = 0, greyH: Int = 0,
+        faces: ((Int) -> FloatArray?)? = null
     ): RoadPicture {
         val boxes = found.associateBy { it.id }
         val road = around ?: map
@@ -207,6 +218,7 @@ class RoadComposer {
         places.keys.retainAll(boxes.keys)
         led.keys.retainAll(boxes.keys)
         drove.keys.retainAll(boxes.keys)
+        came.keys.retainAll(boxes.keys)
         val fade = exp(-(now - placedAt).coerceIn(0L, 1000L) / PLACE_MS)
         placedAt = now
         places.values.forEach { it[0] *= fade; it[1] *= fade }
@@ -254,15 +266,23 @@ class RoadComposer {
                 // Aside by its bearing, it is that much further aside too: a bus side-on across a car park is not in the car's lane.
                 val aside = if (lined == null) side * wider else side
                 // Off the road, in a car park, nothing is traffic: none comes, none is the vehicle ahead.
-                val nears = oncoming.update(p.id, ahead, aside, if (leads) speedMps * 1.5f else ownMps, now, boxes[p.id]?.box?.height ?: 0f, boxes[p.id]?.let { DrawnRoad.cut(it.box, across) } == true) && !offRoad
+                val isCut = boxes[p.id]?.let { DrawnRoad.cut(it.box, across) } == true
+                // How its picture has grown: over half a second far off, where a fifth of one shows too little.
+                val grown = if (grey == null || isCut || p.aheadM > GROWTH_WITHIN_M) null
+                else boxes[p.id]?.takeIf { it.fresh }?.let { growth.update(p.id, it.box, now, if (p.aheadM < GROWTH_NEAR_M) 200L else 500L, greyW, greyH, grey) }
+                val nears = oncoming.update(p.id, ahead, aside, if (leads) speedMps * 1.5f else ownMps, now, boxes[p.id]?.box?.height ?: 0f, isCut, grown) && !offRoad
                 // By its lamps too, and sooner: white ones are its front, red ones its tail whatever its shaking distance says.
-                val lamp = boxes[p.id]?.let { facing(p.id, it.box, DrawnRoad.cut(it.box, across), p.kind == VehicleKind.TRUCK || p.kind == VehicleKind.BUS, rgb, nearer) } ?: 0
+                val lamp = boxes[p.id]?.let { facing(p.id, it.box, DrawnRoad.cut(it.box, across), p.kind == VehicleKind.TRUCK || p.kind == VehicleKind.BUS, rgb, nearer, faces?.invoke(p.id)) } ?: 0
                 // Its front alone says which way it faces, not that it drives: one parked facing the car shows its lamps too,
                 // and was drawn coming down the other way's lane. It comes when it nears faster than a standing thing would,
                 // or while the car is too slow to tell. (A front only on the left, where the other way's traffic is: ahead
                 // and on the right a far tail lamp burnt white in the dark read as one.)
                 val fronted = lamp > 0 && !leads && !offRoad && aside < -RoadPicture.LANE_M / 3
-                val coming = lamp >= 0 && (nears || (fronted && !oncoming.stands(p.id, ownMps)))
+                // Once it comes it goes on coming for a moment, unless it shows its tail: far off its place aside and its pace
+                // shake about what says so, and it hopped between the two lanes.
+                val comesNow = lamp >= 0 && (nears || (fronted && !oncoming.stands(p.id, ownMps)))
+                if (comesNow) came[p.id] = now
+                val coming = comesNow || (lamp >= 0 && !offRoad && came[p.id]?.let { now - it < COMES_KEPT_MS } == true)
                 // On a two-way road what stands or drives in the left lane faces the car, coming or parked there (one
                 // parks facing the way one drove): drawn so from the first, unless it is seen to drive the car's way (one
                 // overtaking) or shows red lamps. Over 25 clips a coming car was drawn tail first until 24 m off.
@@ -292,6 +312,9 @@ class RoadComposer {
             offset, offset != null && lane.left != null, offset != null && lane.right != null, warning, travelledM,
             around = around
         )
+        // One that came a moment ago and is drawn on though the detector missed it on this frame still comes (far off the
+        // detector sees it on every other frame: it stood in the car's lane, tail first, on the frames between).
+        for (t in drawn.things) if (t.oncoming && came[t.id]?.let { now - it < COMES_KEPT_MS } == true) comes += t.id
         // A dashed line on the car's left and a solid one on its right: the road goes on beyond the dashes, another lane
         // there, with no vehicle in it yet (the right lane of a dual carriageway was drawn as a road one lane wide).
         // Not so on the right: the edge of a French road is dashed too.
@@ -423,6 +446,10 @@ class RoadComposer {
         const val KERB_M = 1.2f
         const val OFF_KERB_M = 2.5f
         /** A vehicle drawn in a lane stays in it until its place aside is this many lanes from that lane's middle. */
+        /** The facing network this sure of a vehicle's end, it is taken at its word. */
+        const val FACE_SURE = 0.8f
+        const val GROWTH_WITHIN_M = 70f
+        const val GROWTH_NEAR_M = 25f
         const val LANE_HOLD = 0.58f
         /** The vehicle ahead is drawn in the car's lane while its place aside is within this many lanes of its middle. */
         const val LEAD_HOLD = 0.9f
@@ -433,6 +460,7 @@ class RoadComposer {
         const val LEAD_WITHIN_SHARE = 0.03f
         const val LEAD_KEPT_MS = 500L
         const val DRIVES_KEPT_MS = 1_000L
+        const val COMES_KEPT_MS = 1_000L
         /** A place across the road read this long ago counts a third as much, and one read nearer than this no more than there. */
         const val PLACE_MS = 1_000f
         const val PLACE_NEAR_M = 8f

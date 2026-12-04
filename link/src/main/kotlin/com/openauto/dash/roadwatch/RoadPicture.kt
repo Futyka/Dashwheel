@@ -352,14 +352,17 @@ class Oncoming {
      * less: there the box is small and soon gone. [tall]: how high its outline is in the frame, 0 when not known.
      * [cut]: its box is cut by the side of what the detector looks at; it is then as it was last told (one that came
      * turned its tail to the car as it passed: its cut box no longer grew).
+     * [grown]: how its picture has grown ([Growth]); null: by its box.
      */
     // shortcut: the other way's traffic is taken to be on the left, wrong where one drives on the left; upgrade with the country's side when a tester there asks.
-    fun update(id: Int, z: Float, x: Float, ownMps: Float, now: Long, tall: Float = 0f, cut: Boolean = false): Boolean {
+    fun update(id: Int, z: Float, x: Float, ownMps: Float, now: Long, tall: Float = 0f, cut: Boolean = false, grown: Growth.Grown? = null): Boolean {
         seen.values.removeAll { now - it.at > FORGET_MS }
         val s = seen[id] ?: return false.also { seen[id] = Seen(z, now) }
         val dt = (now - s.at) / 1000f
         if (dt < MIN_DT_S) return s.towards
-        val rate = (z - s.z) / dt
+        // By how its picture has grown where that was read ([Growth]): its box shakes more than a far car grows.
+        val fitted = grown?.let { z * (1f - it.scale) / it.dtS }
+        val rate = fitted ?: ((z - s.z) / dt)
         s.z = z
         s.at = now
         if (cut) return s.towards
@@ -373,7 +376,7 @@ class Oncoming {
         val i = s.steps % s.last.size
         // How fast it nears by how much taller its outline has grown since the oldest step kept (null: not known).
         val k = if (s.steps >= s.last.size) i else 0
-        val byHeight = if (s.steps > 0 && tall > 0f && s.talls[k] > 0f && now > s.ats[k]) z * (1f - tall / s.talls[k]) / ((now - s.ats[k]) / 1000f) else null
+        val byHeight = fitted ?: if (s.steps > 0 && tall > 0f && s.talls[k] > 0f && now > s.ats[k]) z * (1f - tall / s.talls[k]) / ((now - s.ats[k]) / 1000f) else null
         s.byHeight = byHeight
         s.last[i] = rate
         s.talls[i] = tall
@@ -382,7 +385,8 @@ class Oncoming {
         s.rate = s.last.copyOf(minOf(s.steps, s.last.size)).sorted().let { it[it.size / 2] }
         val left = x < -RoadPicture.LANE_M / 2
         // Its distance is read off a box a few pixels high, so it shakes with the distance squared: further off, more is asked.
-        val margin = (if (left) LEFT_MARGIN_MPS else MARGIN_MPS) + z * z * SHAKE
+        // (Read off its picture it does not shake so: a share of the car's own speed is asked, whatever the distance.)
+        val margin = if (fitted != null) maxOf(FIT_MARGIN_MPS, ownMps * FIT_MARGIN_SHARE) else (if (left) LEFT_MARGIN_MPS else MARGIN_MPS) + z * z * SHAKE
         // Taken back when it turns out to near no faster than a standing thing: a parked car's first shaky steps are not for good.
         if (s.steps >= (if (left) LEFT_STEPS else MIN_STEPS)) {
             // Not on the memory of a first wild step alone: this step has to near faster than a standing thing too.
@@ -469,6 +473,8 @@ class Oncoming {
         const val DRIVES_MPS = 3f
         const val DRIVES_SHARE = 0.5f
         const val LEFT_MARGIN_MPS = 4f
+        const val FIT_MARGIN_MPS = 3f
+        const val FIT_MARGIN_SHARE = 0.4f
         const val JUDGE_WITHIN_M = 55f
         const val FAR_HOLD_MS = 1_000L
         const val SHAKE = 1 / 250f

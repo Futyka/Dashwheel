@@ -61,6 +61,8 @@ import kotlin.system.exitProcess
  *   --from <frame>              the sheets from this frame on (with --max, a moment looked at closely)
  *   --things <things.csv>       every thing of every frame's 3D road
  *   --stride <n>                every nth frame is looked at, as a phone that reads 30 / n frames a second (default 1: every frame)
+ *   --faces <faces.csv>         the facing network's word on each vehicle, from clips/facing_look.py
+ *   --growth no                 each vehicle's pace by its box alone, not by matching its picture
  *   --trace <trace.csv>         how each vehicle of each frame was judged (RoadComposer.trace): why one was drawn as it was
  *
  * Frames come from ffmpeg as raw RGBA (over a local socket: a pipe on Windows
@@ -97,6 +99,8 @@ fun main(args: Array<String>) {
     if (zoom != 1f) System.err.println("zoomed $zoom: ${"%.1f".format(Locale.ROOT, hfov)}° across")
     val session = ReplaySession(band, carX = o["car-x"]?.toFloat() ?: first?.carX ?: 0.5f, hfovDeg = hfov, learnHorizon = o["learn-horizon"] != "no", across = if (width > height) 0.75f else 1f)
     session.live = o["live"] == "yes"
+    session.growth = o["growth"] != "no"
+    session.faces = o["faces"]?.let { f -> File(f).readLines().filter { it.isNotBlank() }.map { it.split(",") }.groupBy({ it[0].toLong() }) { it[1].toInt() to floatArrayOf(it[2].toFloat(), it[3].toFloat(), it[4].toFloat()) }.mapValues { it.value.toMap() } }
     val trace = o["trace"]?.let { File(it).bufferedWriter() }
     if (trace != null) session.trace = { trace.appendLine(it) }
     val sheets = o["sheets"]?.let { Sheets(File(it), look = if (o["look"] == "night") com.openauto.dash.roadwatch.RoadLook.NIGHT else com.openauto.dash.roadwatch.RoadLook.DAY, solid = o["style"] == "solid", hud = o["style"] == "hud").also { s -> s.bonnetY = band.bonnetY } }
