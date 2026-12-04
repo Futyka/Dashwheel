@@ -6,8 +6,11 @@ import android.util.Log
 import android.view.KeyEvent
 import androidx.annotation.StringRes
 import com.openauto.dash.unit.QfVolume
+import com.openauto.unitproto.UnitFamily
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +48,10 @@ object MediaVolume {
     private const val STREAM = AudioManager.STREAM_MUSIC
     private const val PREFS = "media_volume"
     private const val KEY_WAY = "way"
+    private const val KEY_LAST_LEVEL = "ainavi_last_level"
+    private const val KEY_LAST_MUTED = "ainavi_last_muted"
+    private const val KEY_LAST_AUDIBLE = "ainavi_last_audible"
+    private var restoreJob: Job? = null
 
     /** The QF firmware's volume range, the one the demo alert shows too. */
     const val UNIT_MAX = QfVolume.MAX
@@ -90,6 +97,7 @@ object MediaVolume {
         val saved = VolumeWay.entries.firstOrNull { it.name == name } ?: VolumeWay.AUTO
         if (qfUnit && saved != VolumeWay.AUTO) saveWay(context, VolumeWay.AUTO) else _way.value = saved
         applyWay()
+        restoreAinaviVolume(context.applicationContext)
     }
 
     fun saveWay(context: Context, way: VolumeWay) {
@@ -104,6 +112,51 @@ object MediaVolume {
         _onUnit.value = qfUnit && _way.value != VolumeWay.ANDROID
         _byKeys.value = !_onUnit.value && _way.value == VolumeWay.KEYS
         _unavailable.value = false
+    }
+
+    // Ainavi resets Android media volume on a cold boot. Keep this separate
+    // from the MCU amplifier volume and never use injected volume keys here.
+    private fun remembersAndroid(): Boolean =
+        UnitPlatform.family.value == UnitFamily.AINAVI && !_onUnit.value &&
+            !_byKeys.value && _way.value != VolumeWay.KEYS
+
+    private fun manualVolumeChange(remember: Boolean = true) {
+        if (remember) restoreJob?.cancel()
+    }
+
+    private fun rememberAndroid(context: Context, audio: AudioManager) {
+        if (!remembersAndroid() || audio.isVolumeFixed) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_LAST_LEVEL, audio.getStreamVolume(STREAM))
+            .putBoolean(KEY_LAST_MUTED, audio.isStreamMute(STREAM))
+            .putInt(KEY_LAST_AUDIBLE, lastAudible)
+            .apply()
+    }
+
+    private fun restoreAinaviVolume(app: Context) {
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains(KEY_LAST_LEVEL)) return
+        restoreJob = scope.launch(Dispatchers.Main) {
+            // Allow the firmware to initialize its audio routing. A manual
+            // change cancels both restore attempts so it always wins.
+            for (pause in listOf(1500L, 3500L)) {
+                delay(pause)
+                if (!remembersAndroid()) return@launch
+                val audio = audio(app)
+                if (audio.isVolumeFixed) return@launch
+                val saved = prefs.getInt(KEY_LAST_LEVEL, 0).coerceIn(0, max(audio))
+                val muted = prefs.getBoolean(KEY_LAST_MUTED, false)
+                lastAudible = prefs.getInt(KEY_LAST_AUDIBLE, saved).coerceIn(0, max(audio))
+                runCatching {
+                    if (!muted && audio.isStreamMute(STREAM))
+                        audio.adjustStreamVolume(STREAM, AudioManager.ADJUST_UNMUTE, 0)
+                    if (audio.getStreamVolume(STREAM) != saved)
+                        audio.setStreamVolume(STREAM, saved, 0)
+                    if (muted && !audio.isStreamMute(STREAM))
+                        audio.adjustStreamVolume(STREAM, AudioManager.ADJUST_MUTE, 0)
+                }.onFailure { Log.w(TAG, "Ainavi volume restore failed", it) }
+            }
+        }
     }
 
     fun audio(context: Context): AudioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -131,6 +184,7 @@ object MediaVolume {
      * a tile, or the volume following the speed, shows nothing.
      */
     fun set(context: Context, level: Int, show: Boolean = false) {
+        manualVolumeChange()
         VolumeOverlay.ownChange(show)
         if (_onUnit.value) {
             if (level > 0) lastAudible = level
@@ -145,19 +199,23 @@ object MediaVolume {
         // Nothing moved at all: the ROM handles the volume itself. (A level merely
         // capped, e.g. by the safe-volume limit, still moved and doesn't count.)
         if (level != before && level(audio) == before && !audio.isStreamMute(STREAM)) useKeys()
+        rememberAndroid(context, audio)
     }
 
-    fun raise(context: Context, show: Boolean = false) {
+    fun raise(context: Context, show: Boolean = false, remember: Boolean = true) {
+        manualVolumeChange(remember)
         VolumeOverlay.ownChange(show)
-        step(context, AudioManager.ADJUST_RAISE, KeyEvent.KEYCODE_VOLUME_UP)
+        step(context, AudioManager.ADJUST_RAISE, KeyEvent.KEYCODE_VOLUME_UP, remember)
     }
 
-    fun lower(context: Context, show: Boolean = false) {
+    fun lower(context: Context, show: Boolean = false, remember: Boolean = true) {
+        manualVolumeChange(remember)
         VolumeOverlay.ownChange(show)
-        step(context, AudioManager.ADJUST_LOWER, KeyEvent.KEYCODE_VOLUME_DOWN)
+        step(context, AudioManager.ADJUST_LOWER, KeyEvent.KEYCODE_VOLUME_DOWN, remember)
     }
 
     fun toggleMute(context: Context, show: Boolean = false) {
+        manualVolumeChange()
         VolumeOverlay.ownChange(show)
         if (_onUnit.value) {
             val now = unitState()
@@ -189,9 +247,10 @@ object MediaVolume {
             runCatching { audio.adjustStreamVolume(STREAM, AudioManager.ADJUST_MUTE, 0) }
             if (!isMuted(audio)) useKeys(context, KeyEvent.KEYCODE_VOLUME_MUTE)
         }
+        rememberAndroid(context, audio)
     }
 
-    private fun step(context: Context, direction: Int, keyCode: Int) {
+    private fun step(context: Context, direction: Int, keyCode: Int, remember: Boolean) {
         if (_onUnit.value) {
             // Like the knob: one notch from the saved level, and any change unmutes.
             val now = unitState()
@@ -211,6 +270,10 @@ object MediaVolume {
         runCatching { audio.adjustStreamVolume(STREAM, direction, 0) }
         val moved = level(audio) != before || audio.isStreamMute(STREAM) != wasMuted
         if (!moved && !atEnd) useKeys(context, keyCode)
+        if (remember) {
+            if (level(audio) > 0 && !isMuted(audio)) lastAudible = level(audio)
+            rememberAndroid(context, audio)
+        }
     }
 
     /** From now on the keys are pressed; [keyCode] is the press the system just ignored. */
