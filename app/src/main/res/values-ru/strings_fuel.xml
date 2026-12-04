@@ -5,7 +5,7 @@
     <string name="fuel_kind_blurb">Самые дешёвые заправки рядом, нажмите для маршрута</string>
     <string name="fuel_title">ТОПЛИВО РЯДОМ</string>
     <string name="fuel_loading">Поиск заправок…</string>
-    <string name="fuel_none">Нет заправки с этим топливом в радиусе %1$d км. Цены есть для Франции и, с ключом Tankerkönig, для Германии.</string>
+    <string name="fuel_none">Нет заправки с этим топливом в радиусе %1$d км. Цены есть для Франции, Испании и, с ключом Tankerkönig, для Германии.</string>
     <string name="fuel_error">Цены сейчас недоступны</string>
     <string name="fuel_cheapest">Дешевле всего: %1$s</string>
     <string name="fuel_navigate">нажмите для маршрута</string>
@@ -16,4 +16,6 @@
         <item quantity="many">%1$d заправок в радиусе %2$d км</item>
         <item quantity="other">%1$d заправки в радиусе %2$d км</item>
     </plurals>
+    <string name="fuel_nearest_first">Сначала ближайшие АЗС</string>
+    <string name="fuel_nearest_first_detail">Плитка цен на топливо сортирует АЗС по расстоянию, а не по цене</string>
 </resources>

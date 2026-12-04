@@ -172,6 +172,12 @@
     <string name="widgets_switch_bluetooth_detail">Zet Bluetooth aan of uit</string>
     <string name="widgets_switch_mobile_data_detail">Zet de data van de simkaart aan of uit</string>
     <string name="widgets_switch_screen_off_detail">Zet het scherm uit zoals de knop van het toestel</string>
+    <string name="widgets_switch_report">Probleem melden</string>
+    <string name="widgets_switch_report_detail">Bewaart het logboek en beelden van de schermen en de Pi, in Download, Dashwheel</string>
+    <string name="widgets_switch_report_listening">Zeg wat er mis is…</string>
     <string name="widgets_consumption">Verbruik</string>
     <string name="widgets_consumption_blurb">Wat de auto nu verbruikt, sinds de laatste tankbeurt en gemiddeld</string>
+    <string name="widgets_drawn">Getekende weg</string>
+    <string name="widgets_drawn_blurb">De weg vooruit zoals de Wegwachter op de telefoon hem ziet: voertuigen, mensen, verkeerslichten, gebouwen. Experimenteel</string>
+    <string name="widgets_drawn_idle">Start de Wegwachter op de telefoon om de weg hier te zien</string>
 </resources>

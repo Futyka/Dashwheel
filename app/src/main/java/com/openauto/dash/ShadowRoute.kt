@@ -2,9 +2,13 @@ package com.openauto.dash
 
 import android.content.Context
 import android.location.Location
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -29,8 +33,9 @@ import kotlin.math.sqrt
  * follows the road the navigation app actually took. The next turn on that
  * route stands in when the navigation app's own turn can't be read.
  *
- * Only while the navigation app runs, only while a second screen is linked,
- * and never while the in-app navigation guides (it has the real route). A
+ * Only while the navigation app runs, only while a second screen is linked
+ * or the map lies under the dashboard ([mapsShown]), and never while the
+ * in-app navigation guides (it has the real route). A
  * destination typed into Maps is read off its route preview ([MapsScreen]);
  * one typed into Waze is read from Waze's own files with root
  * ([WazeDestination]), else off its preview like Maps.
@@ -56,7 +61,14 @@ internal object ShadowRoute {
     private val _turn = MutableStateFlow<NavState?>(null)
     val turn: StateFlow<NavState?> = _turn
 
-    internal class Plan(val progress: RouteProgress, val steps: List<Step>, val durationS: Double)
+    /** The same route as the router gave it, for the map under the dashboard to draw as it draws the in-app one. */
+    private val _drawn = MutableStateFlow<DirectionsRoute?>(null)
+    val drawn: StateFlow<DirectionsRoute?> = _drawn
+
+    /** How many maps under a dashboard are up (MapLibrePanel as a wallpaper): they draw [drawn]. */
+    val mapsShown = MutableStateFlow(0)
+
+    internal class Plan(val progress: RouteProgress, val steps: List<Step>, val durationS: Double, val route: DirectionsRoute)
 
     /** One manoeuvre of the route: where it is along the route (metres from its start), and its words. */
     internal data class Step(val atM: Double, val instruction: String, val type: String?, val modifier: String?)
@@ -67,9 +79,9 @@ internal object ShadowRoute {
         val app = context.applicationContext
         // Off the main thread: the car is matched to the whole route at every fix.
         scope.launch(Dispatchers.Default) {
-            combine(DisplayLink.state, NavHandoff.handedOff, NavDirections.running, InAppNav.guidance) { link, target, running, guidance ->
+            combine(DisplayLink.state, NavHandoff.handedOff, NavDirections.running, InAppNav.guidance, mapsShown) { link, target, running, guidance, maps ->
                 activeTarget = armed(activeTarget, target, running != null, System.currentTimeMillis())
-                val wanted = link is DisplayLinkState.Connected && guidance == null && running != null
+                val wanted = (link is DisplayLinkState.Connected || maps > 0) && guidance == null && running != null
                 if (wanted) activeTarget else null
             }
                 .distinctUntilChanged()
@@ -90,42 +102,83 @@ internal object ShadowRoute {
         return current
     }
 
-    private suspend fun follow(context: Context, target: NavHandoff.Target) {
+    private suspend fun follow(context: Context, target: NavHandoff.Target) = coroutineScope {
         var plan: Plan? = null
         var lastRequest = 0L
         var failures = 0
         var offSince = 0L
-        val dest = resolve(target) ?: run {
+        // The route request runs beside the fixes, not inside their collector: a
+        // fix a second cancelled a request inside collectLatest before any router
+        // answered, so a slow answer never landed. Its answer is taken at the next fix.
+        var request: Deferred<Plan?>? = null
+        if ((target.lat == null || target.lng == null) && target.query.isNullOrBlank()) {
             Log.i(TAG, "no position for ${target.name}: no shadow route")
-            return
+            return@coroutineScope
         }
-        LocationFeed.location.filterNotNull().collectLatest { here ->
-            val now = System.currentTimeMillis()
+        // Looked up beside the fixes too, and again after a failure: a lookup made once, before the
+        // hotspot was up, left the whole trip without a route.
+        var dest: Point? = null
+        var lookup: Deferred<Point?>? = null
+        var lastLookup = 0L
+        var lookupFailures = 0
+        // The car reached the destination: nothing more is asked or shown for it. The collector itself
+        // only ends when the navigation app does, and until then a car driving on (to park) left the
+        // old line and was given a new route back to where it had just been.
+        var arrived = false
+        LocationFeed.location.filterNotNull().collect { here ->
+            if (arrived) return@collect
+            // A clock that only goes forward: GPS sets the unit's time mid-drive, which held every request off or fired them at once.
+            val now = SystemClock.elapsedRealtime()
+            if (dest == null) {
+                lookup?.takeIf { it.isCompleted }?.let { done ->
+                    lookup = null
+                    dest = runCatching { done.getCompleted() }.getOrNull()
+                    if (dest == null) {
+                        lookupFailures++
+                        Log.i(TAG, "no position for ${target.name} yet")
+                    }
+                }
+                if (dest == null && lookup == null && (lastLookup == 0L || now - lastLookup > Backoff.doubling(REROUTE_GAP_MS, REROUTE_GAP_MAX_MS, lookupFailures))) {
+                    lastLookup = now
+                    lookup = async { resolve(target) }
+                }
+            }
+            val to = dest ?: return@collect
+            request?.takeIf { it.isCompleted }?.let { done ->
+                request = null
+                val fresh = runCatching { done.getCompleted() }.getOrNull()
+                failures = if (fresh == null) failures + 1 else 0
+                if (fresh != null) {
+                    Log.i(TAG, (if (plan == null) "route" else "new route") + " to ${target.name}: ${fresh.progress.lengthM.toInt()} m, ${fresh.steps.size} turns")
+                    plan = fresh
+                    offSince = 0L
+                    _route.value = fresh.progress.points
+                    _drawn.value = fresh.route
+                }
+            }
             val current = plan
             val fix = current?.progress?.locate(here.latitude, here.longitude)
             val off = fix != null && fix.offM > OFF_ROUTE_M
             if (off) { if (offSince == 0L) offSince = now } else offSince = 0L
             val stale = off && now - offSince > OFF_ROUTE_MS
-            if ((current == null || stale) && now - lastRequest > Backoff.doubling(REROUTE_GAP_MS, REROUTE_GAP_MAX_MS, failures)) {
+            if ((current == null || stale) && request == null && (lastRequest == 0L || now - lastRequest > Backoff.doubling(REROUTE_GAP_MS, REROUTE_GAP_MAX_MS, failures))) {
                 lastRequest = now
-                val fresh = withContext(Dispatchers.IO) { runCatching { plan(context, here, dest) }.onFailure { Log.w(TAG, "no route: ${it.message}") }.getOrNull() }
-                failures = if (fresh == null) failures + 1 else 0
-                if (fresh != null) {
-                    plan = fresh
-                    offSince = 0L
-                    _route.value = fresh.progress.points
-                    Log.i(TAG, (if (current == null) "route" else "new route") + " to ${target.name}: ${fresh.progress.lengthM.toInt()} m, ${fresh.steps.size} turns")
-                }
+                request = async(Dispatchers.IO) { runCatching { plan(context, here, to) }.onFailure { Log.w(TAG, "no route: ${it.message}") }.getOrNull() }
             }
-            val p = plan ?: return@collectLatest
+            val p = plan ?: return@collect
             val at = p.progress.locate(here.latitude, here.longitude)
             if (p.progress.lengthM - at.alongM < ARRIVED_M && at.offM < OFF_ROUTE_M) {
                 Log.i(TAG, "arrived at ${target.name}")
+                request?.cancel()
+                request = null
+                plan = null
+                arrived = true
                 activeTarget = null
                 clear()
-                return@collectLatest
+                return@collect
             }
             _turn.value = turnAt(context, p, at)
+            NavDirections.publishShadow(_turn.value)
         }
     }
 
@@ -155,7 +208,7 @@ internal object ShadowRoute {
             steps += Step(along, step.maneuver.instruction.orEmpty(), step.maneuver.type?.text, step.maneuver.modifier?.text)
             along += step.distance
         }
-        return Plan(progress, steps, route.duration)
+        return Plan(progress, steps, route.duration, route)
     }
 
     /** The next manoeuvre ahead of [at], as the Directions widget would show it. */
@@ -181,7 +234,9 @@ internal object ShadowRoute {
 
     private fun clear() {
         _route.value = emptyList()
+        _drawn.value = null
         _turn.value = null
+        NavDirections.publishShadow(null)
     }
 }
 
@@ -204,6 +259,42 @@ internal class RouteProgress(val points: List<Pair<Double, Double>>) {
 
     val lengthM: Double get() = cum.lastOrNull() ?: 0.0
 
+    /** A place on the route's line, and the road's heading there (degrees from north, clockwise). */
+    data class Snapped(val lat: Double, val lon: Double, val headingDeg: Float)
+
+    /**
+     * The car held on the route while it follows it, as the second screen's
+     * map holds it (RouteSnap): the nearest place on the line within
+     * [SNAP_OFF_M] whose road goes within [SNAP_TURN_DEG] of [headingDeg]
+     * (any way when null); null when the car is not on the route.
+     */
+    fun snap(lat: Double, lon: Double, headingDeg: Float?): Snapped? {
+        val px = lon * kLon
+        val py = lat * kLat
+        var best: Snapped? = null
+        var bestOff = SNAP_OFF_M
+        for (i in 1 until points.size) {
+            val ax = xs[i - 1]
+            val ay = ys[i - 1]
+            val dx = xs[i] - ax
+            val dy = ys[i] - ay
+            val len2 = dx * dx + dy * dy
+            if (len2 == 0.0) continue
+            val t = (((px - ax) * dx + (py - ay) * dy) / len2).coerceIn(0.0, 1.0)
+            val cx = ax + t * dx
+            val cy = ay + t * dy
+            val off = Math.hypot(px - cx, py - cy)
+            // The distance first: the road's heading (an arc tangent) only for the few pieces near enough,
+            // not for every piece of a long route at every fix.
+            if (off > bestOff) continue
+            val road = Math.toDegrees(Math.atan2(dx, dy)).toFloat().mod(360f)
+            if (headingDeg != null && Math.abs((road - headingDeg + 540f).mod(360f) - 180f) > SNAP_TURN_DEG) continue
+            bestOff = off
+            best = Snapped(cy / kLat, cx / kLon, road)
+        }
+        return best
+    }
+
     fun locate(lat: Double, lon: Double): Fix {
         val px = lon * kLon
         val py = lat * kLat
@@ -225,5 +316,12 @@ internal class RouteProgress(val points: List<Pair<Double, Double>>) {
             }
         }
         return Fix(bestAlong, if (bestOff == Double.MAX_VALUE) 0.0 else bestOff)
+    }
+
+    companion object {
+        /** A fix this far from the route at most is still on it: a GPS's error, a wide road. */
+        const val SNAP_OFF_M = 30.0
+        /** Going this far from the route's way, the car is on another road. */
+        const val SNAP_TURN_DEG = 60f
     }
 }

@@ -4,7 +4,7 @@
     <string name="settings_menu">Einstellungen</string>
     <string name="settings_title">Einstellungen</string>
     <string name="settings_section_car">Auto</string>
-    <string name="settings_section_look">Aussehen</string>
+    <string name="settings_section_look">Anzeige und Aussehen</string>
     <string name="settings_section_advanced">Erweitert</string>
     <string name="settings_ai_detail">Erklärt Fehlercodes und spricht Warnungen</string>
     <string name="settings_system_detail">Android-Widgets lassen sich ohne Rückfrage hinzufügen. Benötigt Root.</string>
@@ -12,6 +12,7 @@
     <string name="settings_section_sound">Ton</string>
     <string name="settings_section_buttons">Tasten</string>
     <string name="settings_section_diagnostics">Diagnose</string>
+    <string name="settings_group_car_data">Fahrzeugdaten</string>
     <string name="settings_section_apps_in_tiles">Apps in Kacheln</string>
     <string name="settings_drive_lock">Änderungen nur im Stand</string>
     <string name="settings_drive_lock_detail">Bearbeiten, Einstellungen und das App-Raster warten, bis das Auto steht</string>
@@ -265,12 +266,15 @@
     <string name="settings_deepobd_field_none">Ungenutzt</string>
     <string name="settings_deepobd_field_ignored">Ignoriert</string>
     <!-- Settings rework: groups, overview, search (SettingsScreen.kt, SettingsOverview.kt) -->
-    <string name="settings_overview">Übersicht</string>
+    <string name="settings_overview">Für dich</string>
+    <string name="settings_needs_you">Braucht dich</string>
+    <string name="settings_needs_nothing">Alles erledigt</string>
+    <string name="settings_quick_switches">Schnellschalter</string>
     <string name="settings_section_volume">Lautstärke</string>
     <string name="settings_section_taps_music">Tippen und Musik</string>
     <string name="settings_section_more_tools">Weitere Werkzeuge</string>
-    <string name="settings_lab">Labor</string>
-    <string name="settings_lab_detail">Werkzeuge im Test und das Protokoll des Geräts</string>
+    <string name="lab_experimental_title">Experimentelle Funktionen</string>
+    <string name="lab_experimental_detail">Lichter und offene Türen am 3D-Auto, eine Stadt in der Dämmerung auf der 3D-Karte, eine gezeichnete Straße in Road watch auf dem Handy</string>
     <string name="dead_strip_title">Toter Touch-Streifen</string>
     <string name="dead_strip_detail">Für einen Bildschirm, der in einem senkrechten Streifen keine Berührung erkennt: Die Einstellungen öffnen sich rechts davon</string>
     <string name="dead_strip_found">Keine Berührung von %1$d bis %2$d px: Die Einstellungen öffnen sich rechts davon</string>
@@ -341,6 +345,7 @@
     <string name="report_crash_intro">Sende den Fehler, damit er behoben werden kann. Der Bericht enthält den Fehler, Modell und Firmware, nichts Persönliches.</string>
     <string name="report_scan">Mit dem Handy scannen, um zu senden</string>
     <string name="report_open">Hier öffnen</string>
+    <string name="report_send_phone">An das Handy senden</string>
     <string name="report_delete">Löschen</string>
     <string name="report_later">Nicht jetzt</string>
     <string name="report_works">Geht</string>
@@ -373,7 +378,6 @@
     <string name="settings_section_alerts">Hinweise</string>
     <string name="settings_section_dashboard">Dashboard</string>
     <string name="settings_section_devices">Telefon und Bildschirme</string>
-    <string name="settings_section_general">Allgemein</string>
     <string name="settings_section_expert">Experte</string>
     <string name="settings_section_upkeep">Wartung und Kraftstoff</string>
     <string name="settings_section_screens_apps">Bildschirme und Apps</string>
@@ -387,4 +391,5 @@
     <string name="alerts_group_car">Vom Auto</string>
     <string name="alerts_group_road">Unterwegs</string>
     <string name="alerts_group_start">Beim Losfahren</string>
+    <string name="settings_system_app_on">Installiert. Android-Widgets lassen sich ohne Nachfrage hinzufügen.</string>
 </resources>

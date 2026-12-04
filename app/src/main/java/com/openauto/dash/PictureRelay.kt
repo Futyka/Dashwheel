@@ -49,6 +49,11 @@ internal class PictureRelay {
 
     private var texture = 0
     private var program = 0
+    // The program's inputs, looked up once: draw() runs per frame per output.
+    private var uFit = 0
+    private var uST = 0
+    private var aPos = 0
+    private val outSize = IntArray(2)
     private var inputTexture: SurfaceTexture? = null
     private var inputSurface: Surface? = null
     @Volatile private var inputWidth = 0
@@ -169,6 +174,9 @@ internal class PictureRelay {
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         program = makeProgram()
+        uFit = GLES20.glGetUniformLocation(program, "uFit")
+        uST = GLES20.glGetUniformLocation(program, "uST")
+        aPos = GLES20.glGetAttribLocation(program, "aPos")
 
         inputTexture = SurfaceTexture(texture).also {
             it.setDefaultBufferSize(16, 16)
@@ -253,7 +261,7 @@ internal class PictureRelay {
         }
         // Never wait for a slow picture: the tile must not lag for the cluster's sake.
         EGL14.eglSwapInterval(eglDisplay, 0)
-        val size = IntArray(2)
+        val size = outSize
         EGL14.eglQuerySurface(eglDisplay, out.egl, EGL14.EGL_WIDTH, size, 0)
         EGL14.eglQuerySurface(eglDisplay, out.egl, EGL14.EGL_HEIGHT, size, 1)
         val (w, h) = size[0] to size[1]
@@ -264,11 +272,11 @@ internal class PictureRelay {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         GLES20.glUseProgram(program)
         val (sx, sy) = if (out.fit) fitScale(inputWidth, inputHeight, w, h) else 1f to 1f
-        GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "uFit"), sx, sy)
-        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "uST"), 1, false, transform, 0)
+        GLES20.glUniform2f(uFit, sx, sy)
+        GLES20.glUniformMatrix4fv(uST, 1, false, transform, 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
-        val pos = GLES20.glGetAttribLocation(program, "aPos")
+        val pos = aPos
         GLES20.glEnableVertexAttribArray(pos)
         GLES20.glVertexAttribPointer(pos, 2, GLES20.GL_FLOAT, false, 0, QUAD)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)

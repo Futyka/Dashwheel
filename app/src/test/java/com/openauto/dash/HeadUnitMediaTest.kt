@@ -37,4 +37,13 @@ class HeadUnitMediaTest {
         assertFalse(HeadUnitMedia.isStock("com.spotify.music"))
         assertFalse(HeadUnitMedia.isStock(null))
     }
+
+    @Test
+    fun onlyAPlayerThatAnnouncesNothingIsReadEachSecond() {
+        assertTrue(stockTicks(HeadUnitMedia.BT_PACKAGE))
+        assertTrue(stockTicks(HeadUnitMedia.RADIO_PACKAGE))
+        assertFalse(stockTicks(HeadUnitMedia.PHONE))
+        assertFalse(stockTicks(HeadUnitMedia.TOPWAY_RADIO))
+        assertFalse(stockTicks(null))
+    }
 }

@@ -7,6 +7,7 @@
     <string name="dash_add">Ekle</string>
     <string name="dash_selected">Seçili</string>
     <string name="dash_dismiss">Kapat</string>
+    <string name="dash_safe_mode">Güvenli mod. İki başarısız açılıştan sonra haritalar, 3D araç ve Android widgetları kapalı.</string>
     <string name="dash_got_it">Anladım</string>
 
     <!-- Top bar -->
@@ -114,9 +115,15 @@
     <string name="dash_effects_none_hint">Mat kartlar, düz rakamlar, parıltı yok: tam güneşte okunur</string>
     <string name="dash_effects_reduced_hint">Daha yumuşak parıltı, cam korunur</string>
     <string name="dash_effects_full_hint">Her tema tüm parıltısı ve camıyla</string>
+    <string name="dash_motion_driving">Sürüş sırasında animasyon</string>
+    <string name="dash_motion_driving_detail">Görünümün animasyonları araç hareket ederken de sürer; aksi halde durur</string>
     <string name="dash_bar_title">Alt çubuk</string>
     <string name="dash_bar_auto_hide">Çubuğu otomatik gizle</string>
     <string name="dash_bar_auto_hide_detail">Kullanılmadığında kayarak gizlenir, gösterge panellerine daha fazla yer</string>
+    <string name="dash_bar_nav_keys">Geri ve Son uygulamalar</string>
+    <string name="dash_bar_nav_keys_detail">Bu tuşları olmayan ekranlar için çubuğun iki ucunda iki düğme daha</string>
+    <string name="dash_bar_page_name">Gösterge paneli adı</string>
+    <string name="dash_bar_page_name_detail">Çubukta ve başka bir panele geçerken</string>
     <string name="dash_bar_hide_after">%1$d sn sonra gizle</string>
     <string name="dash_bar_hide_now">Hemen gizle</string>
     <string name="dash_bar_swipe_up_detail">Gizliyken geri getirmek için alt kenardan yukarı kaydırın</string>
@@ -267,6 +274,10 @@
     <string name="dash_theme_spatial_desc">Gece 3B bir şehrin üstünde farklı derinliklerde süzülen cam pencereler.</string>
     <string name="dash_theme_paper">Paper</string>
     <string name="dash_theme_paper_desc">E-kağıt gibi gri üstüne mürekkep: noktalı bir harita, düz bilgiler ve hareket eden hiçbir şey.</string>
+    <string name="dash_theme_open">Açık</string>
+    <string name="dash_theme_open_desc">Her widget arka planı ve çerçevesi olmadan, doğrudan zeminin üzerinde çizilir</string>
+    <string name="dash_theme_heads_up">Head-up</string>
+    <string name="dash_theme_heads_up_desc">Harita ekranı doldurur, her widget paneli olmadan üstünde durur, ön camdaki bir gösterge gibi. Müzik bir plağa dönüşür.</string>
     <string name="look_layout_applied">Ana ekran %1$s gibi düzenlendi</string>
     <string name="dash_bar_size">Çubuk boyutu</string>
     <string name="dash_bar_size_normal">Normal</string>

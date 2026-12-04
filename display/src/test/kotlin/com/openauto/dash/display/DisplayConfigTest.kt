@@ -10,6 +10,30 @@ class DisplayConfigTest {
     private fun parse(text: String) = DisplayConfig.parse(Properties().apply { load(text.reader()) })
 
     @Test
+    fun onAReadOnlyCardTheUsualTileFolderIsLeftForMemory() {
+        val usual = DisplayConfig()
+        assertEquals(java.io.File(DisplayConfig.DEFAULT_TILE_CACHE, "day"), Screen.tileFolder(usual, "day", readOnlyCard = false))
+        // Read-only, that folder is the board's memory: nothing is written there.
+        assertNull(Screen.tileFolder(usual, "day", readOnlyCard = true))
+        // A folder the driver named (a USB stick) is used either way.
+        val stick = DisplayConfig(tileCache = "/media/usb/tiles")
+        assertEquals(java.io.File("/media/usb/tiles", "buildings"), Screen.tileFolder(stick, "buildings", readOnlyCard = true))
+    }
+
+    @Test
+    fun theCommandLineIsReplacedWholeWithNothingLeftBeside() {
+        val dir = java.nio.file.Files.createTempDirectory("dashwheel-rotation").toFile()
+        try {
+            val file = java.io.File(dir, "cmdline.txt").apply { writeText("console=tty1 root=/dev/mmcblk0p2\n") }
+            Rotation.replace(file, "console=tty1 root=/dev/mmcblk0p2 video=HDMI-A-1:panel_orientation=upside_down\n")
+            assertEquals("console=tty1 root=/dev/mmcblk0p2 video=HDMI-A-1:panel_orientation=upside_down\n", file.readText())
+            assertEquals(listOf("cmdline.txt"), dir.list()!!.toList())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun emptyFileGivesDefaults() {
         assertEquals(DisplayConfig(), parse(""))
     }

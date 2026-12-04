@@ -40,7 +40,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -83,9 +85,14 @@ internal fun RoadWatchCard(connected: Boolean) {
     val model by RoadModel.state.collectAsState()
     val recording by RoadClips.enabled.collectAsState()
     val fetching by ClipServer.on.collectAsState()
+    // Road watch tried on a video file, at a desk: the same screen, the video in place of the camera.
+    val pickVideo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) RoadWatchActivity.open(context, uri)
+    }
     LaunchedEffect(Unit) {
         RoadModel.check(context)
-        RoadClips.load(context)
+        // Reads every clip's notes: not on the main thread.
+        withContext(Dispatchers.IO) { RoadClips.load(context) }
         RoadModel.upgrade(context)
         ClipServer.load(context)
     }
@@ -114,6 +121,12 @@ internal fun RoadWatchCard(connected: Boolean) {
                     }
                 }
             }
+            // Trying it with no car: the camera on a road video playing on a screen, or a video file.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { RoadWatchActivity.open(context, test = true) }) { Text(stringResource(R.string.road_test_desk)) }
+                OutlinedButton(onClick = { pickVideo.launch("video/*") }) { Text(stringResource(R.string.road_test_video)) }
+            }
+            Text(stringResource(R.string.road_test_hint), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
             Text(stringResource(R.string.road_note), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
 
             // The road recorder: its switch, and what the driver should know before turning it on.
@@ -178,6 +191,7 @@ internal fun ExperimentalMark() {
 @Composable
 internal fun ClipsCard() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val clips by RoadClips.clips.collectAsState()
     val recording by RoadClips.enabled.collectAsState()
     if (clips.isEmpty() && !recording) return
@@ -200,10 +214,10 @@ internal fun ClipsCard() {
                             style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted
                         )
                     }
-                    IconButton(onClick = { share(context, listOf(clip.video, clip.notes)) }) {
+                    IconButton(onClick = { share(context, listOf(clip.video, clip.notes, clip.road)) }) {
                         Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.rec_share), tint = CompanionColors.Blue)
                     }
-                    TextButton(onClick = { RoadClips.delete(context, clip) }) { Text(stringResource(R.string.rec_delete), color = CompanionColors.Red) }
+                    TextButton(onClick = { scope.launch(Dispatchers.IO) { RoadClips.delete(context, clip) } }) { Text(stringResource(R.string.rec_delete), color = CompanionColors.Red) }
                 }
             }
         }

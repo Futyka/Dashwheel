@@ -35,6 +35,8 @@
     <string name="wheel_action_toggle_split">Schermo diviso sì / no</string>
     <string name="wheel_action_screenshot">Screenshot</string>
     <string name="wheel_action_play_pause">Riproduci/pausa</string>
+    <string name="wheel_action_play">Riproduci</string>
+    <string name="wheel_action_pause">Pausa</string>
     <string name="wheel_action_next">Brano successivo</string>
     <string name="wheel_action_previous">Brano precedente</string>
     <string name="wheel_action_volume_up">Alza il volume</string>
@@ -129,4 +131,12 @@
     <string name="wheel_monitor_no_root">Senza root qui compaiono solo i tasti Android e quelli dell\'autoradio. L\'input grezzo e il registro richiedono root.</string>
     <string name="wheel_log_match_label">La riga del registro contiene</string>
     <string name="wheel_log_hint">Agisce ogni volta che il registro dell\'autoradio mostra una riga con questo testo. Accorcialo alla parte che nomina il tasto.</string>
+    <string name="wheel_unit_muted">Muto attivo</string>
+    <string name="wheel_unit_unmuted">Muto disattivo</string>
+    <string name="wheel_action_stop_audio">Ferma musica / radio</string>
+    <string name="wheel_action_fast_forward">Avanti veloce</string>
+    <string name="wheel_action_rewind">Indietro veloce</string>
+    <string name="wheel_action_screen_off">Spegni schermo</string>
+    <string name="wheel_action_brightness_up">Schermo più luminoso</string>
+    <string name="wheel_action_brightness_down">Schermo più scuro</string>
 </resources>

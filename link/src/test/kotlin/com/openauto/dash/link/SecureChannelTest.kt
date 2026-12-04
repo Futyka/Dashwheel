@@ -201,4 +201,77 @@ class SecureChannelTest {
         assertEquals(0, out.size())
         assertTrue(sender.sendBinary(ByteArray(LinkSession.MAX_MESSAGE - 1)))
     }
+
+    @Test
+    fun messageJsonCannotHoldIsNotSentAndTheNextOneStillGoes() {
+        val out = java.io.ByteArrayOutputStream()
+        val sender = LinkSession(ByteArray(0).inputStream(), out, ByteArray(32) { 1 }, ByteArray(32) { 2 }, "id", onClose = {})
+        // A NaN thrown out of send() ended the head unit's only writer: every later message, the call included, was lost (#118).
+        assertEquals(false, sender.sendOrClose(CarLocation(Double.NaN, 2.0, 0)))
+        assertEquals(0, out.size())
+        assertTrue(sender.sendOrClose(Ping))
+        assertEquals(Ping, wire(out.toByteArray()).receive())
+    }
+
+    @Test
+    fun aFrameIsOneWriteItsLengthThenItsBytes() {
+        // Each write is a packet on the display's socket: the length must not go ahead on its own.
+        val writes = mutableListOf<ByteArray>()
+        val counting = { out: java.io.OutputStream ->
+            object : java.io.OutputStream() {
+                override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    synchronized(writes) { writes += b.copyOfRange(off, off + len) }
+                    out.write(b, off, len)
+                }
+                override fun flush() = out.flush()
+            }
+        }
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            val phoneSide = phone(server) { if (it == offer.id) offer.secret else null }
+            val s = Socket(InetAddress.getLoopbackAddress(), server.localPort)
+            s.soTimeout = 5_000
+            val unit = SecureChannel.client(s.getInputStream(), counting(s.getOutputStream()), offer.id, offer.secret, onClose = s::close)
+            val phone = phoneSide.get(5, TimeUnit.SECONDS)
+            // The handshake: the hello, then the proof, a write each.
+            assertEquals(2, writes.size)
+            writes.clear()
+
+            unit.send(Ping)
+            unit.sendBinary(ByteArray(3_000) { it.toByte() })
+            assertEquals(2, writes.size)
+            for (frame in writes) assertEquals(frame.size - 4, java.nio.ByteBuffer.wrap(frame).int)
+            // And the other side reads them as before.
+            assertEquals(Ping, phone.receive())
+            val raw = phone.receiveAny() as Incoming.Binary
+            assertTrue(ByteArray(3_000) { it.toByte() }.contentEquals(raw.bytes))
+            unit.close()
+            phone.close()
+        }
+    }
+
+    @Test
+    fun piecesKeepEveryByteInOrder() {
+        val writes = mutableListOf<Int>()
+        val sink = object : java.io.ByteArrayOutputStream() {
+            override fun write(b: ByteArray, off: Int, len: Int) { writes += len; super.write(b, off, len) }
+        }
+        val bytes = ByteArray(1_300) { it.toByte() }
+        inPieces(sink, 512).write(bytes, 0, bytes.size)
+        assertEquals(listOf(512, 512, 276), writes)
+        assertTrue(bytes.contentEquals(sink.toByteArray()))
+    }
+
+    @Test
+    fun pacedPiecesTakeTheirTimeAndCountWhatLeft() {
+        val sink = java.io.ByteArrayOutputStream()
+        var counted = 0
+        val bytes = ByteArray(1_280) { it.toByte() }
+        val started = System.nanoTime()
+        inPieces(sink, 512, pauseMs = 40) { counted += it }.write(bytes, 0, bytes.size)
+        // 2.5 pieces at 40 ms each: 100 ms.
+        assertTrue((System.nanoTime() - started) / 1_000_000 >= 90)
+        assertEquals(bytes.size, counted)
+        assertTrue(bytes.contentEquals(sink.toByteArray()))
+    }
 }

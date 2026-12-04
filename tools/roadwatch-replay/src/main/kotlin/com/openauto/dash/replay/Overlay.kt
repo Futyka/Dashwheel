@@ -81,6 +81,7 @@ object Overlay {
                 RoadWarning.LANE_RIGHT -> "LANE RIGHT"
                 RoadWarning.TOO_CLOSE -> "TOO CLOSE"
                 RoadWarning.MOVED_OFF -> "TRAFFIC MOVING"
+                RoadWarning.GREEN_LIGHT -> "GREEN LIGHT"
             }
             g.font = Font(Font.SANS_SERIF, Font.BOLD, (unit * 2.2f).toInt())
             val fm = g.fontMetrics

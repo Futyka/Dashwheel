@@ -364,9 +364,10 @@ private fun CompassFooter(locationState: State<Location?>) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
-        StatBlock(stringResource(R.string.info_compass_altitude), location?.takeIf { it.hasAltitude() }?.let { "${it.altitude.roundToInt()} m" } ?: "--")
+        // In the driver's units, as the compass face shows them (feet for an imperial driver).
+        StatBlock(stringResource(R.string.info_compass_altitude), location?.takeIf { it.hasAltitude() }?.let { u.heightText(it.altitude) } ?: "--")
         StatBlock(stringResource(R.string.info_compass_gps_speed), speedKmh?.let { u.speedText(it) } ?: "--")
-        StatBlock(stringResource(R.string.info_compass_accuracy), location?.let { "±${it.accuracy.roundToInt()} m" } ?: "--")
+        StatBlock(stringResource(R.string.info_compass_accuracy), location?.let { "±${u.heightText(it.accuracy.toDouble())}" } ?: "--")
     }
 }
 
@@ -445,7 +446,7 @@ internal fun TripCard(modifier: Modifier = Modifier) {
                             Text(stringResource(R.string.info_trip_since, since), color = DashColors.Muted, style = MaterialTheme.typography.labelSmall)
                             // What it took, under the distance: the rows on the right stay as they were.
                             Text(
-                                listOfNotNull(TripMath.litersText(a.liters), a.cost?.let { money(it, rate.currency) }).joinToString(", "),
+                                listOfNotNull(TripMath.litersText(a.liters, units = u), a.cost?.let { money(it, rate.currency) }).joinToString(", "),
                                 color = DashColors.Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1
                             )
                         }
@@ -505,7 +506,7 @@ private fun TripSection(title: String, note: String, f: TripFigures, currency: S
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 time()
                 TripRow(stringResource(R.string.info_trip_average), u.speedText(f.avgKmh))
-                TripRow(stringResource(R.string.info_trip_fuel), TripMath.litersText(f.liters))
+                TripRow(stringResource(R.string.info_trip_fuel), TripMath.litersText(f.liters, units = u))
                 f.cost?.let { TripRow(stringResource(R.string.info_trip_cost), money(it, currency)) }
             }
         }
@@ -587,7 +588,11 @@ internal fun GForceCard(modifier: Modifier = Modifier) {
     }
     // Read only by the dial's draw and the readouts' own scope, so ~15 samples a
     // second don't recompose the whole card.
-    val feed = GForceFeed.g.collectAsState()
+    // Held at its last reading on a page off screen, as the designed face does: the feed and its peaks go on.
+    val active = LocalPageActive.current
+    val feed = remember(active) {
+        if (active) GForceFeed.g else kotlinx.coroutines.flow.MutableStateFlow(GForceFeed.g.value)
+    }.collectAsState()
     val accent = DashColors.Accent
     val accent2 = DashColors.Accent2
     val warning = DashColors.Warning

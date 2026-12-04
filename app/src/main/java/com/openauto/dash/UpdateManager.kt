@@ -108,6 +108,10 @@ class UpdateManager(private val context: Context) {
         if (keep is UpdateStatus.Downloading || keep is UpdateStatus.Ready || keep is UpdateStatus.Installing) return
         _status.value = UpdateStatus.Checking
         val info = withContext(Dispatchers.IO) { fetchLatestRelease() }
+        // Another check ended while this one waited on GitHub and its download has begun (or is done):
+        // this answer would write "available" over the percentage.
+        val now = _status.value
+        if (now is UpdateStatus.Downloading || now is UpdateStatus.Ready || now is UpdateStatus.Installing) return
         val downloaded = info?.let { downloadedFile(it) }
         if (info != null && info.buildNumber <= currentVersionCode) withContext(Dispatchers.IO) { forgetDownloads() }
         _status.value = when {
@@ -141,7 +145,7 @@ class UpdateManager(private val context: Context) {
     private fun fetchLatestRelease(): UpdateInfo? {
         val base = "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases"
         if (!beta(context)) return fetchJson("$base/latest")?.let { runCatching { releaseInfo(JSONObject(it)) }.getOrNull() }
-        val list = fetchJson("$base?per_page=30")?.let { runCatching { org.json.JSONArray(it) }.getOrNull() } ?: return null
+        val list = fetchJson("$base?per_page=100")?.let { runCatching { org.json.JSONArray(it) }.getOrNull() } ?: return null
         return (0 until list.length())
             .mapNotNull { list.optJSONObject(it) }
             .filter { !it.optBoolean("draft") && isMainTag(it.optString("tag_name")) }
@@ -168,7 +172,7 @@ class UpdateManager(private val context: Context) {
     suspend fun previousReleases(): List<UpdateInfo> = withContext(Dispatchers.IO) {
         if (Edition.play) return@withContext emptyList()
         val base = "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases"
-        val list = fetchJson("$base?per_page=30")?.let { runCatching { org.json.JSONArray(it) }.getOrNull() } ?: return@withContext emptyList()
+        val list = fetchJson("$base?per_page=100")?.let { runCatching { org.json.JSONArray(it) }.getOrNull() } ?: return@withContext emptyList()
         val beta = beta(context)
         (0 until list.length())
             .mapNotNull { list.optJSONObject(it) }
@@ -191,7 +195,12 @@ class UpdateManager(private val context: Context) {
         if (Edition.play) return
         if (!download(info, shared = true)) return
         val file = (_status.value as? UpdateStatus.Ready)?.file ?: return
-        if (!withContext(Dispatchers.IO) { isOurUpdate(file, older = true) }) {
+        // Checked on a copy of our own, and that copy's hash kept: the shared folder is any app's to write.
+        val hash = withContext(Dispatchers.IO) {
+            val own = ownCopy(file)
+            runCatching { own?.takeIf { isOurUpdate(it, older = true) }?.let(::sha256) }.getOrNull().also { own?.delete() }
+        }
+        if (hash == null) {
             Log.w(TAG, "the downloaded file is not this app: dropped")
             withContext(Dispatchers.IO) { runCatching { file.delete() } }
             _status.value = UpdateStatus.Error(R.string.sys_update_download_failed)
@@ -199,7 +208,14 @@ class UpdateManager(private val context: Context) {
         }
         if (!PrivilegedShell.access.value.shell) return
         _status.value = UpdateStatus.Installing
-        val out = runCatching { DockShell.shell(context, "pm install -r -d '${file.path}'") }.getOrElse { it.message.orEmpty() }
+        // A shell can't read our own folder: it copies the shared file to its own, where apps can't write, and
+        // installs that copy only if it is the file that was checked.
+        val out = runCatching {
+            // Copying, hashing and installing 30 MB take longer than the shell's usual few seconds on a unit.
+            val copied = DockShell.shell(context, "cp '${file.path}' $SHELL_APK && sha256sum $SHELL_APK", SHELL_INSTALL_TIMEOUT_S)
+            if (sameHash(copied, hash)) DockShell.shell(context, "pm install -r -d $SHELL_APK; rm -f $SHELL_APK", SHELL_INSTALL_TIMEOUT_S)
+            else "not the file checked: $copied".also { DockShell.shell(context, "rm -f $SHELL_APK") }
+        }.getOrElse { it.message.orEmpty() }
         // A success replaces the app and ends this process; still here, it was refused.
         if (out.contains("Success")) return
         Log.w(TAG, "going back to ${info.versionName} refused: $out")
@@ -253,12 +269,15 @@ class UpdateManager(private val context: Context) {
     /** Sends the user to enable "install unknown apps" for this app. */
     fun openInstallPermissionSettings() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startActivity(
+            // A ROM stripped of that settings screen must not take the launcher down with the Update tap.
+            val shown = context.launchSafely(
                 Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:${context.packageName}")
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
+            // The same words as the toast: what to allow, and that Update is to be tapped again.
+            if (!shown) _status.value = UpdateStatus.Error(R.string.dash_update_allow_installs)
         }
     }
 
@@ -273,20 +292,29 @@ class UpdateManager(private val context: Context) {
     fun install(file: File) {
         if (Edition.play) return
         val ready = _status.value as? UpdateStatus.Ready
+        // The file went meanwhile ("Previous version" clears the system's downloader, files included):
+        // downloaded again rather than "download failed" on an update that is still there to have.
+        if (ready != null && !file.exists()) {
+            scope.launch { downloadAndInstall(ready.info) }
+            return
+        }
         // The update is on offer again, to try once more, or nothing is if it was lost.
         fun offerAgain() {
             _status.value = ready?.takeIf { it.file.exists() } ?: UpdateStatus.Idle
         }
         _status.value = UpdateStatus.Installing
         scope.launch {
-            if (!withContext(Dispatchers.IO) { isOurUpdate(file) }) {
+            // Checked and installed from a copy of our own: the download waits in a folder other apps
+            // can write to, and the file could be swapped between the check and the install.
+            val own = withContext(Dispatchers.IO) { ownCopy(file)?.takeIf { isOurUpdate(it) } }
+            if (own == null) {
                 Log.w(TAG, "the downloaded file is not this app's update: dropped")
                 withContext(Dispatchers.IO) { runCatching { file.delete() } }
                 prefs.edit().remove(KEY_DOWNLOADED).apply()
                 _status.value = UpdateStatus.Error(R.string.sys_update_download_failed)
                 return@launch
             }
-            if (!launchInstaller(file)) return@launch offerAgain()
+            if (!launchInstaller(own)) return@launch offerAgain()
             // An install that goes through replaces the app and ends this process.
             // Still here a while later: Android's own confirmation was cancelled, or
             // the install refused. "Installing" used to stay for good then (the unit
@@ -299,22 +327,42 @@ class UpdateManager(private val context: Context) {
     /**
      * Whether [apk] is this app, in a newer build, signed as this one is. The
      * system's installer checks the signature too, but not on a unit where
-     * PMPatch switched that check off, and the download waits in a folder
-     * other apps can write to. A debug build, signed with another key than
-     * the releases, is let through to update to one as before.
+     * PMPatch switched that check off. A debug build, signed with another key
+     * than the releases, is let through to update to one as before.
      */
-    @Suppress("DEPRECATION") // GET_SIGNATURES: the one flag Android 10 reads an APK file's signers with.
     private fun isOurUpdate(apk: File, older: Boolean = false): Boolean = runCatching {
         val pm = context.packageManager
-        val info = pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNATURES) ?: return false
+        val info = pm.getPackageArchiveInfo(apk.path, SIGNER_FLAGS) ?: return false
         if (info.packageName != context.packageName) return false
         if (!older && PackageInfoCompat.getLongVersionCode(info) <= currentVersionCode) return false
-        val theirs = info.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
-        // Not read (a system that doesn't tell): left to the installer's own check.
-        if (BuildConfig.DEBUG || theirs.isEmpty()) return true
-        val ours = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures?.map { it.toCharsString() }?.toSet().orEmpty()
-        theirs == ours
+        signedAsWeAre(signers(info), signers(pm.getPackageInfo(context.packageName, SIGNER_FLAGS)), BuildConfig.DEBUG)
     }.getOrDefault(false)
+
+    /** The certificates [info] is signed with, by whichever of the two ways this Android reads them. */
+    @Suppress("DEPRECATION") // signatures: the one Android 10 fills for an APK file.
+    private fun signers(info: android.content.pm.PackageInfo): Set<String> =
+        info.signatures?.map { it.toCharsString() }?.toSet().orEmpty().ifEmpty {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) emptySet()
+            else info.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+        }
+
+    /** [apk] copied into the app's own cache, where no other app can write; null when it could not be. */
+    private fun ownCopy(apk: File): File? = runCatching {
+        File(context.cacheDir, OWN_DIR).apply { mkdirs() }.resolve(APK_NAME).also { apk.copyTo(it, overwrite = true) }
+    }.getOrNull()
+
+    private fun sha256(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     /**
      * Downloads [info]'s APK into the app's own downloads folder; [status]
@@ -366,6 +414,7 @@ class UpdateManager(private val context: Context) {
             if (shared) request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, publicName)
             else request.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, APK_NAME)
             downloadId = downloadManager.enqueue(request)
+            activeDownloads += downloadId
         } catch (e: RuntimeException) {
             Log.w(TAG, "the download could not start", e)
             _status.value = UpdateStatus.Error(R.string.sys_update_download_failed)
@@ -379,6 +428,7 @@ class UpdateManager(private val context: Context) {
                 withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) { awaitDownload(downloadManager, info, downloadId) } ?: false
             }
         } finally {
+            activeDownloads -= downloadId
             if (!success) {
                 // Failed, stuck or abandoned: nothing left queued in the system's
                 // downloader, and never a percentage left standing still.
@@ -405,10 +455,12 @@ class UpdateManager(private val context: Context) {
         runCatching {
             val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             // A query without a filter lists this app's own downloads only.
+            // Not one another instance is downloading now: the "previous version" row and the
+            // dashboard's updater each have their own, and one took the other's download away.
             val ids = downloadManager.query(DownloadManager.Query())?.use { cursor ->
                 val column = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
                 buildList { while (cursor.moveToNext()) add(cursor.getLong(column)) }
-            }.orEmpty()
+            }.orEmpty().filter { it !in activeDownloads }
             if (ids.isNotEmpty()) downloadManager.remove(*ids.toLongArray())
         }
     }
@@ -484,6 +536,8 @@ class UpdateManager(private val context: Context) {
 
     companion object {
         private const val TAG = "UpdateManager"
+        /** Downloads under way in this process, by any instance: [forgetDownloads] leaves them alone. */
+        private val activeDownloads = java.util.concurrent.CopyOnWriteArraySet<Long>()
         private const val PREFS = "updates"
         /** Android's confirmation and the install itself, before an update still not installed is offered again. */
         private const val INSTALL_WAIT_MS = 45_000L
@@ -538,6 +592,26 @@ class UpdateManager(private val context: Context) {
                 !name.contains("-play", ignoreCase = true)
 
         private const val APK_NAME = "openauto-dash-update.apk"
+        /** Under the cache folder: the copy that is checked and installed (file_paths.xml shares it with the installer). */
+        private const val OWN_DIR = "update"
+        /** The shell's own copy of an older build ([installPrevious]). */
+        private const val SHELL_APK = "/data/local/tmp/$APK_NAME"
+        private const val SHELL_INSTALL_TIMEOUT_S = 120L
+        @Suppress("DEPRECATION") // GET_SIGNATURES: the one flag Android 10 reads an APK file's signers with.
+        private val SIGNER_FLAGS = PackageManager.GET_SIGNATURES or
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else 0)
+
+        /**
+         * Whether an APK signed by [theirs] may replace this app, signed by [ours]. Signers that
+         * could not be read are a refusal: left to the installer, they passed where PMPatch
+         * switched its check off. A debug build takes any, to update to a release.
+         */
+        internal fun signedAsWeAre(theirs: Set<String>, ours: Set<String>, debug: Boolean): Boolean =
+            debug || (theirs.isNotEmpty() && theirs == ours)
+
+        /** Whether `sha256sum`'s [output] ("hash  file") is [hash]. */
+        internal fun sameHash(output: String, hash: String): Boolean =
+            hash.isNotEmpty() && output.trim().substringBefore(' ').equals(hash, ignoreCase = true)
         /** The whole download, however slowly it still moves. */
         private const val DOWNLOAD_TIMEOUT_MS = 30 * 60_000L
         /**

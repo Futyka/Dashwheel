@@ -63,10 +63,11 @@ object KeyTargets {
      */
     suspend fun set(context: Context, key: Key, pkg: String?): Boolean = runCatching {
         val value = pkg?.let { AppLauncher.packageOf(it) } ?: UNSET
-        DockShell.shell(context, "setprop ${key.prop} $value")
+        // Quoted: a class name may hold a `$` (an inner class), which the shell would take for a variable.
+        DockShell.shell(context, "setprop ${key.prop} '$value'")
         key.classProp?.let { classProp ->
             val cls = pkg?.let { AppLauncher.launchIntent(context, it)?.component?.className } ?: UNSET
-            DockShell.shell(context, "setprop $classProp $cls")
+            DockShell.shell(context, "setprop $classProp '$cls'")
         }
         val now = systemProperty(key.prop)
         check(now == value) { "${key.prop} is $now" }

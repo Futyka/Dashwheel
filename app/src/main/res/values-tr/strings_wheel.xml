@@ -35,6 +35,8 @@
     <string name="wheel_action_toggle_split">Bölünmüş ekran açık / kapalı</string>
     <string name="wheel_action_screenshot">Ekran görüntüsü</string>
     <string name="wheel_action_play_pause">Oynat/duraklat</string>
+    <string name="wheel_action_play">Oynat</string>
+    <string name="wheel_action_pause">Duraklat</string>
     <string name="wheel_action_next">Sonraki parça</string>
     <string name="wheel_action_previous">Önceki parça</string>
     <string name="wheel_action_volume_up">Sesi artır</string>
@@ -129,4 +131,12 @@
     <string name="wheel_monitor_no_root">Root olmadan burada yalnızca Android tuşları ve cihazın kendi tuşları görünür. Ham giriş ve günlük için root gerekir.</string>
     <string name="wheel_log_match_label">Günlük satırı şunu içeriyor</string>
     <string name="wheel_log_hint">Cihazın günlüğünde bu metni içeren bir satır göründüğünde çalışır. Düğmeyi adlandıran kısma kadar kısaltın.</string>
+    <string name="wheel_unit_muted">Sessiz açık</string>
+    <string name="wheel_unit_unmuted">Sessiz kapalı</string>
+    <string name="wheel_action_stop_audio">Müziği / radyoyu durdur</string>
+    <string name="wheel_action_fast_forward">İleri sar</string>
+    <string name="wheel_action_rewind">Geri sar</string>
+    <string name="wheel_action_screen_off">Ekranı kapat</string>
+    <string name="wheel_action_brightness_up">Ekranı aydınlat</string>
+    <string name="wheel_action_brightness_down">Ekranı karart</string>
 </resources>

@@ -67,6 +67,14 @@ class EmbeddedAppTest {
     }
 
     @Test
+    fun aSecondScreenRightAfterAnIntentIsTheIntentsOwn() {
+        assertTrue(EmbeddedApp.justHanded(handedAt = 10_000, now = 10_170))
+        assertFalse(EmbeddedApp.justHanded(handedAt = 10_000, now = 20_000))
+        // Never handed anything: the unit's power-up copy is still closed.
+        assertFalse(EmbeddedApp.justHanded(handedAt = 0, now = 170))
+    }
+
+    @Test
     fun oneCopyAnywhereIsNotRunningTwice() {
         assertFalse(EmbeddedApp.runsTwice(listOf(WindowListing.AppStack(12, 7, "fullscreen")), 7))
         // Full screen on the main screen only: simply moved onto the tile.
@@ -85,5 +93,19 @@ class EmbeddedAppTest {
         assertEquals(setOf(maps, music), EmbeddedApp.keptInside(setOf(maps, music), emptySet(), setOf("other.window")))
         // An app inside a tile of the layout on screen stays, whatever else shows it.
         assertEquals(setOf(maps), EmbeddedApp.keptInside(setOf(maps), emptySet(), setOf(maps)))
+    }
+
+    @Test
+    fun aHiddenAppRestsUnlessItPlaysNavigatesOrIsCopied() {
+        val music = "app.morphe.android.apps.youtube.music"
+        assertTrue(EmbeddedApp.restsHidden(music, playing = false, copied = false))
+        // The music goes on with its tile off screen.
+        assertFalse(EmbeddedApp.restsHidden(music, playing = true, copied = false))
+        assertFalse(EmbeddedApp.restsHidden(music, playing = false, copied = true))
+        assertFalse(EmbeddedApp.restsHidden(EmbeddedApp.MAPS_PACKAGE, playing = false, copied = false))
+        assertFalse(EmbeddedApp.restsHidden("com.waze", playing = false, copied = false))
+        // The driver's own map app is navigation too, whatever it is.
+        assertFalse(EmbeddedApp.restsHidden("net.osmand", playing = false, copied = false, mapApp = "net.osmand"))
+        assertTrue(EmbeddedApp.restsHidden(music, playing = false, copied = false, mapApp = "net.osmand"))
     }
 }

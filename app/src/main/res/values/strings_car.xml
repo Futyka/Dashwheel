@@ -169,6 +169,7 @@
     <!-- Spoken by CarCare, in the mechanic's language -->
     <string name="car_say_cold_revs">The engine is still cold. Keep it under %1$d revs for a few more minutes.</string>
     <string name="car_say_clutch_hold">Hold the car with the brake, not the accelerator. It wears the clutch of this gearbox.</string>
+    <string name="car_say_lights_on">The lights are still on.</string>
     <string name="car_say_filter">Your last %1$d drives were short. When you can, drive 15 to 20 minutes above 60 kilometres an hour so the particle filter can clean itself.</string>
     <string name="car_say_filter_regen">The particle filter is cleaning itself. If you can, keep driving for about 10 more minutes at a steady speed.</string>
     <string name="car_say_filter_regen_standing">The particle filter is still cleaning. If you can, drive a few more minutes before switching off.</string>
@@ -296,6 +297,9 @@
     <string name="car3d_whole_car">Whole car</string>
     <string name="car3d_drag_hint">Drag to turn the car</string>
     <string name="car3d_details">Details</string>
+    <string name="car3d_kind">3D Car status</string>
+    <string name="car3d_kind_blurb">Your car in 3D with its problems on it</string>
+    <string name="car3d_tile_no_model">Add a car pack with a 3D model in %1$s to see your car here.</string>
     <string name="mycar_view_back">rear</string>
     <string name="mycar_view_front">front</string>
     <string name="mycar_ends_hint">Photos of the rear and the front, cut out: the Car problems tile shows a broken lamp on them</string>

@@ -5,7 +5,7 @@
     <string name="fuel_kind_blurb">A legolcsóbb kutak a közelben, koppintson a navigáláshoz</string>
     <string name="fuel_title">KUTAK A KÖZELBEN</string>
     <string name="fuel_loading">Kutak keresése…</string>
-    <string name="fuel_none">Nincs ilyen üzemanyagot árusító töltőállomás %1$d km-en belül. Az árak Franciaországra, Tankerkönig-kulccsal pedig Németországra is vonatkoznak.</string>
+    <string name="fuel_none">Nincs ilyen üzemanyagot árusító töltőállomás %1$d km-en belül. Az árak Franciaországra és Spanyolországra, Tankerkönig-kulccsal pedig Németországra is vonatkoznak.</string>
     <string name="fuel_error">Az árak most nem érhetők el</string>
     <string name="fuel_cheapest">Legolcsóbb %1$s</string>
     <string name="fuel_navigate">koppintson a navigáláshoz</string>
@@ -14,4 +14,6 @@
         <item quantity="one">%1$d kút %2$d km-en belül</item>
         <item quantity="other">%1$d kút %2$d km-en belül</item>
     </plurals>
+    <string name="fuel_nearest_first">Legközelebbi kutak elöl</string>
+    <string name="fuel_nearest_first_detail">Az üzemanyagár-csempe távolság szerint rendezi a kutakat, nem ár szerint</string>
 </resources>

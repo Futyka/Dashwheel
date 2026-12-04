@@ -7,6 +7,7 @@
     <string name="dash_add">Hinzufügen</string>
     <string name="dash_selected">Ausgewählt</string>
     <string name="dash_dismiss">Ausblenden</string>
+    <string name="dash_safe_mode">Sicherer Modus. Karten, 3D-Auto und Android-Widgets sind nach zwei fehlgeschlagenen Starts aus.</string>
     <string name="dash_got_it">Verstanden</string>
 
     <!-- Top bar -->
@@ -123,6 +124,10 @@
     <string name="dash_theme_sporty_desc">Rotes Performance-Cockpit</string>
     <string name="dash_theme_floating">Schwebend</string>
     <string name="dash_theme_floating_desc">Ohne Kachelhintergrund: Widgets und Symbole direkt auf dem Hintergrund</string>
+    <string name="dash_theme_open">Offen</string>
+    <string name="dash_theme_open_desc">Jedes Widget neu gezeichnet, ohne Hintergrund und ohne Rahmen, direkt auf dem Hintergrund</string>
+    <string name="dash_theme_heads_up">Head-up</string>
+    <string name="dash_theme_heads_up_desc">Die Karte füllt den Bildschirm, jedes Widget liegt ohne Fläche darauf, wie eine Anzeige in der Frontscheibe. Musik wird zur Scheibe.</string>
     <string name="dash_theme_orbit">Orbit</string>
     <string name="dash_theme_orbit_desc">Alles rund: drehende Schallplatte, Ringanzeigen, Blasen</string>
     <string name="dash_theme_cockpit">Cockpit</string>
@@ -164,9 +169,15 @@
     <string name="dash_effects_none_hint">Deckende Karten, schlichte Ziffern, kein Leuchten: lesbar in voller Sonne</string>
     <string name="dash_effects_reduced_hint">Sanfteres Leuchten, Glas bleibt</string>
     <string name="dash_effects_full_hint">Jedes Design mit seinem vollen Leuchten und Glas</string>
+    <string name="dash_motion_driving">Animationen während der Fahrt</string>
+    <string name="dash_motion_driving_detail">Die Animationen des Designs laufen auch während der Fahrt weiter, sonst stehen sie still</string>
     <string name="dash_bar_title">Untere Leiste</string>
     <string name="dash_bar_auto_hide">Leiste automatisch ausblenden</string>
     <string name="dash_bar_auto_hide_detail">Verschwindet, wenn sie nicht gebraucht wird, für mehr Platz auf den Dashboards</string>
+    <string name="dash_bar_nav_keys">Zurück und Letzte Apps</string>
+    <string name="dash_bar_nav_keys_detail">Zwei Tasten mehr an den Enden der Leiste, für Geräte ohne solche Tasten</string>
+    <string name="dash_bar_page_name">Dashboard-Name</string>
+    <string name="dash_bar_page_name_detail">In der Leiste und beim Wechsel zu einem anderen Dashboard</string>
     <string name="dash_bar_hide_after">Nach %1$d s ausblenden</string>
     <string name="dash_bar_hide_now">Sofort ausblenden</string>
     <string name="dash_bar_swipe_up_detail">Ausgeblendet: vom unteren Rand nach oben wischen, um sie zurückzuholen</string>

@@ -74,6 +74,8 @@ internal object ReverseCamera {
     private const val ROM_OPEN_WAIT_MS = 2_500L
     /** The ROM app closes its camera within about 0.1 s. */
     private const val CLOSE_WAIT_MS = 1_500L
+    /** The longest the ROM app is given to take a stop before the reverse flag is put back. */
+    private const val ROM_STOP_MS = 300L
     /** Dashwheel's own close ([close]) waits for the camera's driver: a second or more on some units (#109). */
     private const val OWN_CLOSE_WAIT_MS = 3_000L
     /** The ROM app's picture shows about this long after it opened the camera (its signal check). */
@@ -221,6 +223,30 @@ internal object ReverseCamera {
 
     /** The ROM app was stopped this reverse: on a failure, it has to be started again. */
     private var romStopped = false
+    /** The reverse flag and the front camera settings being put back after a stop ([stopRomCamera]). */
+    private var restoring: Job? = null
+    /**
+     * Dashwheel itself has the ROM's reverse flag off, from its stop until the flag is back: read off
+     * meanwhile, it does not mean reverse ended ([ReverseReads]). The car app once took 5 s over the stop
+     * (K706, 2026-11-30), and the reverse view closed on a car still reversing, the car app's picture stopped too.
+     */
+    @Volatile var flagHeldOff = false
+        private set
+    private var noteContext: Context? = null
+
+    /**
+     * A try ended before it gave a picture or gave up, [why]: neither leaves a line in the debug log, and a
+     * report showed the car app opened and closed six times in six seconds with nothing of Dashwheel's between.
+     */
+    private fun noteDropped(why: String) {
+        val state = _state.value
+        if (state == State.TAKING || state == State.OPENING) {
+            noteContext?.let { DebugLog.note(it, "Reverse picture dropped after ${sinceStart()} ms while $state ($why): ${took()}") }
+        }
+    }
+
+    /** How long the last stop command took, for the debug log ([took]). */
+    private var stopTookMs = 0L
     /** When this reverse's try at the picture began (uptime), for the debug log's account of it ([took]). */
     private var startedAt = 0L
     private var romHadAt = 0L
@@ -228,6 +254,7 @@ internal object ReverseCamera {
     /** This reverse's second try at the picture, when and why ([openAgain]), for the debug log. */
     private var retried: String? = null
     private var picture = WIDTH to HEIGHT
+    private var opened: String? = null
 
     fun hasPermission(context: Context) =
         context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -235,6 +262,7 @@ internal object ReverseCamera {
     /** Reverse is over: the next reverse tries again. */
     fun reverseEnded() {
         romStopped = false
+        flagHeldOff = false
         if (_state.value == State.FAILED) _state.value = State.OFF
     }
 
@@ -244,6 +272,7 @@ internal object ReverseCamera {
         readRomMirror()
         if (_state.value == State.FAILED) return
         val app = context.applicationContext
+        noteContext = app
         view.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
                 // A try still going (a session on an earlier surface of this view) ends first.
@@ -253,7 +282,9 @@ internal object ReverseCamera {
                     startedAt = SystemClock.elapsedRealtime()
                     romHadAt = 0L
                     romLetGoAt = 0L
+                    stopTookMs = 0L
                     retried = null
+                    opened = null
                     // The last reverse's camera may still be closing on its thread (#126): opened
                     // over it, the new device gets no picture, and the ROM app would be stopped
                     // before it even took the camera, the "in use" being Dashwheel's own.
@@ -271,6 +302,7 @@ internal object ReverseCamera {
             override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
 
             override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                noteDropped("its view lost its surface")
                 // Released by close itself, once the camera has let go of it.
                 close(texture)
                 return false
@@ -292,6 +324,7 @@ internal object ReverseCamera {
 
     /** The picture's view is gone (reverse is over): the camera goes with it. */
     fun detach() {
+        noteDropped("the reverse view closed")
         close()
         if (_state.value != State.FAILED) _state.value = State.OFF
     }
@@ -312,15 +345,36 @@ internal object ReverseCamera {
             // never came must still be undone on a failure ([fail]). A start the ROM
             // app didn't need is harmless; its picture missing is not.
             romStopped = true
+            // The last stop's settings are back before this one turns them off again.
+            restoring?.join()
+            val held = !_cameraFree.value
+            flagHeldOff = true
+            val asked = SystemClock.elapsedRealtime()
             DockShell.shell(context, (after.off + "setprop sys.qf.backcar_state false" + "am broadcast -a com.qf.action.BACKCAR_STOP -p $ROM_APP").joinToString("; "))
-            delay(300)
+            stopTookMs = SystemClock.elapsedRealtime() - asked
+            // Its camera let go, the ROM app has taken the stop: no need to sit out the rest (#109).
+            if (held) withTimeoutOrNull(ROM_STOP_MS) { _cameraFree.first { it } } else delay(ROM_STOP_MS)
         } catch (e: Throwable) {
-            // The driver's front camera setting is never left off.
-            withContext(NonCancellable) { if (after.back.isNotEmpty()) runCatching { DockShell.shell(context, after.back.joinToString("; ")) } }
+            // The driver's front camera setting is never left off, nor the flag while still reversing:
+            // the stop may have run out of time with the flag already cleared, and the ROM app ignores a start without it ([fail]).
+            withContext(NonCancellable) {
+                // Reverse ended while this stop was still starting: the flag is no longer ours to hold off.
+                if (!reversingNow()) flagHeldOff = false
+                val back = after.back + if (reversingNow()) listOf("setprop sys.qf.backcar_state true") else emptyList()
+                if (back.isNotEmpty()) runCatching { DockShell.shell(context, back.joinToString("; ")) }
+                    .onSuccess { flagHeldOff = false }
+            }
             throw e
         }
         val still = reversingNow()
-        DockShell.shell(context, (after.back + if (still) listOf("setprop sys.qf.backcar_state true", "echo 2 > $INPUT_SWITCH") else listOf("true")).joinToString("; "))
+        if (!still) flagHeldOff = false
+        // Put back alongside the camera's opening, not ahead of it: a root round trip the picture doesn't wait for (#109).
+        restoring = scope.launch {
+            runCatching { DockShell.shell(context, (after.back + if (still) listOf("setprop sys.qf.backcar_state true", "echo 2 > $INPUT_SWITCH") else listOf("true")).joinToString("; ")) }
+                // Not put back, the flag stays held off: this reverse then ends on the car app's word alone.
+                .onSuccess { flagHeldOff = false }
+                .onFailure { Log.w(TAG, "could not put the car app's settings back", it) }
+        }
         still
     }.onFailure {
         // Reverse ended meanwhile: not a failure of this try.
@@ -334,8 +388,10 @@ internal object ReverseCamera {
     private fun open(context: Context, texture: SurfaceTexture, retry: Boolean) {
         if (!hasPermission(context)) return fail(context, "no camera permission")
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val id = runCatching { manager.cameraIdList.let { ids -> if (CAMERA_ID in ids) CAMERA_ID else ids.lastOrNull() } }.getOrNull()
-            ?: return fail(context, "no camera")
+        val ids = runCatching { manager.cameraIdList.toList() }.getOrDefault(emptyList())
+        val id = (if (CAMERA_ID in ids) CAMERA_ID else ids.lastOrNull()) ?: return fail(context, "no camera")
+        // For the debug log: on a firmware not mapped yet (FYT), which camera was tried and which others there are.
+        opened = "camera $id of ${ids.joinToString(",")}"
         // The size the camera offers, not the 1080p the ROM app streamed on the K706: the
         // driver may have set it to 720p in the car app, and a buffer of the wrong size
         // leaves the session unconfigured, with no picture from anyone (#108).
@@ -443,9 +499,17 @@ internal object ReverseCamera {
         // camera was being taken) there is nothing to give up, and "failed"
         // would only be met by the next reverse, which then didn't even try.
         _state.value = if (reversingNow()) State.FAILED else State.OFF
+        if (rom == null && reversingNow()) {
+            // A firmware whose camera app Dashwheel can't stop or restart (FYT, Topway...): a try that
+            // failed left the driver without a picture for seconds, so it isn't made again until asked for.
+            ReverseView.setOwnCamera(context, false)
+            android.widget.Toast.makeText(context, R.string.reverse_picture_failed, android.widget.Toast.LENGTH_LONG).show()
+        }
         if (romStopped && reversingNow()) {
             romStopped = false
             scope.launch {
+                // After the reverse flag is back: the ROM app ignores a start without it.
+                restoring?.join()
                 runCatching { DockShell.shell(context, "am broadcast -a com.qf.action.BACKCAR_START -p $ROM_APP") }
                     .onFailure { Log.w(TAG, "could not restart the car app's camera", it) }
             }
@@ -519,7 +583,9 @@ internal object ReverseCamera {
     private fun took(): String {
         val had = if (romHadAt == 0L) "car app never took the camera" else "car app took the camera after ${romHadAt - startedAt} ms"
         val let = if (romLetGoAt == 0L) "never let go" else "let go after ${romLetGoAt - startedAt} ms"
-        return listOfNotNull(had, let, retried).joinToString(", ")
+        // A slow stop is the car app's, or the root shell's queue: told apart from a slow camera.
+        val stop = if (stopTookMs >= 1_000) "stop command took $stopTookMs ms" else null
+        return listOfNotNull(opened, had, let, stop, retried).joinToString(", ")
     }
 
     /** Ends this try at the picture; [texture], the view's surface when it is going, is released once the camera is closed. */

@@ -27,16 +27,22 @@ internal object SetupBackup {
      */
     private val SKIP_FILES = setOf(
         "phone_link", "car_power", "startup_briefing", "updates", "head_unit_phone",
-        "compile_after_update", "pmpatch", "ai_diagnoses",
+        "compile_after_update", "pmpatch", "pmpatch_steps", "ai_diagnoses",
         // The second screen's pairing secret, like the phone's; and this unit's own
         // system state: the navigation bar policy it found, the widget ids it let go of.
         "display_link", "docked_nav_bar", "widget_host",
         // How this unit's floating home screen was dealt with (StuckSplit).
-        "floating_home"
+        "floating_home",
+        // What was found out about this unit, wrong on another one: the firmware family forced on it,
+        // whether it floats windows and opens apps in tiles, its ADB accepted, its failed starts and
+        // crash offers, its touch keys' own functions.
+        "unit_platform", "dock_support", "embedded_app", "dock_shell", "safe_mode", "crash_reports", "bezel_takeover",
+        // The service keys (Tankerkönig…): secrets, like the Gemini key below; a USB stick is no place for them.
+        "api_keys"
     )
 
-    /** Keys left out of a file that is otherwise saved: the Gemini key is a secret. */
-    private val SKIP_KEYS = mapOf("ai_prefs" to setOf("api_key", "key_from_code"))
+    /** Keys left out of a file that is otherwise saved: the AI keys (Gemini, Claude, OpenAI-compatible) are secrets. */
+    private val SKIP_KEYS = mapOf("ai_prefs" to setOf("api_key", "key_from_code", "claude_key", "openai_key", "github_token"))
 
     /** Every preference file of the app, by name, as it is now. */
     private fun readAll(context: Context): Map<String, Map<String, Any?>> {
@@ -57,6 +63,9 @@ internal object SetupBackup {
      */
     fun restore(context: Context, text: String): Result<Int> = runCatching {
         val files = decode(text)
+        // A name with a path in it would write outside shared_prefs: refused before anything is touched.
+        files.keys.forEach { require('/' !in it && '\\' !in it && it.isNotBlank()) { "bad preference file name" } }
+        var written = 0
         for ((name, values) in files) {
             if (name in SKIP_FILES) continue
             val skip = SKIP_KEYS[name].orEmpty()
@@ -65,10 +74,16 @@ internal object SetupBackup {
             val kept = prefs.all.filterKeys { it in skip }
             val edit = prefs.edit().clear()
             (kept + values.filterKeys { it !in skip }).forEach { (key, value) -> put(edit, key, value) }
-            check(edit.commit()) { "could not write $name" }
+            // A failure after the first file: what is on disk is half the old setup, half the
+            // new, and the running stores would save their old values over it; the caller restarts.
+            if (!edit.commit()) throw if (written > 0) PartlyRestored(name) else IllegalStateException("could not write $name")
+            written++
         }
         files.size
     }
+
+    /** Some files were written before one failed: only a restart leaves the unit in one state. */
+    class PartlyRestored(name: String) : RuntimeException("could not write $name after other files")
 
     /** Starts the launcher afresh, so every part reads the restored setup (they keep it in memory). */
     fun restart(context: Context) {

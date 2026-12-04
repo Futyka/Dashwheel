@@ -132,6 +132,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -267,6 +268,9 @@ private fun CompanionScreen(resumes: Int, offer: PairingOffer?, onScanned: (Stri
                 .setOrientationLocked(false)
         )
     }
+    // The car's pairing code typed by hand, for a phone whose camera can't read the QR.
+    var typingCode by rememberSaveable { mutableStateOf(false) }
+    if (typingCode) TypeCodeDialog(onDone = { code -> typingCode = false; code?.let(onScanned) })
     val setup = rememberSetupChecks(resumes)
     val paired = units.isNotEmpty()
     val connected = state is LinkState.Connected
@@ -287,6 +291,12 @@ private fun CompanionScreen(resumes: Int, offer: PairingOffer?, onScanned: (Stri
     // What "Type on the car" holds, kept here so a rotation, another tab or the link dropping
     // doesn't empty it while the car's field still shows the text.
     var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    // Paired, the screen splits in tabs; before that there is only the pairing. Settings and
+    // a tool open over the tabs. Remembered before the full screens below return early, or
+    // they would be forgotten while one is open: Car from photos closed from Tools landed on Home.
+    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
     // The car from three photos takes the whole screen while open.
     var fromPhotos by rememberSaveable { mutableStateOf(false) }
     if (fromPhotos) {
@@ -309,12 +319,8 @@ private fun CompanionScreen(resumes: Int, offer: PairingOffer?, onScanned: (Stri
         return
     }
 
-    // Paired, the screen splits in tabs; before that there is only the pairing.
-    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     val shown = if (paired) tab else Tab.HOME
-    // Settings and a tool open over the tabs; Back closes them.
-    var settings by rememberSaveable { mutableStateOf(false) }
-    var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
+    // Back closes the settings or the tool.
     val opened = tool?.takeIf { paired }
     BackHandler(enabled = settings || opened != null) { if (opened != null) tool = null else settings = false }
     val update by CompanionUpdate.status.collectAsState()
@@ -383,6 +389,11 @@ private fun CompanionScreen(resumes: Int, offer: PairingOffer?, onScanned: (Stri
                                 Text(stringResource(R.string.pair_another))
                             }
                         }
+                        item {
+                            TextButton(onClick = { typingCode = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.pair_type))
+                            }
+                        }
                     }
                     item { SectionTitle(stringResource(R.string.update_section)) }
                     item { AppVersionCard(update) }
@@ -404,7 +415,8 @@ private fun CompanionScreen(resumes: Int, offer: PairingOffer?, onScanned: (Stri
                             enabled = enabled,
                             canToggle = paired,
                             onToggle = onToggle,
-                            onPair = startScan
+                            onPair = startScan,
+                            onType = { typingCode = true }
                         )
                     }
                     updateCard(context, update)
@@ -809,7 +821,8 @@ private fun HeroCard(
     enabled: Boolean,
     canToggle: Boolean,
     onToggle: (Boolean) -> Unit,
-    onPair: () -> Unit
+    onPair: () -> Unit,
+    onType: () -> Unit
 ) {
     // The link's last event, for when the car does not connect (not translated: technical).
     val lastEvent = LinkServer.lastEvent.collectAsState().value
@@ -884,9 +897,35 @@ private fun HeroCard(
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.pair_car))
                 }
+                TextButton(onClick = onType, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.pair_type))
+                }
             }
         }
     }
+}
+
+/** The code shown under the car's pairing QR, typed; [onDone] gets it, or null when cancelled. */
+@Composable
+private fun TypeCodeDialog(onDone: (String?) -> Unit) {
+    var code by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { onDone(null) },
+        title = { Text(stringResource(R.string.pair_type_title)) },
+        text = {
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it.take(40) },
+                label = { Text(stringResource(R.string.pair_type_hint)) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (code.isNotBlank()) onDone(code) })
+            )
+        },
+        confirmButton = { TextButton(onClick = { onDone(code) }, enabled = code.isNotBlank()) { Text(stringResource(R.string.pair_car)) } },
+        dismissButton = { TextButton(onClick = { onDone(null) }) { Text(stringResource(R.string.cancel)) } }
+    )
 }
 
 /**
@@ -1017,12 +1056,14 @@ private fun CarSpotCard() {
     val context = LocalContext.current
     val spot by CarSpot.spot.collectAsState()
     val s = spot
+    // "Left 50 min ago" moves on by itself; read once, it stayed at the minute the card was composed.
+    val now = rememberWallClock(DateUtils.MINUTE_IN_MILLIS).longValue
     Panel {
         Column(Modifier.padding(18.dp)) {
             val line = when {
                 s == null -> stringResource(R.string.car_spot_none)
-                s.saved -> stringResource(R.string.car_spot_saved, agoText(s.at))
-                else -> stringResource(R.string.car_spot_left, agoText(s.at))
+                s.saved -> stringResource(R.string.car_spot_saved, agoText(s.at, now))
+                else -> stringResource(R.string.car_spot_left, agoText(s.at, now))
             }
             CardHeading(Icons.Filled.LocalParking, stringResource(R.string.car_spot_title), line)
             if (s != null) {
@@ -1227,9 +1268,9 @@ private fun HintCard(text: String) {
     }
 }
 
-/** "50 minutes ago", "Yesterday"... in the phone's language. */
-private fun agoText(at: Long): String =
-    DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+/** "50 minutes ago", "Yesterday"... in the phone's language, as of [now]. */
+private fun agoText(at: Long, now: Long): String =
+    DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
 
 /** Walking directions in Google Maps (the app when installed, else the browser). */
 private fun walkingDirections(s: CarSpotInfo): Uri =
@@ -1253,15 +1294,18 @@ private class SetupChecks(
     /** The phone's GPS for the car: location allowed all the time ([PhoneGpsShare]). */
     val location: Boolean,
     val battery: Boolean,
+    /** "Nearby devices", without which the car can't reach this phone over Bluetooth; null below Android 12. */
+    val bluetooth: Boolean?,
     /** "On my way" texts: optional, so not counted as left to do. */
     val texts: Boolean,
     val askPost: () -> Unit,
     val askCalls: () -> Unit,
     val askAgenda: () -> Unit,
     val askLocation: () -> Unit,
-    val askTexts: () -> Unit
+    val askTexts: () -> Unit,
+    val askBluetooth: () -> Unit
 ) {
-    private val checks: List<Boolean> get() = listOfNotNull(listener, post, calls, agenda, location, battery)
+    private val checks: List<Boolean> get() = listOfNotNull(bluetooth, listener, post, calls, agenda, location, battery)
 
     /** The steps that can be checked from here and are not done (the hotspot can't be). */
     val missing: Int get() = checks.count { !it }
@@ -1292,6 +1336,9 @@ private fun rememberSetupChecks(resumes: Int): SetupChecks {
         // The car learns it can now ask for "On my way" texts.
         LinkServer.send(LinkServer.abilities(context))
     }
+    var bluetoothGranted by remember(resumes) { mutableStateOf(CarBluetooth.hasPermission(context)) }
+    // Once given, the link starts listening over Bluetooth on its own (it looks again every 15 s).
+    val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { bluetoothGranted = it }
     var agendaGranted by remember(resumes) { mutableStateOf(granted(context, Manifest.permission.READ_CALENDAR)) }
     val askAgenda = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         agendaGranted = it
@@ -1315,7 +1362,9 @@ private fun rememberSetupChecks(resumes: Int): SetupChecks {
         agenda = agendaGranted,
         location = locationGranted,
         battery = battery,
+        bluetooth = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) bluetoothGranted else null,
         texts = textsGranted,
+        askBluetooth = { ask(context, arrayOf(Manifest.permission.BLUETOOTH_CONNECT)) { askBluetooth.launch(it.single()) } },
         askTexts = { ask(context, arrayOf(Manifest.permission.SEND_SMS)) { askTexts.launch(it.single()) } },
         askPost = { ask(context, arrayOf(Manifest.permission.POST_NOTIFICATIONS)) { askPost.launch(it.single()) } },
         askCalls = { ask(context, CALL_PERMISSIONS) { askCalls.launch(it) } },
@@ -1382,6 +1431,8 @@ private fun SetupPanel(setup: SetupChecks) {
                 drawStopIndicator = {}
             )
             val steps = buildList {
+                // The car reaches the phone over Bluetooth first; the hotspot is only the other way.
+                setup.bluetooth?.let { add(StepInfo(Icons.Filled.Bluetooth, R.string.step_bluetooth, R.string.step_bluetooth_detail, it, onFix = setup.askBluetooth)) }
                 add(StepInfo(Icons.Filled.Notifications, R.string.step_notifications, R.string.step_notifications_detail, setup.listener) {
                     open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                 })
@@ -1392,7 +1443,7 @@ private fun SetupPanel(setup: SetupChecks) {
                 add(StepInfo(Icons.Filled.BatteryFull, R.string.step_battery, R.string.step_battery_detail, setup.battery) {
                     open(context, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
                 })
-                add(StepInfo(Icons.Filled.Wifi, R.string.step_hotspot, R.string.step_hotspot_detail, null) {
+                add(StepInfo(Icons.Filled.Wifi, R.string.step_hotspot, R.string.step_hotspot_detail, null, optional = true) {
                     if (!open(context, Intent("android.settings.TETHER_SETTINGS"))) open(context, Intent(Settings.ACTION_WIRELESS_SETTINGS))
                 })
                 if (TextSender.hasMessaging(context)) {

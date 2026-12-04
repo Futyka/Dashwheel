@@ -4,12 +4,21 @@
     <string name="phone_from_phone">Z Twojego telefonu</string>
     <string name="phone_status_connected">Połączono z %1$s</string>
     <string name="phone_status_connected_detail">Powiadomienia i wiadomości pojawiają się w widżecie Powiadomienia.</string>
-    <string name="phone_status_searching">Szukam telefonu w Wi-Fi</string>
-    <string name="phone_status_searching_detail">Włącz hotspot w telefonie i połącz z nim to radio; Dashwheel Companion zrobi resztę.</string>
+    <string name="phone_status_searching">Szukam telefonu</string>
+    <string name="phone_status_searching_detail">Sparuj telefon z tym radiem przez Bluetooth albo połącz to radio z jego hotspotem; Dashwheel Companion zrobi resztę.</string>
+    <string name="phone_status_searching_bluetooth_detail">Sparuj telefon z tym radiem przez Bluetooth; Dashwheel Companion zrobi resztę.</string>
+    <string name="phone_status_searching_wifi_detail">Włącz hotspot w telefonie i połącz z nim to radio; Dashwheel Companion zrobi resztę.</string>
     <string name="phone_status_unpaired">Brak sparowanego telefonu</string>
     <string name="phone_status_unpaired_detail">Sparuj telefon, aby widzieć tu jego wiadomości i na nie odpowiadać.</string>
     <string name="phone_pair">Sparuj telefon</string>
     <string name="phone_pair_detail">Pokazuje kod do zeskanowania w Dashwheel Companion</string>
+    <string name="phone_carrier">Łącz przez</string>
+    <string name="phone_carrier_auto">Automatycznie</string>
+    <string name="phone_carrier_bluetooth">Bluetooth</string>
+    <string name="phone_carrier_wifi">Hotspot</string>
+    <string name="phone_carrier_auto_detail">Najpierw Bluetooth, hotspot telefonu, gdy Bluetooth nikogo nie znajdzie</string>
+    <string name="phone_carrier_bluetooth_detail">Bez hotspotu, ale duże przesyłki, jak obraz auta, idą wolniej</string>
+    <string name="phone_carrier_wifi_detail">Szybciej, ale hotspot telefonu musi być włączony</string>
     <string name="phone_gps">Użyj GPS telefonu</string>
     <string name="phone_gps_detail">Gdy telefon jest połączony, jego GPS zastępuje GPS urządzenia: więcej satelitów, pozycja w kilka sekund</string>
     <string name="phone_unit_notifs">Powiadomienia urządzenia</string>
@@ -25,7 +34,9 @@
     <string name="phone_forget_body">Wiadomości i połączenia przestaną się tu pojawiać. Ponowne parowanie wymaga nowego kodu.</string>
     <string name="phone_pair_title">Sparuj telefon</string>
     <string name="phone_pair_step1">1. Zainstaluj Dashwheel Companion w telefonie: zeskanuj ten kod aparatem.</string>
-    <string name="phone_pair_step2">2. Włącz hotspot Wi-Fi w telefonie i połącz z nim to radio.</string>
+    <string name="phone_pair_step2">2. Sparuj telefon z tym radiem przez Bluetooth albo połącz to radio z hotspotem Wi-Fi telefonu.</string>
+    <string name="phone_pair_step2_bluetooth">2. Sparuj telefon z tym radiem przez Bluetooth.</string>
+    <string name="phone_pair_step2_wifi">2. Włącz hotspot Wi-Fi w telefonie i połącz z nim to radio.</string>
     <string name="phone_pair_step3">3. W aplikacji dotknij Sparuj auto i zeskanuj ten kod.</string>
     <string name="phone_pair_waiting">Czekam na telefon…</string>
     <string name="phone_pair_done">Sparowano z %1$s</string>
@@ -76,4 +87,5 @@
     <string name="phone_keypad_call">Zadzwoń</string>
     <string name="phone_keypad_delete">Usuń ostatnią cyfrę</string>
     <string name="phone_unit_app">Aplikacja telefonu urządzenia</string>
+    <string name="phone_pair_typed">Brak aparatu? Wpisz ten kod w aplikacji</string>
 </resources>

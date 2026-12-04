@@ -73,4 +73,27 @@ class HorizonLearnerTest {
         assertEquals(0.45f, h.horizonY, 0f)
         assertFalse(h.settled)
     }
+
+    /** A car's tail [m] metres off in a 16:9 frame 60 degrees across, the horizon at [trueY]. */
+    private fun carAt(m: Float, trueY: Float, aspect: Float = 0.5625f): Detection {
+        val focal = 1f / (2 * kotlin.math.tan(Math.toRadians(30.0)).toFloat())
+        val w = 1.8f * focal / m
+        val bottom = trueY + GroundPlace.CAMERA_HEIGHT_M * focal / m / aspect
+        return Detection(Box(0.4f, bottom - w / 1.2f / aspect, 0.4f + w, bottom), VehicleKind.CAR, 0.7f)
+    }
+
+    @Test
+    fun inTownTheVehiclesSayWhereTheHorizonIs() {
+        // The phone put in its holder anew, the horizon still where it was: 0.5, and really at 0.36. No lines, 38 km/h.
+        assertEquals(0.36f, HorizonLearner.ofVehicle(carAt(30f, 0.36f), 0.5625f)!!, 0.005f)
+        val h = HorizonLearner(0.5f)
+        for (f in 0 until 300) h.update(LaneSighting(), f * 100L, learn = false, listOf(carAt(60f - f % 40, 0.36f)), 0.5625f)
+        assertEquals(0.36f, h.horizonY, 0.01f)
+        // Not by a car side-on (as long as it is far), one cut by the frame's edge, a lorry, or a doubtful box.
+        val car = carAt(30f, 0.36f)
+        assertNull(HorizonLearner.ofVehicle(car.copy(box = car.box.copy(right = car.box.left + car.box.width * 2.5f)), 0.5625f))
+        assertNull(HorizonLearner.ofVehicle(car.copy(box = Box(0f, car.box.top, car.box.width, car.box.bottom)), 0.5625f))
+        assertNull(HorizonLearner.ofVehicle(car.copy(kind = VehicleKind.TRUCK), 0.5625f))
+        assertNull(HorizonLearner.ofVehicle(car.copy(score = 0.4f), 0.5625f))
+    }
 }

@@ -4,12 +4,21 @@
     <string name="phone_from_phone">Desde tu teléfono</string>
     <string name="phone_status_connected">Conectado a %1$s</string>
     <string name="phone_status_connected_detail">Sus notificaciones y mensajes aparecen en el widget Notificaciones.</string>
-    <string name="phone_status_searching">Buscando el teléfono en el Wi-Fi</string>
-    <string name="phone_status_searching_detail">Activa el punto de acceso del teléfono y conecta esta radio; Dashwheel Compañero hace el resto.</string>
+    <string name="phone_status_searching">Buscando el teléfono</string>
+    <string name="phone_status_searching_detail">Vincula el teléfono con esta radio por Bluetooth, o conecta esta radio a su punto de acceso; Dashwheel Compañero hace el resto.</string>
+    <string name="phone_status_searching_bluetooth_detail">Vincula el teléfono con esta radio por Bluetooth; Dashwheel Compañero hace el resto.</string>
+    <string name="phone_status_searching_wifi_detail">Activa el punto de acceso del teléfono y conecta esta radio; Dashwheel Compañero hace el resto.</string>
     <string name="phone_status_unpaired">Ningún teléfono vinculado</string>
     <string name="phone_status_unpaired_detail">Vincula tu teléfono para ver aquí sus mensajes y responderlos.</string>
     <string name="phone_pair">Vincular un teléfono</string>
     <string name="phone_pair_detail">Muestra el código para escanear con Dashwheel Compañero</string>
+    <string name="phone_carrier">Conectar por</string>
+    <string name="phone_carrier_auto">Automático</string>
+    <string name="phone_carrier_bluetooth">Bluetooth</string>
+    <string name="phone_carrier_wifi">Punto de acceso</string>
+    <string name="phone_carrier_auto_detail">Primero Bluetooth, el punto de acceso del teléfono si Bluetooth no encuentra a nadie</string>
+    <string name="phone_carrier_bluetooth_detail">Sin punto de acceso, pero los envíos grandes como la imagen del coche van más lentos</string>
+    <string name="phone_carrier_wifi_detail">Más rápido, pero el punto de acceso del teléfono debe estar activado</string>
     <string name="phone_gps">Usar el GPS del teléfono</string>
     <string name="phone_gps_detail">Con el teléfono enlazado, su GPS sustituye al de la unidad: más satélites, posición en segundos</string>
     <string name="phone_unit_notifs">Notificaciones de la unidad</string>
@@ -25,7 +34,9 @@
     <string name="phone_forget_body">Sus mensajes y llamadas dejarán de mostrarse aquí. Para volver a vincularlo hará falta un código nuevo.</string>
     <string name="phone_pair_title">Vincular un teléfono</string>
     <string name="phone_pair_step1">1. Instala Dashwheel Compañero en el teléfono: escanea este código con la cámara.</string>
-    <string name="phone_pair_step2">2. Activa el punto de acceso Wi-Fi del teléfono y conecta esta radio.</string>
+    <string name="phone_pair_step2">2. Vincula el teléfono con esta radio por Bluetooth, o conecta esta radio al punto de acceso Wi-Fi del teléfono.</string>
+    <string name="phone_pair_step2_bluetooth">2. Vincula el teléfono con esta radio por Bluetooth.</string>
+    <string name="phone_pair_step2_wifi">2. Activa el punto de acceso Wi-Fi del teléfono y conecta esta radio.</string>
     <string name="phone_pair_step3">3. En la app, toca Vincular un coche y escanea este código.</string>
     <string name="phone_pair_waiting">Esperando al teléfono…</string>
     <string name="phone_pair_done">Vinculado con %1$s</string>
@@ -76,4 +87,5 @@
     <string name="phone_keypad_call">Llamar</string>
     <string name="phone_keypad_delete">Borrar la última cifra</string>
     <string name="phone_unit_app">App de teléfono de la unidad</string>
+    <string name="phone_pair_typed">¿Sin cámara? Escribe este código en la app</string>
 </resources>

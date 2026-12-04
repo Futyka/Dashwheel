@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The head unit firmware family and what it lets Dashwheel do (UnitPlatform, Settings, System, Head unit). -->
 <resources>
-    <string name="unit_fyt_keys_note">Nécessite un shell ; les applis de l\'autoradio perdent les touches du volant pendant ce temps</string>
+    <string name="unit_fyt_keys_note">Nécessite un shell. Certains autoradios gardent le volume et le muet, et ne cèdent que la touche vocale</string>
     <string name="unit_mtc_whitelist_title">Garder Dashwheel éveillé</string>
     <string name="unit_mtc_whitelist_detail">Ajoutez Dashwheel à la liste blanche de veille de l\'autoradio (son appli BootControl, ou les réglages de la ROM modifiée). Sinon le firmware l\'arrête à la coupure du contact.</string>
     <string name="unit_reglink_duraspeed_title">Désactiver DuraSpeed</string>
@@ -10,4 +10,6 @@
     <string name="unit_reglink_quickboot_detail">Dans les réglages usine de l\'autoradio. Il démarre alors normalement au lieu de tuer les applis avant sa veille rapide.</string>
     <string name="unit_reglink_whitelist_title">Mettre Dashwheel en liste blanche</string>
     <string name="unit_reglink_whitelist_detail">Le firmware tient trois listes d\'applis autorisées à démarrer, tourner en arrière-plan et survivre à la veille. Dashwheel s\'y ajoute avec root.</string>
+    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_save_failed">Impossible d’enregistrer le choix de l’autoradio. Réessayez.</string>
 </resources>

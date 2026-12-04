@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.NetworkWifi
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Traffic
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.GpsFixed
@@ -73,6 +74,7 @@ import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.TireRepair
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Widgets
@@ -230,6 +232,7 @@ internal fun kindIcon(kind: BuiltinKind): ImageVector = when (kind) {
     BuiltinKind.WARMUP -> Icons.Filled.Thermostat
     BuiltinKind.BATTERY -> Icons.Filled.BatteryChargingFull
     BuiltinKind.MY_CAR -> Icons.Filled.CarRepair
+    BuiltinKind.CAR_3D -> Icons.Filled.ViewInAr
     BuiltinKind.CAR_STATUS -> Icons.Filled.DirectionsCarFilled
     BuiltinKind.TYRES -> Icons.Filled.TireRepair
     BuiltinKind.ECO_DRIVE -> Icons.Filled.Eco
@@ -263,5 +266,6 @@ internal fun kindIcon(kind: BuiltinKind): ImageVector = when (kind) {
     BuiltinKind.LPG_TANK -> Icons.Filled.PropaneTank
     BuiltinKind.MY_READINGS -> Icons.Filled.Calculate
     BuiltinKind.DRIVE_HISTORY -> Icons.Filled.History
+    BuiltinKind.DRAWN_ROAD -> Icons.Filled.Traffic
     BuiltinKind.NOW -> Icons.Filled.Layers
 }

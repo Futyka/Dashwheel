@@ -7,6 +7,7 @@
     <string name="dash_add">Добавить</string>
     <string name="dash_selected">Выбрано</string>
     <string name="dash_dismiss">Скрыть</string>
+    <string name="dash_safe_mode">Безопасный режим. Карты, 3D-автомобиль и виджеты Android отключены после двух неудачных запусков.</string>
     <string name="dash_got_it">Понятно</string>
 
     <!-- Top bar -->
@@ -114,9 +115,15 @@
     <string name="dash_effects_none_hint">Непрозрачные карточки, простые цифры, без свечения: читается на ярком солнце</string>
     <string name="dash_effects_reduced_hint">Мягкое свечение, стекло сохранено</string>
     <string name="dash_effects_full_hint">Все темы со всем свечением и стеклом</string>
+    <string name="dash_motion_driving">Анимация в движении</string>
+    <string name="dash_motion_driving_detail">Анимации оформления продолжаются во время движения; иначе они замирают</string>
     <string name="dash_bar_title">Нижняя панель</string>
     <string name="dash_bar_auto_hide">Автоскрытие панели</string>
     <string name="dash_bar_auto_hide_detail">Уезжает, когда не используется, освобождая место для панелей</string>
+    <string name="dash_bar_nav_keys">Назад и Недавние приложения</string>
+    <string name="dash_bar_nav_keys_detail">Ещё две кнопки по краям панели, если на экране нет таких клавиш</string>
+    <string name="dash_bar_page_name">Название панели</string>
+    <string name="dash_bar_page_name_detail">На панели и при переходе на другую панель</string>
     <string name="dash_bar_hide_after">Скрывать через %1$d с</string>
     <string name="dash_bar_hide_now">Скрывать сразу</string>
     <string name="dash_bar_swipe_up_detail">Когда она скрыта, проведите вверх от нижнего края, чтобы вернуть её</string>
@@ -145,6 +152,10 @@
     <string name="dash_theme_sporty_desc">Красный спортивный кокпит</string>
     <string name="dash_theme_floating">Парящая</string>
     <string name="dash_theme_floating_desc">Плитки без фона: виджеты и значки прямо на фоне</string>
+    <string name="dash_theme_open">Открытая</string>
+    <string name="dash_theme_open_desc">Каждый виджет без фона и рамки, прямо на фоне</string>
+    <string name="dash_theme_heads_up">Проекция</string>
+    <string name="dash_theme_heads_up_desc">Карта на весь экран, виджеты лежат на ней без подложки, как проекция на лобовом стекле. Музыка становится диском.</string>
     <string name="dash_theme_orbit">Орбита</string>
     <string name="dash_theme_orbit_desc">Всё круглое: вращающаяся пластинка, кольцевые шкалы, пузыри</string>
     <string name="dash_theme_cockpit">Кокпит</string>

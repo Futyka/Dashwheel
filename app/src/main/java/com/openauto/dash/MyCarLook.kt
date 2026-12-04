@@ -234,6 +234,14 @@ internal object MyCarLook {
             out.toByteArray()
         } ?: error("unreadable")
 
+    /** The car from behind as a small PNG, for the phone's 3D road ([com.openauto.dash.link.OwnCarBack]); null without that view. */
+    fun backPng(context: Context): ByteArray? = runCatching {
+        val full = BitmapFactory.decodeFile(File(File(context.filesDir, DIR), "back.png").path) ?: return null
+        val width = minOf(full.width, 320)
+        val small = android.graphics.Bitmap.createScaledBitmap(full, width, (full.height * width / full.width).coerceAtLeast(1), true)
+        java.io.ByteArrayOutputStream().also { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }.getOrNull()
+
     /** The file a unit without a file picker reads instead (beside the setup backup's). */
     fun fallbackFile(context: Context): File = File(context.getExternalFilesDir(null) ?: context.filesDir, "my-car.dwcar")
 

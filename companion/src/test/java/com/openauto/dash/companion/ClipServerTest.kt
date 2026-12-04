@@ -20,6 +20,8 @@ class ClipServerTest {
         File(clip, "clip.mp4").writeBytes(ByteArray(100))
         File(clip, "clip.json").writeText("{}")
         File(dir, "half-written").mkdirs()
+        // A video without its notes did not come out whole: not served.
+        File(dir, "20261025-101600-brake").apply { mkdirs() }.let { File(it, "clip.mp4").writeBytes(ByteArray(50)) }
         tmp.newFile("secret.txt")
     }
 
@@ -41,6 +43,10 @@ class ClipServerTest {
     fun sendsAClipFile() {
         assertEquals(Route.Send(File(clip, "clip.mp4"), 0), get("/clips/${clip.name}/clip.mp4?k=abc"))
         assertEquals(Route.Send(File(clip, "clip.json"), 0), get("/clips/${clip.name}/clip.json?k=abc"))
+        // The 3D road drawn through it, when the clip has it.
+        assertEquals(Route.Refused("404 Not Found"), get("/clips/${clip.name}/road.jsonl?k=abc"))
+        File(clip, "road.jsonl").writeText("{}")
+        assertEquals(Route.Send(File(clip, "road.jsonl"), 0), get("/clips/${clip.name}/road.jsonl?k=abc"))
     }
 
     @Test
@@ -50,6 +56,7 @@ class ClipServerTest {
         assertEquals(notFound, get("/clips/${clip.name}/../../secret.txt?k=abc"))
         assertEquals(notFound, get("/clips/..%2F..%2Fsecret.txt/clip.mp4?k=abc"))
         assertEquals(notFound, get("/clips/half-written/clip.json?k=abc"))
+        assertEquals(notFound, get("/clips/20261025-101600-brake/clip.mp4?k=abc"))
         assertEquals(notFound, get("/other/${clip.name}/clip.mp4?k=abc"))
     }
 

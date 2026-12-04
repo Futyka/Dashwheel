@@ -1,6 +1,10 @@
 package com.openauto.dash
 
+import android.content.Context
 import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Title
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,6 +71,40 @@ internal object PagePosition {
         val next = Shown(page, cross, tabbed)
         if (_shown.value != next) _shown.value = next
     }
+
+    private const val PREFS = "dash_bar"
+    private const val KEY_NAMED = "page_name"
+
+    /** The driver's choice (Settings, Dashboard): off takes away the bar's chip and the cross that floats after a swipe. */
+    private val _named = MutableStateFlow(true)
+    val named: StateFlow<Boolean> = _named.asStateFlow()
+    private var loaded = false
+
+    @Synchronized
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        _named.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_NAMED, true)
+    }
+
+    fun saveNamed(context: Context, on: Boolean) {
+        _named.value = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_NAMED, on).apply()
+    }
+}
+
+/** Settings, under the bar's heading: the dashboard's name in the bar and over the pages after a swipe. */
+@Composable
+internal fun PageNameSetting() {
+    val context = LocalContext.current
+    PagePosition.load(context)
+    val on by PagePosition.named.collectAsState()
+    SettingsToggle(
+        icon = Icons.Filled.Title,
+        title = stringResource(R.string.dash_bar_page_name),
+        detail = stringResource(R.string.dash_bar_page_name_detail),
+        checked = on
+    ) { PagePosition.saveNamed(context, it) }
 }
 
 /**
@@ -76,6 +114,8 @@ internal object PagePosition {
  */
 @Composable
 fun PagePositionChip(modifier: Modifier = Modifier) {
+    PagePosition.load(LocalContext.current)
+    if (!PagePosition.named.collectAsState().value) return
     val shown by PagePosition.shown.collectAsState()
     var picking by remember { mutableStateOf(false) }
     val tap = rememberTapFeedback()

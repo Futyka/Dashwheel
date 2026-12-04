@@ -57,6 +57,9 @@ import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndirectLight
+import com.openauto.dash.vehicle.K
+import com.openauto.dash.vehicle.Vehicle
+import com.openauto.dash.vehicle.rememberHeadlights
 import com.google.android.filament.LightManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
@@ -112,7 +115,7 @@ internal object Car3D {
     private val letGo = Runnable { destroy() }
     private var inited = false
 
-    val supported: Boolean get() = !isEmulator
+    val supported: Boolean get() = gpuOk
 
     /** The model's box (glTF space: nose +x, up +y, the car's right +z). */
     var lo = FloatArray(3); private set
@@ -162,6 +165,11 @@ internal object Car3D {
             s.removeEntities(old.entities)
             assetLoader?.destroyAsset(old)
         }
+        // Nothing describes the destroyed asset while the next one loads: a model that fails
+        // to load (a foreign file in a pack) otherwise left its entities to be moved, lit and
+        // destroyed a second time.
+        asset = null; loaded = null
+        centres.clear(); hinges.clear(); named.clear()
         val loader = assetLoader ?: AssetLoader(e, UbershaderProvider(e), EntityManager.get()).also { assetLoader = it }
         val resources = resourceLoader ?: ResourceLoader(e).also { resourceLoader = it }
         val a = loader.createAsset(glb) ?: error("not a glb")
@@ -256,6 +264,7 @@ internal object Car3D {
         for (n in names) {
             val ent = named[n] ?: continue
             val ri = rm.getInstance(ent)
+            if (ri == 0) continue
             for (p in 0 until rm.getPrimitiveCount(ri)) rm.getMaterialInstanceAt(ri, p).setParameter("emissiveFactor", r, g, b)
         }
     }
@@ -287,7 +296,8 @@ internal object Car3D {
         // Doors swing about the vertical (glTF y); the tailgate and the bonnet about the car's width (-z).
         val r = if (name.startsWith("Hinge_door")) rotation(0f, 1f, 0f, deg * k) else rotation(0f, 0f, -1f, deg * k)
         val tm = e.transformManager
-        tm.setTransform(tm.getInstance(ent), times(rest, r))
+        val ti = tm.getInstance(ent)
+        if (ti != 0) tm.setTransform(ti, times(rest, r))
     }
 
     private fun destroy() {
@@ -317,6 +327,25 @@ internal fun rememberCar3DModel(): File? {
 /** One problem the 3D car turns to: where, its number and words, and how serious (2 stop, 1 garage, 0 good to know). */
 internal data class Problem3D(val number: Int, val spot: Spot3D, val label: String, val serious: Int)
 
+/** The car as it is now, for the 3D car to show: what is open (fl, fr, rl, rr, tailgate, bonnet) and whether its lamps are on. */
+internal data class CarLive(val open: Set<String>, val lamps: Boolean) {
+    companion object { val None = CarLive(emptySet(), false) }
+}
+
+/**
+ * Experimental (Settings, Lab): the car's open doors and its lights, for the
+ * 3D car to show them. [CarLive.None] with the switch off, and for whatever
+ * the car doesn't tell.
+ */
+@Composable
+internal fun rememberCarLive(): CarLive {
+    if (!Experiments.active()) return CarLive.None
+    val doors by remember { Vehicle.bus.value(K.DOORS) }.collectAsState(Vehicle.bus.now(K.DOORS))
+    val lamps = rememberHeadlights()
+    val open = doors?.openNames().orEmpty()
+    return remember(open, lamps) { CarLive(open, lamps) }
+}
+
 /** Where the camera is: the point it looks at, around which it turns. */
 private data class CamPose(val tx: Float, val ty: Float, val tz: Float, val yaw: Float, val pitch: Float, val dist: Float)
 
@@ -336,7 +365,9 @@ internal fun Car3DProblems(
     onPick: (Int?) -> Unit,
     modifier: Modifier = Modifier,
     /** The problem chips and Whole car down the side; off where a look shows the car as scenery. */
-    chips: Boolean = true
+    chips: Boolean = true,
+    /** Experimental: the car as it is now, its open doors open and its lamps lit ([rememberCarLive]). */
+    live: CarLive = CarLive.None
 ) {
     val staged = rememberStage(model)
     val stage = staged.stage
@@ -345,6 +376,7 @@ internal fun Car3DProblems(
     var pin by remember { mutableStateOf<Offset?>(null) }
     stage.onPin = { pin = it }
     LaunchedEffect(selected, ready) { if (ready) stage.show(selected) }
+    LaunchedEffect(live, ready) { if (ready) stage.live(live) }
 
     val tone = when (selected?.serious) { 2 -> DashColors.Critical; 1 -> DashColors.Warning; else -> DashColors.Accent }
     val pick by rememberUpdatedState(onPick)
@@ -432,10 +464,16 @@ private fun rememberStage(model: File): Staged {
     var ready by remember(model) { mutableStateOf(false) }
     var failed by remember(model) { mutableStateOf(false) }
     val stage = remember { Stage(context) }
+    // A pack imported again puts its model at the same path: the file alone is the same key, so
+    // the car as published is one too, and the file's date tells a new model from a picture added.
+    val look by MyCarLook.shown.collectAsState()
 
-    LaunchedEffect(model) {
-        if (stage.holding) { stage.holding = false; Car3D.done() }
+    LaunchedEffect(model, look) {
         val key = model.path + ":" + model.lastModified()
+        if (stage.holding && stage.modelKey == key) return@LaunchedEffect
+        if (stage.holding) { stage.holding = false; Car3D.done() }
+        ready = false
+        failed = false
         val glb = if (Car3D.loadedKey() == key) null else withContext(Dispatchers.IO) {
             runCatching {
                 val bytes = model.readBytes()
@@ -444,8 +482,10 @@ private fun rememberStage(model: File): Staged {
         }
         if (Car3D.use(model, glb)) {
             stage.holding = true
-            ready = true
+            stage.modelKey = key
             stage.start()
+            stage.reframe()
+            ready = true
         } else {
             Car3D.done()
             failed = true
@@ -524,6 +564,8 @@ private class Stage(context: Context) : Choreographer.FrameCallback {
     private var resumed = true
     private var disposed = false
     var holding = false
+    /** The model this stage is framed for ([Car3D.loadedKey]'s form). */
+    var modelKey: String? = null
     var onPin: (Offset?) -> Unit = {}
 
     private var pose: CamPose? = null
@@ -543,6 +585,9 @@ private class Stage(context: Context) : Choreographer.FrameCallback {
     private val hingeTo = HashMap<String, Float>()
     private var hingeStart = 0L
     private val hingeMs = 1100L
+    /** The hinges the problem shown wants open, and the car as it is now ([live]). */
+    private var wanted: Set<String> = emptySet()
+    private var live = CarLive.None
 
     private var owed = true
 
@@ -604,6 +649,15 @@ private class Stage(context: Context) : Choreographer.FrameCallback {
         wake()
     }
 
+    /** The model in the scene is this stage's (a first one, or another car's): the whole car, framed for its box. */
+    fun reframe() {
+        if (renderer == null) return
+        target = null
+        glowing = emptyList()
+        pose = whole(); to = pose; from = pose
+        wake()
+    }
+
     /**
      * The whole car, filling the view: the camera backs off just enough for
      * every corner of the car's box to be inside the picture.
@@ -645,12 +699,8 @@ private class Stage(context: Context) : Choreographer.FrameCallback {
         // Lights out on the last part, open parts close unless the new one needs them.
         Car3D.setGlow(glowing, 0f, 0f, 0f)
         glowing = emptyList()
-        val wanted = p?.spot?.open.orEmpty().flatMap { h -> Car3D.hinges.keys.filter { it == h || (h.endsWith("_") && it.startsWith(h)) } }.toSet()
-        for (h in Car3D.hinges.keys) {
-            hingeFrom[h] = hingeNow(h, now)
-            hingeTo[h] = if (h in wanted) 1f else 0f
-        }
-        hingeStart = now
+        wanted = hingesOf(p?.spot?.open.orEmpty())
+        swing(now)
         from = pose
         if (p == null) {
             target = null
@@ -687,6 +737,28 @@ private class Stage(context: Context) : Choreographer.FrameCallback {
         wake()
     }
 
+    /** The model's hinges [names] stand for: a whole name, or every one beginning with a name ending in "_". */
+    private fun hingesOf(names: List<String>): Set<String> =
+        names.flatMap { h -> Car3D.hinges.keys.filter { it == h || (h.endsWith("_") && it.startsWith(h)) } }.toSet()
+
+    /** Every hinge sets off from where it is to where it now belongs: open for the problem shown or because it is open on the car. */
+    private fun swing(now: Long) {
+        val open = wanted + hingesOf(if (live.open.isEmpty()) emptyList() else Car3DSpots.opened(live.open).open)
+        for (h in Car3D.hinges.keys) {
+            hingeFrom[h] = hingeNow(h, now)
+            hingeTo[h] = if (h in open) 1f else 0f
+        }
+        hingeStart = now
+    }
+
+    /** The car as it is now: what is open swings open, the lamps light. */
+    fun live(now: CarLive) {
+        if (now == live || renderer == null) return
+        live = now
+        swing(SystemClock.uptimeMillis())
+        wake()
+    }
+
     private fun hingeNow(h: String, now: Long): Float {
         val k = smooth(((now - hingeStart).toFloat() / hingeMs).coerceIn(0f, 1f))
         val a = hingeFrom[h] ?: 0f
@@ -696,7 +768,8 @@ private class Stage(context: Context) : Choreographer.FrameCallback {
 
     fun drag(dx: Float, dy: Float) {
         val p = pose ?: return
-        val moved = p.copy(yaw = p.yaw - dx * 0.3f, pitch = (p.pitch + dy * 0.2f).coerceIn(-5f, 80f))
+        // The car follows the finger: the camera goes the other way round it (#178).
+        val moved = p.copy(yaw = p.yaw + dx * 0.3f, pitch = (p.pitch + dy * 0.2f).coerceIn(-5f, 80f))
         pose = moved; from = moved; to = moved; moveStart = 0
         wake()
     }
@@ -709,6 +782,7 @@ private class Stage(context: Context) : Choreographer.FrameCallback {
         unpost()
         // What this card lit goes dark with it.
         Car3D.setGlow(glowing, 0f, 0f, 0f)
+        if (live.lamps) Car3D.setGlow(Car3D.named.keys.filter { it.startsWith("Lamp_") }, 0f, 0f, 0f)
         glowing = emptyList()
         ui.detach()
         val e = Car3D.engine() ?: return
@@ -746,6 +820,10 @@ private class Stage(context: Context) : Choreographer.FrameCallback {
         if (wasMoving && !moving) owed = true
         wasMoving = moving
         if (!moving && !opening && !pulsing && !owed) return
+        // Nothing to draw into yet (no surface, or a card whose model has none of the hinges it
+        // asks for and never attaches one): the surface's arrival wakes the stage again, so no
+        // frame is posted meanwhile; otherwise every hinge and glow was set at vsync for nothing.
+        if (swapChain == null || !ui.isReadyToRender) return
         // A pulse alone needs no more than 30 images a second.
         if (!moving && !opening && !owed && frameTimeNanos - lastDraw < 30_000_000L) { post(); return }
         val a = from
@@ -759,6 +837,10 @@ private class Stage(context: Context) : Choreographer.FrameCallback {
             else -> 1f
         } * glowStrength
         Car3D.setGlowOnly(glowing, glowColour[0] * k, glowColour[1] * k, glowColour[2] * k)
+        if (live.lamps) {
+            Car3D.setGlow(Car3D.named.keys.filter { it.startsWith("Lamp_head") }, 0.7f, 0.62f, 0.45f)
+            Car3D.setGlow(Car3D.named.keys.filter { it.startsWith("Lamp_tail") }, 0.75f, 0.05f, 0.03f)
+        }
         if (draw(frameTimeNanos)) {
             lastDraw = frameTimeNanos
             owed = false

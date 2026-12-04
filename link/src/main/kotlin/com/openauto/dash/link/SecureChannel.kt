@@ -67,10 +67,15 @@ class LinkSession internal constructor(
 
     /**
      * Sends [message]. False, with nothing sent, when it is too big for one
-     * frame: the other side would refuse the frame and drop the whole link.
+     * frame (the other side would refuse the frame and drop the whole link),
+     * or when JSON can't hold it (a NaN): thrown, it ended the caller's writer.
      */
     fun send(message: LinkMessage): Boolean {
-        val plain = LinkCodec.encode(message)
+        val plain = try {
+            LinkCodec.encode(message)
+        } catch (_: IllegalArgumentException) { // kotlinx SerializationException is one
+            return false
+        }
         if (plain.size > MAX_MESSAGE) return false
         seal(plain)
         return true
@@ -127,7 +132,12 @@ class LinkSession internal constructor(
         synchronized(output) {
             val cipher = Cipher.getInstance(AES_GCM)
             cipher.init(Cipher.ENCRYPT_MODE, sendKey, GCMParameterSpec(128, nonce(sendCounter++)))
-            writeFrame(output, cipher.doFinal(plain))
+            // Sealed straight into the frame, behind its length: one write for both (see writeFrame), and no copy.
+            val frame = ByteArray(4 + cipher.getOutputSize(plain.size))
+            val size = cipher.doFinal(plain, 0, plain.size, frame, 4)
+            ByteBuffer.wrap(frame).putInt(size)
+            output.write(frame, 0, 4 + size)
+            output.flush()
         }
     }
 
@@ -298,9 +308,16 @@ object SecureChannel {
 private const val AES_GCM = "AES/GCM/NoPadding"
 private const val GCM_TAG_BYTES = 16
 
+/**
+ * A frame on the wire: its length (4 bytes, big-endian), then its bytes, in one write.
+ * Written apart, the length went out a byte at a time (DataOutputStream.writeInt), and
+ * on a socket that sends at once (TCP_NODELAY) ahead of the frame in packets of its
+ * own: five writes for every video frame and every confirmation of one.
+ */
 internal fun writeFrame(output: DataOutputStream, bytes: ByteArray) {
-    output.writeInt(bytes.size)
-    output.write(bytes)
+    val frame = ByteArray(4 + bytes.size)
+    ByteBuffer.wrap(frame).putInt(bytes.size).put(bytes)
+    output.write(frame)
     output.flush()
 }
 
@@ -309,3 +326,38 @@ internal fun readFrame(input: DataInputStream, max: Int): ByteArray {
     if (size < 0 || size > max) throw IOException("frame of $size bytes refused")
     return ByteArray(size).also(input::readFully)
 }
+
+/**
+ * [output] written [size] bytes at a time. One write of a whole message (tens of kB)
+ * to a head unit's RFCOMM socket left the phone hearing nothing after the handshake,
+ * whose frames are small, while Wi-Fi carried the same bytes (#118). Pieces under
+ * the usual RFCOMM packet size go the way the handshake did.
+ * Pieces alone were not enough: the phone then heard the first ~10 kB of the car's
+ * opening messages and lost bytes after them (a later frame failed authentication),
+ * so the unit's Bluetooth drops what is written faster than the radio sends.
+ * [pauseMs] after each full piece keeps the writer under that; [written] counts what left.
+ * shortcut: 512 bytes per 40 ms (12.8 kB/s) is a guess at the unit's rate, not measured;
+ * if the unit log still shows sent > heard, slow it down.
+ */
+fun inPieces(output: OutputStream, size: Int = 512, pauseMs: Long = 0, written: (Int) -> Unit = {}): OutputStream =
+    object : java.io.FilterOutputStream(output) {
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            var at = off
+            while (at < off + len) {
+                val n = minOf(size, off + len - at)
+                out.write(b, at, n)
+                // Flushed so the pause is spent with the piece on its way, not sitting in a buffer.
+                out.flush()
+                written(n)
+                at += n
+                // In proportion, so a run of short messages is held to the same rate as one long one.
+                val pause = pauseMs * n / size
+                if (pause > 0) try {
+                    Thread.sleep(pause)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw java.io.InterruptedIOException("interrupted between pieces")
+                }
+            }
+        }
+    }

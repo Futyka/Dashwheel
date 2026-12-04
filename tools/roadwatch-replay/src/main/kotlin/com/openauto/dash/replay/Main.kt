@@ -2,8 +2,12 @@ package com.openauto.dash.replay
 
 import com.openauto.dash.roadwatch.Box
 import com.openauto.dash.roadwatch.Detection
+import com.openauto.dash.roadwatch.LightColour
 import com.openauto.dash.roadwatch.RoadBand
+import com.openauto.dash.roadwatch.Seen
 import com.openauto.dash.roadwatch.SignFinder
+import com.openauto.dash.roadwatch.StopSign
+import com.openauto.dash.roadwatch.ThingKind
 import com.openauto.dash.roadwatch.VehicleKind
 import com.openauto.dash.roadwatch.horizonLookAt
 import kotlinx.serialization.json.Json
@@ -34,6 +38,7 @@ import kotlin.system.exitProcess
  *
  *   --detections <file.jsonl>   the vehicles per frame, from detect.py (none: the lane only)
  *   --lanes <file.lanes>        what the lane model saw, from lanes.py (none: lines found by brightness)
+ *   --outlines <file.outlines>  the vehicles' outlines, from outlines_model.py look, for --style hud (none: their boxes)
  *   --clip <clip.json>          the recorder's notes beside the clip: its speeds and indicators
  *   --speed <km/h>              a steady speed instead, when there are no notes
  *   --horizon <0..1>            where the horizon starts in the picture (default 0.5); it is then learned from the lane
@@ -46,6 +51,15 @@ import kotlin.system.exitProcess
  *   --report <report.json>      the counts, and the timeline in <report>.csv beside it
  *   --dump <dir> --every <n>    every nth frame as a PNG with a ruler, for labelling
  *   --max <frames>              stop after this many frames
+ *   --style hud                 the sheets' right half as the app's HUD view: the film with what is read in it lit up
+ *   --style solid               the sheets' 3D road painted in depth, lit smoothly (the app's 3D style)
+ *   --live yes                  the app's Live style: the 3D road from the camera alone, the recorded map not drawn
+ *   --look night                the sheets' 3D road in its night look
+ *   --oneway yes                the recorded map's road is taken as driven one way (clips recorded before the map said)
+ *   --rec <road.jsonl>          what the phone recorded beside the clip: its horizon, its view, and the map about the car
+ *   --sheets <dir> --every <n>  every nth frame beside the 3D road made of it, four to a sheet
+ *   --from <frame>              the sheets from this frame on (with --max, a moment looked at closely)
+ *   --things <things.csv>       every thing of every frame's 3D road
  *
  * Frames come from ffmpeg as raw RGBA, and the annotated video goes back
  * through it; both must be on the PATH.
@@ -67,14 +81,23 @@ fun main(args: Array<String>) {
         o[k.removePrefix("--")] = args.getOrNull(i + 1) ?: run { System.err.println("$k needs a value"); exitProcess(2) }
         i += 2
     }
-    val band = RoadBand(horizonY = o["horizon"]?.toFloat() ?: 0.5f, bonnetY = o["bonnet"]?.toFloat() ?: 0.92f)
-    // A clip filmed zoomed in (its notes say how much) sees less across than the camera does.
+    val (width, height, fps) = probe(video)
+    System.err.println("$video: ${width}x$height at $fps fps")
+    val recorded = o["rec"]?.let { readRecorded(File(it)) } ?: emptyList()
+    val first = recorded.firstOrNull()
+    // The phone's horizon is in the 4:3 picture it analyses; a sideways 16:9 film is that picture with its top and bottom cut.
+    val cut = if (width > height) 0.75f * width / height else 1f
+    val band = RoadBand(horizonY = o["horizon"]?.toFloat() ?: first?.let { 0.5f + (it.horizonY - 0.5f) * cut } ?: 0.5f, bonnetY = o["bonnet"]?.toFloat() ?: 0.92f)
+    // A clip filmed zoomed in (its notes say how much) sees less across than the camera does. The phone's own figure has the zoom in it.
     val zoom = o["clip"]?.let { Json.parseToJsonElement(File(it).readText()).jsonObject["zoom"]?.jsonPrimitive?.floatOrNull } ?: 1f
-    val hfov = Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians((o["hfov"]?.toDouble() ?: 66.0) / 2)) / zoom)).toFloat()
+    val hfov = if (o["hfov"] == null && first != null) first.hfov else Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians((o["hfov"]?.toDouble() ?: 66.0) / 2)) / zoom)).toFloat()
     if (zoom != 1f) System.err.println("zoomed $zoom: ${"%.1f".format(Locale.ROOT, hfov)}° across")
-    val session = ReplaySession(band, carX = o["car-x"]?.toFloat() ?: 0.5f, hfovDeg = hfov, learnHorizon = o["learn-horizon"] != "no")
+    val session = ReplaySession(band, carX = o["car-x"]?.toFloat() ?: first?.carX ?: 0.5f, hfovDeg = hfov, learnHorizon = o["learn-horizon"] != "no", across = if (width > height) 0.75f else 1f)
+    session.live = o["live"] == "yes"
+    val sheets = o["sheets"]?.let { Sheets(File(it), look = if (o["look"] == "night") com.openauto.dash.roadwatch.RoadLook.NIGHT else com.openauto.dash.roadwatch.RoadLook.DAY, solid = o["style"] == "solid", hud = o["style"] == "hud").also { s -> s.bonnetY = band.bonnetY } }
     val detections = o["detections"]?.let { readDetections(File(it)) } ?: emptyMap()
     val lanes = o["lanes"]?.let { readLanes(File(it)) }
+    val outlines = o["outlines"]?.let { readOutlines(File(it)) } ?: emptyMap()
     val notes = o["clip"]?.let { readNotes(File(it)) } ?: emptyList()
     val steady = o["speed"]?.toFloat()
     val labels = o["labels"]?.let { readLabels(File(it)) } ?: emptyList()
@@ -84,8 +107,6 @@ fun main(args: Array<String>) {
     val signs = o["signs"]?.let { File(it).also { d -> d.mkdirs() } }
     val signRows = StringBuilder("frame,kind,left,top,right,bottom,side_px\n")
 
-    val (width, height, fps) = probe(video)
-    System.err.println("$video: ${width}x$height at $fps fps")
     val decoder = ProcessBuilder("ffmpeg", "-v", "error", "-i", video.path, "-f", "rawvideo", "-pix_fmt", "rgba", "-").redirectError(ProcessBuilder.Redirect.INHERIT).start()
     val encoder = o["out"]?.let { out ->
         ProcessBuilder(
@@ -109,8 +130,31 @@ fun main(args: Array<String>) {
             val timeMs = (index * 1000L / fps)
             val telemetry = telemetryAt(notes, timeMs, steady)
             // detect.py with both looks a frame: the look the phone would take on this frame.
-            val found = detections[index]?.let { d -> if (d.tagged && horizonLookAt(index.toLong())) d.horizon else d.square } ?: emptyList()
-            val result = session.frame(index, timeMs, ByteBuffer.wrap(bytes), width, height, width * 4, found, telemetry, lanes?.at(index))
+            val far = detections[index]?.let { it.tagged && horizonLookAt(index.toLong()) } == true
+            val found = detections[index]?.let { d -> if (far) d.horizon else d.square } ?: emptyList()
+            // What stands beside the road, a traffic light's lit lamp read off the frame as the phone reads it.
+            val beside = detections[index]?.let { d -> if (far) d.besideHorizon else d.beside }.orEmpty().mapNotNull { b ->
+                val rgb = { fx: Float, fy: Float ->
+                    val u = ((b.box.left + fx * b.box.width) * width).toInt().coerceIn(0, width - 1)
+                    val v = ((b.box.top + fy * b.box.height) * height).toInt().coerceIn(0, height - 1)
+                    val i = (v * width + u) * 4
+                    ((bytes[i].toInt() and 255) shl 16) or ((bytes[i + 1].toInt() and 255) shl 8) or (bytes[i + 2].toInt() and 255)
+                }
+                when (b.kind) {
+                    ThingKind.TRAFFIC_LIGHT -> b.copy(light = LightColour.of(rgb))
+                    ThingKind.STOP_SIGN -> b.takeIf { StopSign.red(rgb) }
+                    else -> b
+                }
+            }
+            val result = session.frame(index, timeMs, ByteBuffer.wrap(bytes), width, height, width * 4, found, telemetry, lanes?.at(index), beside, recorded.mapAt(timeMs)?.let { if (o.containsKey("oneway")) it.copy(oneWay = true) else it })
+            if (sheets != null && index % every == 0 && index >= (o["from"]?.toInt() ?: 0)) {
+                toImage(bytes, pixels, image)
+                // --show rec: what the phone itself drew then, in place of what is made of the frame now.
+                val then = recorded.takeIf { o["show"] == "rec" }?.minByOrNull { Math.abs(it.offsetMs - timeMs) }
+                sheets.seen = session.seen
+                sheets.outlines = outlines[index].orEmpty()
+                sheets.add(image, if (then != null) result.copy(picture = then.picture) else result)
+            }
             if (signs != null && index % SIGN_EVERY == 0) findSigns(bytes, width, height, index, signs, signRows)
             if (sink != null || (dump != null && index % every == 0)) {
                 toImage(bytes, pixels, image)
@@ -130,6 +174,8 @@ fun main(args: Array<String>) {
         encoder?.waitFor()
     }
     signs?.let { File(it, "signs.csv").writeText(signRows.toString()) }
+    sheets?.flush()
+    o["things"]?.let { File(it).writeText(thingsCsv(session.results)) }
     val report = session.report(labels)
     print(report.summary())
     o["report"]?.let { path ->
@@ -149,7 +195,10 @@ private fun probe(video: File): Triple<Int, Int, Int> {
 }
 
 /** One frame's boxes from detect.py: one look's ([square], untagged), or both looks' when [tagged] (--looks both). */
-private class Looks(val square: List<Detection>, val horizon: List<Detection>, val tagged: Boolean)
+private class Looks(val square: List<Detection>, val horizon: List<Detection>, val tagged: Boolean, val beside: List<Seen>, val besideHorizon: List<Seen>)
+
+/** What stands beside the road is drawn only when the detector is surer of it than of a vehicle (RoadDetector.ROADSIDE_SCORE). */
+private const val ROADSIDE_SCORE = 0.5f
 
 /** detect.py's lines: {"frame": n, "boxes": [[left, top, right, bottom, class, score(, look)], ...]}, fractions of the frame, COCO classes. */
 private fun readDetections(file: File): Map<Int, Looks> {
@@ -160,15 +209,40 @@ private fun readDetections(file: File): Map<Int, Looks> {
         val frame = obj["frame"]!!.jsonPrimitive.int
         val square = ArrayList<Detection>()
         val horizon = ArrayList<Detection>()
+        val beside = ArrayList<Seen>()
+        val besideHorizon = ArrayList<Seen>()
         var tagged = false
         for (b in obj["boxes"]!!.jsonArray) {
             val a = b.jsonArray.map { it.jsonPrimitive.floatOrNull ?: 0f }
-            val kind = VehicleKind.ofCoco(a[4].toInt()) ?: continue
+            val kind = VehicleKind.ofCoco(a[4].toInt())
+            if (kind == null) {
+                val thing = ThingKind.roadsideOfCoco(a[4].toInt())?.takeIf { a[5] >= ROADSIDE_SCORE } ?: continue
+                (if (a.size > 6 && a[6] == 1f) besideHorizon else beside) += Seen(Box(a[0], a[1], a[2], a[3]), thing)
+                continue
+            }
             val d = Detection(Box(a[0], a[1], a[2], a[3]), kind, a[5])
             if (a.size > 6) tagged = true
             if (a.size > 6 && a[6] == 1f) horizon += d else square += d
         }
-        out[frame] = Looks(square, horizon, tagged)
+        out[frame] = Looks(square, horizon, tagged, beside, besideHorizon)
+    }
+    return out
+}
+
+/** outlines_model.py look's file: a line a frame, each vehicle's box and its mask (32 x 32 bytes, base64). */
+private fun readOutlines(file: File): Map<Int, List<com.openauto.dash.roadwatch.Outline>> {
+    val out = HashMap<Int, List<com.openauto.dash.roadwatch.Outline>>()
+    file.forEachLine { line ->
+        if (line.isBlank()) return@forEachLine
+        val obj = Json.parseToJsonElement(line).jsonObject
+        out[obj["frame"]!!.jsonPrimitive.int] = obj["outlines"]!!.jsonArray.map { o ->
+            val a = o.jsonArray
+            val mask = java.util.Base64.getDecoder().decode(a[4].jsonPrimitive.content)
+            com.openauto.dash.roadwatch.Outline(
+                Box(a[0].jsonPrimitive.floatOrNull ?: 0f, a[1].jsonPrimitive.floatOrNull ?: 0f, a[2].jsonPrimitive.floatOrNull ?: 0f, a[3].jsonPrimitive.floatOrNull ?: 0f),
+                com.openauto.dash.roadwatch.Luma(32, 32, IntArray(mask.size) { mask[it].toInt() and 0xFF })
+            )
+        }
     }
     return out
 }
@@ -181,7 +255,12 @@ private class LaneFile(val top: Float, val height: Float, val packed: Map<Int, B
         inflater.setInput(bytes)
         val raw = ByteArray(2 * W * H)
         var n = 0
-        while (n < raw.size && !inflater.finished()) n += inflater.inflate(raw, n, raw.size - n)
+        while (n < raw.size && !inflater.finished()) {
+            val got = inflater.inflate(raw, n, raw.size - n)
+            // A truncated entry (a recording cut short): inflate yields nothing and asks for more, forever.
+            if (got == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
+            n += got
+        }
         inflater.end()
         val chances = FloatBuffer.allocate(raw.size)
         for (b in raw) chances.put((b.toInt() and 0xFF) / 255f)
@@ -271,14 +350,15 @@ private fun reportJson(r: Report): String = buildString {
 }
 
 private fun timelineCsv(results: List<FrameResult>): String = buildString {
-    appendLine("frame,time_s,speed_kmh,lines,offset,left_x,right_x,lead_m,closing_mps,ttc_s,warning,lanes,lane,horizon,car_x,lead_kind,lead_x,lead_w,lateral_m")
+    appendLine("frame,time_s,speed_kmh,lines,offset,left_x,right_x,lead_m,closing_mps,ttc_s,warning,lanes,lane,horizon,car_x,lead_kind,lead_x,lead_w,lateral_m,drawn_offset,lanes_left,lanes_right,things")
     for (r in results) {
         appendLine(
             listOf(
                 r.index, "%.3f".format(Locale.ROOT, r.timeMs / 1000.0), r.speedKmh ?: "", r.lane.lines, r.lane.offset ?: "",
                 r.lane.left?.bottomX ?: "", r.lane.right?.bottomX ?: "",
                 r.lead?.distanceM ?: "", r.lead?.closingMps ?: "", r.lead?.ttcS ?: "", r.warning ?: "", r.place?.lanes ?: "", r.place?.lane ?: "", r.horizonY ?: "", r.carX ?: "",
-                r.lead?.kind ?: "", r.lead?.box?.centerX ?: "", r.lead?.box?.width ?: "", r.lead?.lateralM ?: ""
+                r.lead?.kind ?: "", r.lead?.box?.centerX ?: "", r.lead?.box?.width ?: "", r.lead?.lateralM ?: "",
+                r.picture.offset ?: "", r.picture.lanesLeft, r.picture.lanesRight, r.picture.things.size
             ).joinToString(",")
         )
     }

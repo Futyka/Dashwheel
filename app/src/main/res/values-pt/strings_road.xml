@@ -14,6 +14,8 @@
     <string name="road_warn_lane_right">Atenção à linha direita</string>
     <string name="road_warn_close">Demasiado perto</string>
     <string name="road_warn_moved_off">O trânsito avança</string>
+    <string name="road_warn_green">Semáforo verde</string>
     <string name="road_say_close">Mantenha a distância</string>
     <string name="road_say_moved_off">O trânsito está a avançar</string>
+    <string name="road_say_green">O semáforo está verde</string>
 </resources>

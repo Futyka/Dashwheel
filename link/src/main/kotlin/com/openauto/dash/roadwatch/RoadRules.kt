@@ -26,7 +26,9 @@ enum class RoadWarning {
     /** Following too close for the speed. */
     TOO_CLOSE,
     /** Standing in traffic, and the car ahead has driven off. */
-    MOVED_OFF
+    MOVED_OFF,
+    /** Standing at a light that has been green a few seconds, with no queue ahead to wait for. */
+    GREEN_LIGHT
 }
 
 /**
@@ -58,6 +60,11 @@ class RoadRules(var lanes: Boolean = true, var movedOff: Boolean = true) {
     private var movedOffTold = false
     private var movedOffUntil = 0L
 
+    private var greenSince = -1L
+    private var greenSeenAt = 0L
+    private var greenTold = false
+    private var greenUntil = 0L
+
     /**
      * The warning to show at [now] (ms) with [scene] just in. [speedKmh]: the
      * car's own speed, else the phone's in the scene is used; [indicating]: an
@@ -65,24 +72,30 @@ class RoadRules(var lanes: Boolean = true, var movedOff: Boolean = true) {
      */
     fun update(scene: RoadScene, speedKmh: Float?, indicating: Boolean, now: Long): RoadWarning? {
         val kmh = speedKmh ?: scene.speedKmh
-        if (kmh == null) {
-            clear()
-            return null
-        }
+        // No speed this frame (the car's reading missed, the GPS blinked): nothing new is judged, but
+        // a warning already up stays its time, and what was counted so far (that the car has driven)
+        // is kept; only the stream's end clears.
+        if (kmh == null) return standing(now)
         if (indicating) indicatedAt = now
         if (kmh >= DRIVEN_KMH) driven = true
         collision(scene, kmh, now)
         tooClose(scene, kmh, now)
         lane(scene, kmh, now)
         movedOff(scene, kmh, now)
-        return when {
+        greenLight(scene, kmh, now)
+        return standing(now)
+    }
+
+    /** The most urgent warning still up at [now]. */
+    private fun standing(now: Long): RoadWarning? =
+        when {
             now < collisionUntil -> RoadWarning.COLLISION
             laneSide != null && now < laneUntil -> laneSide
             now < closeUntil -> RoadWarning.TOO_CLOSE
             now < movedOffUntil -> RoadWarning.MOVED_OFF
+            now < greenUntil -> RoadWarning.GREEN_LIGHT
             else -> null
         }
-    }
 
     /** Road watch stopped: nothing stands, and nothing half-counted carries over. */
     fun clear() {
@@ -90,15 +103,48 @@ class RoadRules(var lanes: Boolean = true, var movedOff: Boolean = true) {
         collisionUntil = 0L
         closeSince = -1L
         closeUntil = 0L
+        closeNextAt = 0L
         offsets.clear()
         laneSide = null
         laneUntil = 0L
         leftArmed = true
         rightArmed = true
+        indicatedAt = Long.MIN_VALUE / 2
         driven = false
         stoppedSince = -1L
         nearestStopped = null
+        lastStoppedLead = null
+        steadySince = 0L
+        movedOffTold = false
         movedOffUntil = 0L
+        greenSince = -1L
+        greenTold = false
+        greenUntil = 0L
+    }
+
+    /**
+     * Standing while the light ahead has been green [GREEN_WAIT_MS], and no queue to wait for (the phone says so
+     * in [RoadScene.greenAhead]): said once, then not again until the car has driven. Goes with the word for
+     * traffic moving on ([movedOff]): the same nudge.
+     */
+    private fun greenLight(scene: RoadScene, kmh: Float, now: Long) {
+        if (kmh > STOPPED_KMH) {
+            greenSince = -1L
+            greenTold = false
+            greenUntil = 0L
+            return
+        }
+        if (scene.greenAhead) {
+            if (greenSince < 0) greenSince = now
+            greenSeenAt = now
+        } else if (now - greenSeenAt > GREEN_GAP_MS) {
+            // Not green, or a queue ahead: the wait starts again. A frame or two of glare on the lamp is not that.
+            greenSince = -1L
+        }
+        // At a light the car drove up to: parked facing one at the start of a drive is not waiting at it.
+        if (!movedOff || !driven || greenTold || greenSince < 0 || now - greenSince < GREEN_WAIT_MS) return
+        greenTold = true
+        greenUntil = now + MOVED_OFF_SHOW_MS
     }
 
     private fun collision(scene: RoadScene, kmh: Float, now: Long) {
@@ -241,5 +287,7 @@ class RoadRules(var lanes: Boolean = true, var movedOff: Boolean = true) {
         /** Read without a jump for this long: the car, not a box that flickered. */
         const val STEADY_FOR_MS = 300L
         const val MOVED_OFF_SHOW_MS = 3_000L
+        const val GREEN_WAIT_MS = 3_000L
+        const val GREEN_GAP_MS = 800L
     }
 }

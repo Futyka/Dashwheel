@@ -66,7 +66,10 @@ enum class DashThemeMode(@StringRes val titleRes: Int, @StringRes val descriptio
     CLAY(R.string.dash_theme_clay, R.string.dash_theme_clay_desc),
     CHROME(R.string.dash_theme_chrome, R.string.dash_theme_chrome_desc),
     SPATIAL(R.string.dash_theme_spatial, R.string.dash_theme_spatial_desc),
-    PAPER(R.string.dash_theme_paper, R.string.dash_theme_paper_desc)
+    PAPER(R.string.dash_theme_paper, R.string.dash_theme_paper_desc),
+    OPEN(R.string.dash_theme_open, R.string.dash_theme_open_desc),
+    // Canvas's live map as the page, with Open's frameless widgets laid straight on it (HeadsUpSkin.kt).
+    HEADS_UP(R.string.dash_theme_heads_up, R.string.dash_theme_heads_up_desc)
 }
 
 /** Dark or light version of the theme; [AUTO] follows the car's day/night mode. */
@@ -114,6 +117,7 @@ enum class DashSkin { STANDARD, ORBIT, COCKPIT, HORIZON, TAPE_DECK, CANVAS, FUTU
  * behind icons, chips and list rows (see itemFill), so content sits straight on
  * the page background; Card / CardHi still colour dialogs and buttons. [Skin]
  * picks a whole-design variant; skins are bare, their widgets draw their own shapes.
+ * [Open] redraws every built-in widget in [WidgetDesign.OPEN] unless the tile picked a design of its own.
  * [Light] marks the day version of a theme: dark text on a pale page, so
  * anything that brightens with white (glass haze, highlights) must darken instead.
  * Immutable: every field is a val, and [AccentInk] is worked out once from them.
@@ -138,7 +142,8 @@ data class DashPalette(
     val Font: DashFont = DashFont.SANS,
     val HeroWeight: FontWeight = FontWeight.ExtraBold,
     /** What the middle of the standard bar shows. */
-    val BarStyle: DashBarStyle = DashBarStyle.STANDARD
+    val BarStyle: DashBarStyle = DashBarStyle.STANDARD,
+    val Open: Boolean = false
 ) {
     /**
      * [Accent] for words (hints, links, a tile's "tap to…"): the accent itself
@@ -504,6 +509,22 @@ private val CanvasLightPalette = DashPalette(
     Accent2 = Color(0xFF34A9DC), Line = Color(0x1A0E141B), Light = true, Skin = DashSkin.CANVAS
 )
 
+// Heads-up: Canvas's map as the page (so Skin stays CANVAS for the backdrop),
+// every widget frameless on it (Open), and the bar with no panel either. The
+// map's own fades keep the type readable (CanvasBackdrop). One accent: a
+// pale ice white for the route and progress, amber kept for warnings. Light
+// numerals, as a projection in the glass would be.
+private val HeadsUpPalette = CanvasPalette.copy(
+    Bar = Color.Transparent, Card = Color.Transparent, CardHi = Color(0x1FFFFFFF),
+    Accent = Color(0xFFE9F6FF), Accent2 = Color(0xFFB8D8EC), Line = Color(0x29FFFFFF),
+    HeroWeight = FontWeight.Light, Open = true
+)
+private val HeadsUpLightPalette = CanvasLightPalette.copy(
+    Bar = Color.Transparent, Card = Color.Transparent, CardHi = Color(0x140E141B),
+    Accent = Color(0xFF0E141B), Accent2 = Color(0xFF3A4652),
+    HeroWeight = FontWeight.Light, Open = true
+)
+
 /** How the screen is divided: pages only, or a permanent Google Maps dock beside them. */
 enum class DashLayout(
     @StringRes val titleRes: Int,
@@ -558,6 +579,7 @@ object DashThemeStore {
     private const val KEY_EFFECTS = "effects"
     private const val KEY_FONT = "font"
     private const val KEY_BAR_AUTO_HIDE = "bar_auto_hide"
+    private const val KEY_MOTION_DRIVING = "motion_while_driving"
     private const val KEY_BAR_HIDE_SECONDS = "bar_hide_seconds"
     private const val KEY_RAIL = "side_rail"
     private const val KEY_LOOK_LAYOUT = "look_layout"
@@ -634,6 +656,14 @@ object DashThemeStore {
     }
 
     /** Whether the bottom bar hides itself when unused (BarAutoHide.kt); off by default. */
+    /** Whether the looks' background motion keeps going while the car moves (LocalCarMoving); off by default. */
+    fun loadMotionWhileDriving(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_MOTION_DRIVING, false)
+
+    fun saveMotionWhileDriving(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_MOTION_DRIVING, on).apply()
+    }
+
     fun loadBarAutoHide(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BAR_AUTO_HIDE, false)
 
@@ -739,6 +769,9 @@ internal fun paletteFor(mode: DashThemeMode, light: Boolean): DashPalette = when
     DashThemeMode.CHROME -> if (light) ChromeLightPalette else ChromePalette
     DashThemeMode.SPATIAL -> if (light) SpatialLightPalette else SpatialPalette
     DashThemeMode.PAPER -> if (light) PaperLightPalette else PaperPalette
+    // Open: Floating's page, with every widget redrawn frameless (TileContent).
+    DashThemeMode.OPEN -> (if (light) FloatingLightPalette else FloatingPalette).copy(Open = true)
+    DashThemeMode.HEADS_UP -> if (light) HeadsUpLightPalette else HeadsUpPalette
 }
 
 /**
@@ -852,6 +885,7 @@ object DashColors {
     val Effects get() = effectsLevel
     val Original get() = current.Original
     val Bare get() = current.Bare
+    val Open get() = current.Open
     val BackgroundStops get() = current.BackgroundStops
     val Skin get() = current.Skin
     val Light get() = current.Light

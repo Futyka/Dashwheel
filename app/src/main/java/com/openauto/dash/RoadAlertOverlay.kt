@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import com.openauto.dash.link.CarTelemetry
 import com.openauto.dash.link.KeepClip
 import com.openauto.dash.link.RoadScene
+import com.openauto.dash.link.RoadSketch
+import com.openauto.dash.roadwatch.RoadPicture
 import com.openauto.dash.roadwatch.RoadRules
 import com.openauto.dash.roadwatch.RoadWarning
 import com.openauto.dash.vehicle.K
@@ -75,10 +77,14 @@ object RoadWatch {
     private val rules = RoadRules()
     private var started = false
     private var sceneAt = 0L
+    @Volatile private var sketchAt = 0L
     private var telemetryAt = 0L
     private var carKmh: Int? = null
 
     private val _live = MutableStateFlow(false)
+    private val _sketch = MutableStateFlow<RoadPicture?>(null)
+    /** The road as the phone draws it, for the Drawn road tile; null while the phone doesn't watch. */
+    val sketch: StateFlow<RoadPicture?> = _sketch
     /** The phone is watching the road and sending what it sees. */
     val live: StateFlow<Boolean> = _live
 
@@ -96,6 +102,7 @@ object RoadWatch {
     fun start(context: Context) {
         if (started) return
         started = true
+        Experiments.load(context.applicationContext)
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _lanes.value = p.getBoolean(KEY_LANES, true)
         _movedOff.value = p.getBoolean(KEY_MOVED_OFF, true)
@@ -108,19 +115,37 @@ object RoadWatch {
                 if (on && _live.value) PhoneLink.send(KeepClip("hazard"))
             }
         }
+        // The phone starts watching: the driver's own car from behind, for its 3D road.
+        val app = context.applicationContext
+        scope.launch {
+            _live.collect { on ->
+                if (on) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MyCarLook.backPng(app) }?.let {
+                    PhoneLink.send(com.openauto.dash.link.OwnCarBack(java.util.Base64.getEncoder().encodeToString(it)))
+                }
+            }
+        }
         // The scenes stop coming when the phone stops: so do the warnings.
         scope.launch {
             _live.collectLatest { on ->
                 while (on) {
                     delay(500)
+                    // The drawing can stop on its own (the phone's switch turned off mid-drive): not left frozen under live warnings.
+                    if (SystemClock.elapsedRealtime() - sketchAt > STALE_MS) _sketch.value = null
                     if (SystemClock.elapsedRealtime() - sceneAt > STALE_MS) {
                         rules.clear()
                         _warning.value = null
+                        _sketch.value = null
                         _live.value = false
                     }
                 }
             }
         }
+    }
+
+    /** The phone's drawing of the road; its scenes, which come with it, say when it stops. */
+    fun feed(sketch: RoadSketch) {
+        sketchAt = SystemClock.elapsedRealtime()
+        _sketch.value = sketch.picture
     }
 
     /** A scene from the phone, on the link's thread. */
@@ -145,7 +170,8 @@ object RoadWatch {
                         turnLeft = turn?.left == true,
                         turnRight = turn?.right == true,
                         hazard = CarLight.HAZARD in lights,
-                        lights = CarLight.DIPPED in lights || CarLight.MAIN_BEAM in lights
+                        lights = CarLight.DIPPED in lights || CarLight.MAIN_BEAM in lights,
+                        experimental = Experiments.on.value
                     )
                 )
             }
@@ -221,7 +247,7 @@ object RoadAlertOverlay {
         when (warning) {
             RoadWarning.COLLISION -> tone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 1_200)
             RoadWarning.LANE_LEFT, RoadWarning.LANE_RIGHT -> tone(ToneGenerator.TONE_PROP_BEEP2, 300)
-            RoadWarning.TOO_CLOSE, RoadWarning.MOVED_OFF ->
+            RoadWarning.TOO_CLOSE, RoadWarning.MOVED_OFF, RoadWarning.GREEN_LIGHT ->
                 if (!AlertVoice.sayRoad(context, warning, force)) tone(ToneGenerator.TONE_PROP_ACK, 250)
         }
     }
@@ -241,6 +267,7 @@ internal val RoadWarning.text: Int
         RoadWarning.LANE_RIGHT -> R.string.road_warn_lane_right
         RoadWarning.TOO_CLOSE -> R.string.road_warn_close
         RoadWarning.MOVED_OFF -> R.string.road_warn_moved_off
+        RoadWarning.GREEN_LIGHT -> R.string.road_warn_green
     }
 
 private val RoadWarning.icon: ImageVector
@@ -248,7 +275,7 @@ private val RoadWarning.icon: ImageVector
         RoadWarning.COLLISION -> Icons.Filled.Warning
         RoadWarning.LANE_LEFT, RoadWarning.LANE_RIGHT -> Icons.Filled.SwapHoriz
         RoadWarning.TOO_CLOSE -> Icons.Filled.DirectionsCar
-        RoadWarning.MOVED_OFF -> Icons.Filled.Traffic
+        RoadWarning.MOVED_OFF, RoadWarning.GREEN_LIGHT -> Icons.Filled.Traffic
     }
 
 /** The collision in red, the rest amber: the driver sees at a glance which one must be acted on now. */
@@ -299,6 +326,7 @@ internal fun RoadAlert(style: AlertStyle, warning: RoadWarning) {
 internal fun RoadAlertHost() {
     val style by RoadAlertOverlay.style.collectAsState()
     val s = style ?: return
-    if (android.provider.Settings.canDrawOverlays(androidx.compose.ui.platform.LocalContext.current)) return
+    // The window shows through the accessibility service too (AlertWindow.show): this popup is for when neither can.
+    if (SplitAccessibilityService.isConnected || android.provider.Settings.canDrawOverlays(androidx.compose.ui.platform.LocalContext.current)) return
     AlertPopup(s, AlertKind.ROAD.cardAt.alignment) { RoadAlertContent(s) }
 }

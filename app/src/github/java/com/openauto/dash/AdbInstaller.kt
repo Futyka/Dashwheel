@@ -54,10 +54,10 @@ object AdbInstaller {
 
     /**
      * A shell on the unit's adbd for [DockShell]: one connection, kept until
-     * closed, each command read within [timeoutMs].
+     * closed, connected within [timeoutMs] and each command read within [readTimeoutMs].
      */
-    internal fun openShell(context: Context, port: Int, timeoutMs: Int): DockShell.AdbShell {
-        val dadb = connect(context, port, timeoutMs)
+    internal fun openShell(context: Context, port: Int, timeoutMs: Int, readTimeoutMs: Int = timeoutMs): DockShell.AdbShell {
+        val dadb = connect(context, port, timeoutMs, readTimeoutMs)
         return object : DockShell.AdbShell {
             override fun run(cmd: String): String = dadb.shell(cmd).let { it.output + it.errorOutput }
             override fun close() = dadb.close()

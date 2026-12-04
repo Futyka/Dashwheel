@@ -213,6 +213,11 @@ internal object ReverseView {
      */
     val secondScreen: StateFlow<ReverseLayout?> = _secondScreen.asStateFlow()
 
+    /** For a report: a reverse with no picture of Dashwheel's is this view off, or its own camera off, as often as a fault. */
+    fun describe(): String =
+        "${if (_on.value) "on" else "off"}, layout ${_layout.value}, own camera ${_ownCamera.value}, " +
+            "car app's lines hidden ${_hideStock.value}, second screen ${_secondScreen.value ?: "its page"}, shown now ${_covering.value}"
+
     private val _radarLook = MutableStateFlow(ReverseRadarLook.GROUND)
     val radarLook: StateFlow<ReverseRadarLook> = _radarLook.asStateFlow()
 
@@ -426,9 +431,10 @@ internal object ReverseView {
         _preview.value = true
         ParkingMotion.previewBegin()
         previewJob = scope.launch {
-            val t0 = System.currentTimeMillis()
+            // The monotonic clock: GPS sets the wall clock mid-preview.
+            val t0 = android.os.SystemClock.elapsedRealtime()
             while (isActive) {
-                val t = (System.currentTimeMillis() - t0).toFloat()
+                val t = (android.os.SystemClock.elapsedRealtime() - t0).toFloat()
                 if (t > PREVIEW_MS) break
                 previewSteering.value = 380f * sin(t / 8_000f * 2f * PI.toFloat())
                 // Backing up 3 m in the 20 s, slowly.
@@ -1137,20 +1143,28 @@ private fun FullScreen(
  * the radar on the left, on the driver's side, the camera on the right. The
  * picture keeps the full screen's shape as much as it can: the panel
  * squeezes it a little and crops a little off each side, the lines drawn in
- * the same box so they stay on the road.
+ * the same box so they stay on the road. On an upright screen the camera
+ * sits on top and the radar under it, the picture filling its panel.
  */
 private class SplitPanels(width: Dp, height: Dp) {
-    private val panelHeight = height - SPLIT_MARGIN * 2
-    private val radarWidth = width * SPLIT_RADAR
-    private val cameraLeft = SPLIT_MARGIN * 2 + radarWidth
-    private val cameraWidth = width - cameraLeft - SPLIT_MARGIN
-    private val pictureWidth = (cameraWidth + panelHeight * (width / height)) / 2f
+    private val stacked = height > width
+    private val cameraWidth = if (stacked) width - SPLIT_MARGIN * 2 else width - SPLIT_MARGIN * 3 - width * SPLIT_RADAR
+    private val cameraHeight = if (stacked) height * SPLIT_CAMERA_UPRIGHT else height - SPLIT_MARGIN * 2
+    private val radarWidth = if (stacked) cameraWidth else width * SPLIT_RADAR
+    private val radarHeight = if (stacked) height - SPLIT_MARGIN * 3 - cameraHeight else cameraHeight
+    private val pictureWidth = if (stacked) cameraWidth else (cameraWidth + cameraHeight * (width / height)) / 2f
 
-    val radar: Modifier get() = Modifier.offset(SPLIT_MARGIN, SPLIT_MARGIN).size(radarWidth, panelHeight).clip(RoundedCornerShape(22.dp))
-    val camera: Modifier get() = Modifier.offset(cameraLeft, SPLIT_MARGIN).size(cameraWidth, panelHeight).clip(RoundedCornerShape(22.dp))
+    val radar: Modifier get() = Modifier
+        .offset(SPLIT_MARGIN, if (stacked) SPLIT_MARGIN * 2 + cameraHeight else SPLIT_MARGIN)
+        .size(radarWidth, radarHeight).clip(RoundedCornerShape(22.dp))
+    val camera: Modifier get() = Modifier
+        .offset(if (stacked) SPLIT_MARGIN else SPLIT_MARGIN * 2 + radarWidth, SPLIT_MARGIN)
+        .size(cameraWidth, cameraHeight).clip(RoundedCornerShape(22.dp))
     /** The picture's box in the camera panel, centred. */
-    val picture: Modifier get() = Modifier.requiredSize(pictureWidth, panelHeight)
+    val picture: Modifier get() = Modifier.requiredSize(pictureWidth, cameraHeight)
 }
+
+private const val SPLIT_CAMERA_UPRIGHT = 0.55f
 
 private val SPLIT_MARGIN = 16.dp
 

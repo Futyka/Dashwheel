@@ -5,7 +5,7 @@
     <string name="fuel_kind_blurb">Distributori più economici vicino, tocca per andarci</string>
     <string name="fuel_title">CARBURANTE VICINO</string>
     <string name="fuel_loading">Ricerca dei distributori…</string>
-    <string name="fuel_none">Nessuna stazione con questo carburante entro %1$d km. I prezzi coprono la Francia e, con una chiave Tankerkönig, la Germania.</string>
+    <string name="fuel_none">Nessuna stazione con questo carburante entro %1$d km. I prezzi coprono la Francia, la Spagna e, con una chiave Tankerkönig, la Germania.</string>
     <string name="fuel_error">Prezzi non disponibili al momento</string>
     <string name="fuel_cheapest">%1$s più economico</string>
     <string name="fuel_navigate">tocca per andarci</string>
@@ -15,4 +15,6 @@
         <item quantity="many">%1$d distributori entro %2$d km</item>
         <item quantity="other">%1$d distributori entro %2$d km</item>
     </plurals>
+    <string name="fuel_nearest_first">Distributori più vicini prima</string>
+    <string name="fuel_nearest_first_detail">Il riquadro prezzi ordina i distributori per distanza invece che per prezzo</string>
 </resources>

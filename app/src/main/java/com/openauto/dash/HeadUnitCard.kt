@@ -1,6 +1,7 @@
 package com.openauto.dash
 
 import android.widget.Toast
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,6 +55,7 @@ internal fun familyName(family: UnitFamily): String = stringResource(
         UnitFamily.ALLWINNER -> R.string.unit_family_allwinner
         UnitFamily.NWD -> R.string.unit_family_nwd
         UnitFamily.HCN -> R.string.unit_family_hcn
+        UnitFamily.AINAVI -> R.string.unit_family_ainavi
         UnitFamily.GENERIC, UnitFamily.UNKNOWN -> R.string.unit_family_generic
     }
 )

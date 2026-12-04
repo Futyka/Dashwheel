@@ -7,6 +7,7 @@
     <string name="dash_add">Ajouter</string>
     <string name="dash_selected">Sélectionné</string>
     <string name="dash_dismiss">Ignorer</string>
+    <string name="dash_safe_mode">Mode sans échec. Cartes, voiture 3D et widgets Android coupés après deux démarrages ratés.</string>
     <string name="dash_got_it">Compris</string>
 
     <!-- Top bar -->
@@ -123,6 +124,10 @@
     <string name="dash_theme_sporty_desc">Cockpit sportif rouge</string>
     <string name="dash_theme_floating">Flottant</string>
     <string name="dash_theme_floating_desc">Sans fond de tuile : widgets et icônes posés sur l\'arrière-plan</string>
+    <string name="dash_theme_open">Ouvert</string>
+    <string name="dash_theme_open_desc">Chaque widget redessiné sans fond ni bordure, posé sur l\'arrière-plan</string>
+    <string name="dash_theme_heads_up">Tête haute</string>
+    <string name="dash_theme_heads_up_desc">La carte remplit l\'écran et chaque widget s\'y pose sans panneau, comme un affichage dans le pare-brise. La musique devient un disque.</string>
     <string name="dash_theme_orbit">Orbite</string>
     <string name="dash_theme_orbit_desc">Tout en rondeur : vinyle qui tourne, jauges circulaires, bulles</string>
     <string name="dash_theme_cockpit">Cockpit</string>
@@ -165,9 +170,15 @@
     <string name="dash_effects_none_hint">Cartes opaques, chiffres sobres, sans lueur : lisible en plein soleil</string>
     <string name="dash_effects_reduced_hint">Halos atténués, verre conservé</string>
     <string name="dash_effects_full_hint">Chaque thème avec tous ses halos et son verre</string>
+    <string name="dash_motion_driving">Animations en roulant</string>
+    <string name="dash_motion_driving_detail">Les animations du thème continuent quand la voiture roule ; sinon elles se figent</string>
     <string name="dash_bar_title">Barre du bas</string>
     <string name="dash_bar_auto_hide">Masquer la barre automatiquement</string>
     <string name="dash_bar_auto_hide_detail">Se retire quand elle ne sert pas, pour laisser plus de place aux tableaux de bord</string>
+    <string name="dash_bar_nav_keys">Retour et Apps récentes</string>
+    <string name="dash_bar_nav_keys_detail">Deux boutons de plus aux bouts de la barre, pour un écran sans ces touches</string>
+    <string name="dash_bar_page_name">Nom du tableau de bord</string>
+    <string name="dash_bar_page_name_detail">Dans la barre et quand vous changez de tableau de bord</string>
     <string name="dash_bar_hide_after">Masquer après %1$d s</string>
     <string name="dash_bar_hide_now">Masquer tout de suite</string>
     <string name="dash_bar_swipe_up_detail">Une fois masquée, glissez vers le haut depuis le bord inférieur pour la faire réapparaître</string>

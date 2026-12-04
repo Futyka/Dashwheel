@@ -2,6 +2,7 @@ package com.openauto.dash.replay
 
 import com.openauto.dash.link.RoadScene
 import com.openauto.dash.roadwatch.Detection
+import com.openauto.dash.roadwatch.DrawnRoad
 import com.openauto.dash.roadwatch.HorizonLearner
 import com.openauto.dash.roadwatch.LaneCount
 import com.openauto.dash.roadwatch.LaneFinder
@@ -14,8 +15,12 @@ import com.openauto.dash.roadwatch.LeadTracker
 import com.openauto.dash.roadwatch.Luma
 import com.openauto.dash.roadwatch.REFERENCE_HFOV
 import com.openauto.dash.roadwatch.RoadBand
+import com.openauto.dash.roadwatch.RoadComposer
+import com.openauto.dash.roadwatch.RoadPicture
 import com.openauto.dash.roadwatch.RoadRules
 import com.openauto.dash.roadwatch.RoadWarning
+import com.openauto.dash.roadwatch.Seen
+import com.openauto.dash.roadwatch.Surroundings
 import com.openauto.dash.roadwatch.SeenLanes
 import com.openauto.dash.roadwatch.SeenRoad
 import com.openauto.dash.roadwatch.VehicleTracker
@@ -46,7 +51,10 @@ data class FrameResult(
     /** Where the horizon was at this frame, learned or set. */
     val horizonY: Float? = null,
     /** Where the car is across the frame, as learned. */
-    val carX: Float? = null
+    val carX: Float? = null,
+    /** The 3D road the phone would draw, and the vehicles it was made of, as tracked. */
+    val picture: RoadPicture = RoadPicture(),
+    val found: List<Detection> = emptyList()
 )
 
 /** The lane model's output for one frame (lanes.py): its planes ([w] x [h], 0..1), over the frame's rows [top]..[top] + [height]. */
@@ -63,7 +71,9 @@ class ReplaySession(
     /** The lane is looked for in a picture this wide, as on the phone. */
     private val lumaWidth: Int = 160,
     /** Off: the horizon stays where it was set, as before the phone learned it. */
-    private val learnHorizon: Boolean = true
+    private val learnHorizon: Boolean = true,
+    /** How much of the frame's width the detector looked at (detect.py: three quarters of a wide film, as of the phone's wide picture). */
+    private val across: Float = 1f
 ) {
     private val lanes = LaneTracker(carX)
     private val leads = LeadTracker(hfovDeg)
@@ -76,6 +86,11 @@ class ReplaySession(
     val results: List<FrameResult> get() = _results
 
     private val tracks = VehicleTracker()
+    /** The app's Live style: none of the recorded map is drawn. */
+    var live = false
+    private val composer = RoadComposer()
+    private var travelledM = 0f
+    private var frameAt = 0L
 
     /** What the lane model saw last: like the phone, it looks at every other frame, and the frames between keep this. */
     var seen: SeenRoad? = null
@@ -85,13 +100,20 @@ class ReplaySession(
      * One frame: RGBA bytes, rows [rowStride] apart, standing upright; [detections] from the model for the same frame;
      * [lanes] what the lane model saw in it, null for a frame it skipped.
      */
-    fun frame(index: Int, timeMs: Long, rgba: ByteBuffer, width: Int, height: Int, rowStride: Int, detections: List<Detection>, telemetry: Telemetry, lanes: ModelFrame? = null): FrameResult {
+    fun frame(
+        index: Int, timeMs: Long, rgba: ByteBuffer, width: Int, height: Int, rowStride: Int, detections: List<Detection>, telemetry: Telemetry,
+        lanes: ModelFrame? = null, beside: List<Seen> = emptyList(), map: Surroundings? = null
+    ): FrameResult {
         leads.aspect = height.toFloat() / width
         val luma = Luma.fromRgba(rgba, width, height, rowStride, 0, lumaWidth)
-        return frame(index, timeMs, luma, detections, telemetry, lanes?.let { SeenRoad.fromModel(it.chances, it.w, it.h, it.top, it.height, luma.w, luma.h) })
+        return frame(index, timeMs, luma, detections, telemetry, lanes?.let { SeenRoad.fromModel(it.chances, it.w, it.h, it.top, it.height, luma.w, luma.h) }, beside, map) { fx, fy ->
+            val i = (fy * height).toInt().coerceIn(0, height - 1) * rowStride + (fx * width).toInt().coerceIn(0, width - 1) * 4
+            ((rgba.get(i).toInt() and 255) shl 16) or ((rgba.get(i + 1).toInt() and 255) shl 8) or (rgba.get(i + 2).toInt() and 255)
+        }
     }
 
-    fun frame(index: Int, timeMs: Long, luma: Luma, found: List<Detection>, telemetry: Telemetry, fresh: SeenRoad? = null): FrameResult {
+    /** [beside]: what the detector saw that is no vehicle; [map]: the map about the car, as the phone had it. */
+    fun frame(index: Int, timeMs: Long, luma: Luma, found: List<Detection>, telemetry: Telemetry, fresh: SeenRoad? = null, beside: List<Seen> = emptyList(), map: Surroundings? = null, rgb: ((Float, Float) -> Int)? = null): FrameResult {
         if (fresh != null) seen = fresh
         // As the phone: the vehicles followed over the frames (detect.py takes the two looks in turns, as the phone).
         val detections = tracks.update(found, timeMs)
@@ -101,7 +123,7 @@ class ReplaySession(
         val boxes = detections.filter { it.score >= VehicleTracker.HIGH }.map { it.box }
         val sighting = seen?.let { SeenLanes.find(it, band, lanes.carX, hfovDeg, boxes, lanes.laneWidth) } ?: LaneFinder.find(luma, band, lanes.carX, hfovDeg, boxes)
         val lane = lanes.update(sighting, timeMs, learn = steady && lanes.laneWidth > 0f)
-        if (learnHorizon) band = band.copy(horizonY = horizon.update(sighting, timeMs, learn = steady))
+        if (learnHorizon) band = band.copy(horizonY = horizon.update(sighting, timeMs, learn = steady, detections.takeIf { (speed ?: 0f) >= HORIZON_KMH }.orEmpty(), leads.aspect, across))
         val lead = leads.update(detections, lane, band, lanes.carX, timeMs)
         val scene = RoadScene(
             offset = lane.offset, lines = lane.lines,
@@ -110,7 +132,14 @@ class ReplaySession(
         )
         val warning = rules.update(scene, null, telemetry.indicating, timeMs)
         val place = places.update(seen?.let { LaneCount.find(it, band, lanes.carX, lanes.laneWidth, boxes) }, timeMs)
-        val result = FrameResult(index, timeMs, lane, lead, warning, speed, place, band.horizonY, lanes.carX)
+        // The 3D road, as RoadWatch.read() makes it.
+        val mps = (speed ?: 0f) / 3.6f
+        travelledM = (travelledM + mps * ((timeMs - frameAt).coerceIn(0L, 500L) / 1000f)) % 9_000f
+        frameAt = timeMs
+        val placed = DrawnRoad.place(detections, lead, band, lanes.carX, hfovDeg, leads.aspect, across)
+        val around = composer.steadied(map.takeUnless { live }, lane, band, leads.aspect, lanes.carX, Math.tan(Math.toRadians(hfovDeg / 2.0)).toFloat(), speed, timeMs)
+        val picture = composer.compose(detections, placed, beside, band, lane, lanes.carX, hfovDeg, leads.aspect, across, mps, mps, map, around, map?.offRoad == true, warning, travelledM, timeMs, sighting.leftSupport, sighting.rightSupport, rgb)
+        val result = FrameResult(index, timeMs, lane, lead, warning, speed, place, band.horizonY, lanes.carX, picture, detections)
         _results += result
         return result
     }
@@ -120,6 +149,7 @@ class ReplaySession(
 
     private companion object {
         const val LEARN_KMH = 50f
+        const val HORIZON_KMH = 10f
     }
 }
 

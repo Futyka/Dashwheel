@@ -35,6 +35,8 @@
     <string name="wheel_action_toggle_split">Geteilter Bildschirm ein / aus</string>
     <string name="wheel_action_screenshot">Screenshot</string>
     <string name="wheel_action_play_pause">Wiedergabe/Pause</string>
+    <string name="wheel_action_play">Wiedergabe</string>
+    <string name="wheel_action_pause">Pause</string>
     <string name="wheel_action_next">Nächster Titel</string>
     <string name="wheel_action_previous">Vorheriger Titel</string>
     <string name="wheel_action_volume_up">Lauter</string>
@@ -129,4 +131,12 @@
     <string name="wheel_monitor_no_root">Ohne Root erscheinen hier nur Android-Tasten und die eigenen Tasten des Radios. Roheingabe und Protokoll brauchen Root.</string>
     <string name="wheel_log_match_label">Protokollzeile enthält</string>
     <string name="wheel_log_hint">Läuft jedes Mal, wenn das Protokoll des Radios eine Zeile mit diesem Text zeigt. Kürze ihn auf den Teil, der die Taste benennt.</string>
+    <string name="wheel_unit_muted">Stumm an</string>
+    <string name="wheel_unit_unmuted">Stumm aus</string>
+    <string name="wheel_action_stop_audio">Musik / Radio stoppen</string>
+    <string name="wheel_action_fast_forward">Vorspulen</string>
+    <string name="wheel_action_rewind">Zurückspulen</string>
+    <string name="wheel_action_screen_off">Bildschirm aus</string>
+    <string name="wheel_action_brightness_up">Bildschirm heller</string>
+    <string name="wheel_action_brightness_down">Bildschirm dunkler</string>
 </resources>

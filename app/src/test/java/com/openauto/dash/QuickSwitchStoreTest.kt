@@ -11,7 +11,7 @@ class QuickSwitchStoreTest {
     @Test
     fun nothingSavedIsTheFiveItAlwaysShowed() {
         assertEquals(
-            setOf(QuickSwitch.MUTE, QuickSwitch.LOOK, QuickSwitch.DND, QuickSwitch.WIFI, QuickSwitch.BLUETOOTH),
+            setOf(QuickSwitch.QUIET, QuickSwitch.MUTE, QuickSwitch.LOOK, QuickSwitch.DND, QuickSwitch.WIFI, QuickSwitch.BLUETOOTH),
             QuickSwitchStore.parse(null)
         )
     }
@@ -33,6 +33,14 @@ class QuickSwitchStoreTest {
     @Test
     fun unknownNamesAreDropped() {
         assertEquals(setOf(QuickSwitch.WIFI), QuickSwitchStore.parse("torch, wifi ,"))
+    }
+
+    @Test
+    fun aListChosenBeforeQuietGetsItOnce() {
+        val old = setOf(QuickSwitch.MUTE, QuickSwitch.WIFI)
+        assertEquals(old + QuickSwitch.QUIET, QuickSwitchStore.withQuietOnce(old, alreadyAdded = false))
+        // Taken out by the driver afterwards: it stays out.
+        assertEquals(old, QuickSwitchStore.withQuietOnce(old, alreadyAdded = true))
     }
 
     @Test

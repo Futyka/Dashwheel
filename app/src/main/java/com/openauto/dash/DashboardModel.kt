@@ -109,7 +109,11 @@ enum class BuiltinKind(
     // The last drives the drive log kept, with this week's total (DriveHistoryTile.kt).
     DRIVE_HISTORY(R.string.widgets_history, WidgetCategory.DRIVING, R.string.widgets_history_blurb, 4, 3),
     // The one thing that matters right now, picked from the other feeds (NowCard.kt).
-    NOW(R.string.widgets_now, WidgetCategory.DRIVING, R.string.widgets_now_blurb, 5, 2);
+    NOW(R.string.widgets_now, WidgetCategory.DRIVING, R.string.widgets_now_blurb, 5, 2),
+    // The driver's car in 3D with the car's problems on it (Car3DStatusTile.kt).
+    CAR_3D(R.string.car3d_kind, WidgetCategory.VEHICLE, R.string.car3d_kind_blurb, 4, 3),
+    // The road ahead as the phone's Road watch draws its 3D road, experimental (DrawnRoadTile.kt, issue 179).
+    DRAWN_ROAD(R.string.widgets_drawn, WidgetCategory.DRIVING, R.string.widgets_drawn_blurb, 6, 4);
 
     /** The span a fresh tile gets, in the grid's cells. */
     val defaultW: Int get() = coarseW * GRID_SCALE
@@ -125,11 +129,15 @@ enum class BuiltinKind(
  * anyway). Tiles already on a dashboard keep working.
  */
 private val LEFT_OUT_OF_CATALOG = setOf(
-    BuiltinKind.OBD_ALL, BuiltinKind.PIP_ANCHOR, BuiltinKind.MAPS_INSIDE, BuiltinKind.MY_CAR, BuiltinKind.PARKING
+    BuiltinKind.OBD_ALL, BuiltinKind.PIP_ANCHOR, BuiltinKind.MAPS_INSIDE, BuiltinKind.MY_CAR, BuiltinKind.PARKING, BuiltinKind.DRAWN_ROAD
 )
 
-/** Whether the add sheet offers this kind (see [LEFT_OUT_OF_CATALOG]); My car comes back once it has the driver's own car to show (MyCarLook.kt). */
-internal val BuiltinKind.offered: Boolean get() = this !in LEFT_OUT_OF_CATALOG || (this == BuiltinKind.MY_CAR && MyCarLook.hasLook)
+/**
+ * Whether the add sheet offers this kind (see [LEFT_OUT_OF_CATALOG]); My car comes back once it has the driver's own car to show
+ * (MyCarLook.kt), and the drawn road is offered while Experimental features are on (Experiments.kt): the phone sends it only then.
+ */
+internal val BuiltinKind.offered: Boolean
+    get() = this !in LEFT_OUT_OF_CATALOG || (this == BuiltinKind.MY_CAR && MyCarLook.hasLook) || (this == BuiltinKind.DRAWN_ROAD && Experiments.on.value)
 
 /**
  * One tile on a dashboard page, placed freely on a [GRID_COLS] x [GRID_ROWS]
@@ -222,14 +230,17 @@ sealed interface DashboardItem {
  * grid's tiles (the later of two in the page's order on top), never pushes
  * one aside and never blocks a cell for a new tile. [opacity] is how solid
  * the whole tile is drawn, [OPACITY_MIN]..1; [border] its edge's width in dp,
- * 0 for none, up to [BORDER_MAX], in [borderColor]. Persisted; the defaults
- * write nothing, so a plain tile's layout reads as before.
+ * 0 for none, up to [BORDER_MAX], in [borderColor]. A [bare] tile drops its
+ * card, panel or material: its content sits straight on what lies behind it,
+ * as on a bare theme (LocalTileBare). Persisted; the defaults write nothing,
+ * so a plain tile's layout reads as before.
  */
 data class TileFrame(
     val overlap: Boolean = false,
     val opacity: Float = 1f,
     val border: Int = 0,
-    val borderColor: TileBorderColor = TileBorderColor.ACCENT
+    val borderColor: TileBorderColor = TileBorderColor.ACCENT,
+    val bare: Boolean = false
 ) {
     companion object {
         val NONE = TileFrame()
@@ -313,7 +324,9 @@ fun BuiltinKind.coarseMinSize(): Pair<Int, Int> = when (this) {
     BuiltinKind.CALENDAR, BuiltinKind.NOTIFICATIONS, BuiltinKind.QUICK_DIAL, BuiltinKind.FUEL_PRICES, BuiltinKind.WIFI_NETWORKS,
     BuiltinKind.BT_DEVICES, BuiltinKind.FUEL_LOG, BuiltinKind.RADIO_PRESETS, BuiltinKind.VOICE_NOTES, BuiltinKind.CAN_MON,
     BuiltinKind.SHARE_ETA, BuiltinKind.DRIVE_HISTORY -> 3 to 2
-    BuiltinKind.NAVMAP, BuiltinKind.MAPS_INSIDE, BuiltinKind.PIP_ANCHOR -> 3 to 3
+    BuiltinKind.NAVMAP, BuiltinKind.MAPS_INSIDE, BuiltinKind.PIP_ANCHOR, BuiltinKind.DRAWN_ROAD -> 3 to 3
+    // The car in 3D: a smaller one is too small to turn or read.
+    BuiltinKind.CAR_3D -> 3 to 2
     BuiltinKind.DASH_BAR -> 1 to 3
     BuiltinKind.QUICK_SWITCHES -> 3 to 1
     // One card of words: a sentence needs the width.
@@ -515,7 +528,8 @@ object DashboardStore {
      *     design, so older builds simply ignore it.
      *  2: a tile may carry its frame ([TileFrame]): `"ov"` true for one over
      *     the other tiles, `"op"` its opacity, `"bw"` its border's width and
-     *     `"bc"` the border's colour name; each absent at its default. An
+     *     `"bc"` the border's colour name, `"nb"` true for one without its
+     *     background (added later, optional, no new version); each absent at its default. An
      *     older build ignores them, and lays the tiles over the others back
      *     into the grid on load (its [repairOverlaps] knows no overlap).
      *  3: the cells are the finer grid's ([GRID_SCALE] to a coarse cell each
@@ -797,6 +811,9 @@ object DashboardStore {
     internal fun parsePages(raw: String, variant: String = ""): List<List<DashboardItem>>? =
         parseItems(raw, retained(variant))
 
+    /** [parsePages] for a text that is not this unit's layout (a shared code): nothing is stashed for a later save. */
+    internal fun parsePagesPlain(raw: String): List<List<DashboardItem>>? = parseItems(raw, retained = null)
+
     /**
      * The tiles saved for [variant], read without changing anything: not the
      * tiles kept for its next save, not the layout's backup, not the kinds the
@@ -844,8 +861,12 @@ object DashboardStore {
     }.onFailure { Log.w(TAG, "Layout parse failed", it) }.getOrNull()
 
     /** The versioned JSON document [save] writes, including any [retained] tiles. */
-    internal fun serializePages(pages: List<List<DashboardItem>>, variant: String = ""): String {
-        val retained = retained(variant)
+    internal fun serializePages(pages: List<List<DashboardItem>>, variant: String = ""): String = serialize(pages, retained(variant))
+
+    /** [serializePages] with nothing retained: a shared code carries what the driver sees, not strangers from a code read earlier. */
+    internal fun serializePagesPlain(pages: List<List<DashboardItem>>): String = serialize(pages, emptyMap())
+
+    private fun serialize(pages: List<List<DashboardItem>>, retained: Map<Int, List<JSONObject>>): String {
         val json = JSONArray()
         pages.take(PAGE_COUNT).forEachIndexed { p, page ->
             val arr = JSONArray()
@@ -1115,6 +1136,7 @@ object DashboardStore {
             o.put("bw", frame.border)
             if (frame.borderColor != TileBorderColor.ACCENT) o.put("bc", frame.borderColor.name)
         }
+        if (frame.bare) o.put("nb", true)
         return o.put("gx", x).put("gy", y).put("gw", w).put("gh", h)
     }
 
@@ -1149,7 +1171,8 @@ object DashboardStore {
             overlap = optBoolean("ov"),
             opacity = optDouble("op", 1.0).toFloat(),
             border = optInt("bw", 0),
-            borderColor = TileBorderColor.fromName(optString("bc"))
+            borderColor = TileBorderColor.fromName(optString("bc")),
+            bare = optBoolean("nb")
         ).clamped()
         fun place(item: DashboardItem): DashboardItem =
             (if (gx >= 0 && gy >= 0 && gw > 0 && gh > 0) item.withCell(gx, gy, gw, gh)

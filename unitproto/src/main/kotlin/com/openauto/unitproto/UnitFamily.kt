@@ -24,6 +24,8 @@ enum class UnitFamily {
     NWD,
     /** HCN (hcn2000): Junsun and other units with the CarInfo CAN app (com.hcn.autocan); MT8163, AC8257, UIS8581. */
     HCN,
+    /** Ainavi H6, manual diagnostic profile until its firmware transport is verified. */
+    AINAVI,
     /** Nothing recognised: plain Android. */
     GENERIC,
     /** Not probed yet. */

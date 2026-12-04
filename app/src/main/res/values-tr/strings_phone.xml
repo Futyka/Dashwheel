@@ -5,12 +5,21 @@
     <string name="phone_from_phone">Telefonunuzdan</string>
     <string name="phone_status_connected">Bağlı cihaz: %1$s</string>
     <string name="phone_status_connected_detail">Bildirimleri ve mesajları Bildirimler widget\'ında görünür.</string>
-    <string name="phone_status_searching">Telefonunuz Wi-Fi\'da aranıyor</string>
-    <string name="phone_status_searching_detail">Telefonun hotspot\'unu açın ve bu ana üniteyi ona bağlayın; gerisini Dashwheel Companion halleder.</string>
+    <string name="phone_status_searching">Telefonunuz aranıyor</string>
+    <string name="phone_status_searching_detail">Telefonu Bluetooth ile bu ana üniteyle eşleştirin veya bu ana üniteyi telefonun hotspot\'una bağlayın; gerisini Dashwheel Companion halleder.</string>
+    <string name="phone_status_searching_bluetooth_detail">Telefonu Bluetooth ile bu ana üniteyle eşleştirin; gerisini Dashwheel Companion halleder.</string>
+    <string name="phone_status_searching_wifi_detail">Telefonun hotspot\'unu açın ve bu ana üniteyi ona bağlayın; gerisini Dashwheel Companion halleder.</string>
     <string name="phone_status_unpaired">Telefon eşleştirilmedi</string>
     <string name="phone_status_unpaired_detail">Mesajlarını burada görmek ve yanıtlamak için telefonunuzu eşleştirin.</string>
     <string name="phone_pair">Telefon eşleştir</string>
     <string name="phone_pair_detail">Dashwheel Companion ile taranacak kodu gösterir</string>
+    <string name="phone_carrier">Bağlantı yolu</string>
+    <string name="phone_carrier_auto">Otomatik</string>
+    <string name="phone_carrier_bluetooth">Bluetooth</string>
+    <string name="phone_carrier_wifi">Hotspot</string>
+    <string name="phone_carrier_auto_detail">Önce Bluetooth, Bluetooth kimseyi bulamazsa telefonun hotspot\'u</string>
+    <string name="phone_carrier_bluetooth_detail">Hotspot gerekmez, ama araç resmi gibi büyük gönderimler daha yavaştır</string>
+    <string name="phone_carrier_wifi_detail">Daha hızlı, ama telefonun hotspot\'u açık olmalı</string>
     <string name="phone_gps">Telefonun GPS\'ini kullan</string>
     <string name="phone_gps_detail">Telefon bağlıyken GPS\'i bu ünitenin yerine geçer: daha çok uydu, saniyeler içinde konum</string>
     <string name="phone_unit_notifs">Ünite bildirimleri</string>
@@ -26,7 +35,9 @@
     <string name="phone_forget_body">Mesajları ve aramaları artık burada görünmez. Yeniden eşleştirmek için yeni bir kod gerekir.</string>
     <string name="phone_pair_title">Telefon eşleştir</string>
     <string name="phone_pair_step1">1. Telefona Dashwheel Companion\'ı yükleyin: bu kodu telefonun kamerasıyla tarayın.</string>
-    <string name="phone_pair_step2">2. Telefonun Wi-Fi hotspot\'unu açın ve bu ana üniteyi ona bağlayın.</string>
+    <string name="phone_pair_step2">2. Telefonu Bluetooth ile bu ana üniteyle eşleştirin veya bu ana üniteyi telefonun Wi-Fi hotspot\'una bağlayın.</string>
+    <string name="phone_pair_step2_bluetooth">2. Telefonu Bluetooth ile bu ana üniteyle eşleştirin.</string>
+    <string name="phone_pair_step2_wifi">2. Telefonun Wi-Fi hotspot\'unu açın ve bu ana üniteyi ona bağlayın.</string>
     <string name="phone_pair_step3">3. Uygulamada Araç eşleştir\'e dokunun ve bu kodu tarayın.</string>
     <string name="phone_pair_waiting">Telefon bekleniyor…</string>
     <string name="phone_pair_done">%1$s ile eşleştirildi</string>
@@ -79,4 +90,5 @@
     <string name="phone_keypad_call">Ara</string>
     <string name="phone_keypad_delete">Son rakamı sil</string>
     <string name="phone_unit_app">Ünitenin telefon uygulaması</string>
+    <string name="phone_pair_typed">Kamera yok mu? Bu kodu uygulamaya yazın</string>
 </resources>

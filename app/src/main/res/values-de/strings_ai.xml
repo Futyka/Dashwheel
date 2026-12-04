@@ -106,4 +106,17 @@
     <string name="ai_live_failed">Gemini antwortet nicht. Prüfe die Verbindung.</string>
     <string name="ai_live_own">Gemini, das das Auto kennt</string>
     <string name="ai_live_own_detail">Nutzt deinen Gemini-Schlüssel: liest Auto, Fahrt und Armaturenbrett und handelt danach. Aus: die Gemini-App von Google</string>
+
+    <!-- Settings dialog: other providers (AiClient) -->
+    <string name="ai_provider">Antwortet</string>
+    <string name="ai_provider_detail">Fehlercodes, Fahrzeugdaten, Fotos und Sensorfragen gehen an diesen Dienst. Gesprochene Fragen und der Live-Assistent nutzen immer den Gemini-Schlüssel.</string>
+    <string name="ai_claude_key">Claude-API-Schlüssel</string>
+    <string name="ai_claude_key_hint">Auf platform.claude.com → API keys</string>
+    <string name="ai_openai_url">Serveradresse</string>
+    <string name="ai_openai_model">Modell</string>
+    <string name="ai_openai_model_hint">z. B. gpt-4o-mini, mistral-small-latest, llama3.2</string>
+    <string name="ai_openai_key">API-Schlüssel (leer für einen lokalen Server)</string>
+    <string name="ai_test_ok_provider">%1$s funktioniert: %2$s</string>
+    <string name="ai_github_token">GitHub-Token für Problemmeldungen</string>
+    <string name="ai_github_token_detail">Nimmt kein PC eine Meldung binnen 10 Minuten, gehen deine Worte als Issue zu GitHub (nie die Protokolle). Ein feingranularer Token mit Issues: Schreiben auf Dashwheel.</string>
 </resources>

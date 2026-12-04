@@ -15,11 +15,17 @@ internal object UnitClock {
     fun now(context: Context): Long =
         trustedNow(System.currentTimeMillis(), lastKnown(context))
 
+    /** When Dashwheel was last updated; -1 until asked. It cannot change while this process runs, so the system is asked once. */
+    @Volatile
+    private var installedAt = -1L
+
     private fun lastKnown(context: Context): Long {
-        val installed = runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        }.getOrDefault(0L)
-        return maxOf(CarPower.lastSwitchOffAt(context), installed)
+        if (installedAt < 0) {
+            installedAt = runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+            }.getOrDefault(0L).coerceAtLeast(0L)
+        }
+        return maxOf(CarPower.lastSwitchOffAt(context), installedAt)
     }
 }
 

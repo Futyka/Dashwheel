@@ -130,8 +130,13 @@ object RomPopups {
                 val reversing = if (hide && SplitAccessibilityService.isConnected) 1 else 0
                 record(kind, hide, writeGlobals(context, mapOf("${me}keyIfHideRadarView" to reversing, "KeyIfHideRunningRadar" to flag)))
             }
-            // The TPMS app's own window has no outside switch: its settings do it ("show UI").
-            Kind.TYRES -> Unit
+            // The TPMS app's windows (its alarms, and "TPMS device error": full screen, taking every touch
+            // until OK) have no switch of their own: the system hides them while the app keeps reading the tyres.
+            Kind.TYRES -> if (UnitPlatform.hasPackage(context, Tyres.TPMS_PACKAGE)) scope.launch {
+                val mode = if (hide) "ignore" else "allow"
+                runCatching { DockShell.shell(context, "appops set ${Tyres.TPMS_PACKAGE} SYSTEM_ALERT_WINDOW $mode") }
+                    .onFailure { Log.w(TAG, "could not set the TPMS app's windows to $mode", it) }
+            }
             // Dashwheel's own reminder; the car's chime is its own business.
             Kind.BELT -> Unit
             Kind.VOLUME -> scope.launch { record(kind, hide, VolumeRomHide.apply(context, hide)) }

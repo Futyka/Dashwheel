@@ -3,7 +3,7 @@
     <string name="app_name">Dashwheel Begleiter</string>
     <string name="service_channel">Verbindung zum Auto</string>
     <string name="status_off">Freigabe ist aus</string>
-    <string name="status_waiting">Warte auf das Auto im Hotspot</string>
+    <string name="status_waiting">Warte auf das Auto</string>
     <string name="status_connected">Verbunden mit %1$s</string>
     <string name="status_no_car">Noch kein Auto gekoppelt</string>
     <string name="share_toggle">Mit dem Auto teilen</string>
@@ -16,8 +16,10 @@
     <string name="step_post_detail">Zeigt, dass die Verbindung zum Auto läuft.</string>
     <string name="step_battery">Akku-Optimierung</string>
     <string name="step_battery_detail">Hält die Verbindung auf langen Fahrten aufrecht.</string>
+    <string name="step_bluetooth">Geräte in der Nähe</string>
+    <string name="step_bluetooth_detail">Damit sich das Auto per Bluetooth mit diesem Handy verbindet, ganz ohne Hotspot.</string>
     <string name="step_hotspot">WLAN-Hotspot</string>
-    <string name="step_hotspot_detail">Einschalten und das Autoradio damit verbinden.</string>
+    <string name="step_hotspot_detail">Nur wenn das Auto dieses Handy nicht per Bluetooth erreicht: einschalten und das Autoradio damit verbinden.</string>
     <string name="step_open_settings">Öffnen</string>
     <string name="action_allow">Erlauben</string>
     <string name="done">Erledigt</string>
@@ -26,7 +28,7 @@
     <string name="pair_hint">In Dashwheel Einstellungen → Telefon → Telefon koppeln öffnen und den angezeigten Code scannen.</string>
     <string name="remove">Entfernen</string>
     <string name="confirm_title">%1$s erlauben?</string>
-    <string name="confirm_body">Dieses Auto zeigt deine Benachrichtigungen und Nachrichten an und kann in deinem Namen antworten. Es verbindet sich nur über deinen Hotspot.</string>
+    <string name="confirm_body">Dieses Auto zeigt deine Benachrichtigungen und Nachrichten an und kann in deinem Namen antworten. Es verbindet sich nur per Bluetooth oder über deinen Hotspot.</string>
     <string name="confirm_allow">Erlauben</string>
     <string name="cancel">Abbrechen</string>
     <string name="remove_title">%1$s entfernen?</string>
@@ -93,7 +95,7 @@
     <string name="status_unavailable">Die Verbindung konnte nicht starten</string>
     <string name="status_unavailable_detail">Teilen aus- und wieder einschalten. Klappt es weiter nicht, das Handy neu starten.</string>
     <string name="status_off_detail">Das Auto bekommt nichts von diesem Handy, bis du es wieder einschaltest.</string>
-    <string name="status_waiting_detail">Schalte den Hotspot des Handys ein und verbinde das Autoradio damit.</string>
+    <string name="status_waiting_detail">Kopple dieses Handy per Bluetooth mit dem Auto oder schalte seinen Hotspot ein und verbinde das Autoradio damit.</string>
     <string name="status_connected_detail">Benachrichtigungen, Anrufe und Termine erscheinen auf dem Bildschirm im Auto.</string>
     <string name="pair_another">Weiteres Auto koppeln</string>
     <string name="permission_in_settings">Android fragt nicht mehr: erlaube es in App-Info unter Berechtigungen.</string>
@@ -280,4 +282,7 @@
     <string name="rescue_done">Im Auto erledigt</string>
     <string name="rescue_failed">Das Auto konnte es nicht</string>
     <string name="rescue_no_answer">Keine Antwort: Dashwheel im Auto aktualisieren.</string>
+    <string name="pair_type">Stattdessen Code eingeben</string>
+    <string name="pair_type_title">Code des Autos eingeben</string>
+    <string name="pair_type_hint">Der Code unter dem QR auf dem Autobildschirm</string>
 </resources>

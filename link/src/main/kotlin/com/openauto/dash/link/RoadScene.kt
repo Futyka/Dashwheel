@@ -1,5 +1,6 @@
 package com.openauto.dash.link
 
+import com.openauto.dash.roadwatch.RoadPicture
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -43,7 +44,12 @@ data class RoadScene(
      * seconds after it is seen. The car drops the sign's limit and goes back
      * to the map's. A car too old to know it keeps the limit, as before.
      */
-    val signEnd: Boolean = false
+    val signEnd: Boolean = false,
+    /**
+     * A traffic light ahead shows green and no more than one vehicle stands before the car ([RoadPicture.greenAhead]):
+     * a car that stays put on it is told so (RoadWarning.GREEN_LIGHT). A car too old to know it says nothing.
+     */
+    val greenAhead: Boolean = false
 ) : LinkMessage
 
 /**
@@ -63,7 +69,9 @@ data class CarTelemetry(
     val turnRight: Boolean = false,
     val hazard: Boolean = false,
     /** The headlights (dipped or main beam) are on. */
-    val lights: Boolean = false
+    val lights: Boolean = false,
+    /** Experimental features are switched on in the car's Settings: the phone may offer its drawn road. */
+    val experimental: Boolean = false
 ) : LinkMessage
 
 /**
@@ -74,3 +82,22 @@ data class CarTelemetry(
 @Serializable
 @SerialName("keep_clip")
 data class KeepClip(val reason: String) : LinkMessage
+
+/**
+ * Phone → head unit, a few times a second while Road watch runs and the
+ * car's Experimental features are on: the road ahead as a drawing (issue
+ * 179), for the head unit's Drawn road tile to paint with RoadPainter as the
+ * phone's 3D road does. A car too old to know it skips it.
+ */
+@Serializable
+@SerialName("road_sketch")
+data class RoadSketch(val picture: RoadPicture) : LinkMessage
+
+/**
+ * Head unit → phone, when the phone starts watching the road: the driver's own
+ * car from behind (its car pack's picture, a small PNG, base64), for the
+ * phone's 3D road to show in place of its drawn car.
+ */
+@Serializable
+@SerialName("own_car_back")
+data class OwnCarBack(val png: String) : LinkMessage

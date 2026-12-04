@@ -7,6 +7,7 @@
     <string name="dash_add">Hozzáadás</string>
     <string name="dash_selected">Kiválasztva</string>
     <string name="dash_dismiss">Elvetés</string>
+    <string name="dash_safe_mode">Csökkentett mód. A térképek, a 3D autó és az Android widgetek két sikertelen indítás után kikapcsolva.</string>
     <string name="dash_got_it">Értem</string>
 
     <!-- Top bar -->
@@ -114,9 +115,15 @@
     <string name="dash_effects_none_hint">Átlátszatlan kártyák, egyszerű számok, ragyogás nélkül: tűző napon is olvasható</string>
     <string name="dash_effects_reduced_hint">Lágyabb ragyogás, az üveg marad</string>
     <string name="dash_effects_full_hint">Minden téma teljes ragyogással és üveggel</string>
+    <string name="dash_motion_driving">Animációk vezetés közben</string>
+    <string name="dash_motion_driving_detail">A téma animációi menet közben is futnak; különben megállnak</string>
     <string name="dash_bar_title">Alsó sáv</string>
     <string name="dash_bar_auto_hide">A sáv automatikus elrejtése</string>
     <string name="dash_bar_auto_hide_detail">Használaton kívül eltűnik, hogy több hely jusson a műszerfalaknak</string>
+    <string name="dash_bar_nav_keys">Vissza és Legutóbbi appok</string>
+    <string name="dash_bar_nav_keys_detail">Még két gomb a sáv két végén, ha a képernyőn nincsenek ilyen gombok</string>
+    <string name="dash_bar_page_name">A műszerfal neve</string>
+    <string name="dash_bar_page_name_detail">A sávon és műszerfalváltáskor</string>
     <string name="dash_bar_hide_after">Elrejtés %1$d mp után</string>
     <string name="dash_bar_hide_now">Azonnali elrejtés</string>
     <string name="dash_bar_swipe_up_detail">Ha rejtve van, az alsó széltől felfelé húzva hozhatja vissza</string>
@@ -145,6 +152,10 @@
     <string name="dash_theme_sporty_desc">Piros sportpilótafülke</string>
     <string name="dash_theme_floating">Lebegő</string>
     <string name="dash_theme_floating_desc">Nincs csempeháttér: a widgetek és ikonok közvetlenül a háttéren ülnek</string>
+    <string name="dash_theme_open">Nyitott</string>
+    <string name="dash_theme_open_desc">Minden widget háttér és keret nélkül, közvetlenül a háttéren</string>
+    <string name="dash_theme_heads_up">Head-up</string>
+    <string name="dash_theme_heads_up_desc">A térkép kitölti a képernyőt, minden widget panel nélkül fekszik rajta, mint egy kijelző a szélvédőn. A zene lemezzé válik.</string>
     <string name="dash_theme_orbit">Orbit</string>
     <string name="dash_theme_orbit_desc">Minden kerek: forgó hanglemez, gyűrűs műszerek, buborékok</string>
     <string name="dash_theme_cockpit">Cockpit</string>

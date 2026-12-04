@@ -362,7 +362,7 @@ class DashboardStoreTest {
 
     @Test
     fun widgetSpecificDesignsOnlyReachTheirWidgets() {
-        val framed = setOf(BuiltinKind.NAVMAP, BuiltinKind.PIP_ANCHOR, BuiltinKind.MAPS_INSIDE, BuiltinKind.MY_CAR)
+        val framed = setOf(BuiltinKind.NAVMAP, BuiltinKind.PIP_ANCHOR, BuiltinKind.MAPS_INSIDE, BuiltinKind.MY_CAR, BuiltinKind.CAR_3D, BuiltinKind.DRAWN_ROAD)
         // Every redrawn widget gets at least two designs made for it; live views get none,
         // and the dashboard bar, all buttons, has no designs at all.
         // The speed keeps one: the road sign went, a number in a red ring reads as the limit.
@@ -477,6 +477,19 @@ class DashboardStoreTest {
         assertEquals(TileFrame(opacity = OPACITY_MIN, border = BORDER_MAX, borderColor = TileBorderColor.ACCENT), read.frame)
         // The frame survives being resized or zoomed.
         assertEquals(framed.frame, framed.withCell(0, 0, 2, 2).withZoom(1.5f).frame)
+    }
+
+    @Test
+    fun aTileWithoutItsBackgroundRoundTrips() {
+        val bare = widget(BuiltinKind.CLOCK, 0, 0, 3, 2).withFrame(TileFrame(bare = true))
+        val plain = widget(BuiltinKind.SPEED_HUD, 3, 0, 2, 2)
+        val pages = listOf(listOf(bare, plain), emptyList(), emptyList())
+        val saved = DashboardStore.serializePages(pages)
+        assertEquals(pages, DashboardStore.parsePages(saved))
+        val tiles = JSONObject(saved).getJSONArray("pages").getJSONArray(0)
+        assertTrue(tiles.getJSONObject(0).getBoolean("nb"))
+        // With its background, the default, it writes nothing.
+        assertFalse(tiles.getJSONObject(1).has("nb"))
     }
 
     @Test

@@ -5,12 +5,21 @@
     <string name="phone_from_phone">A telefonjáról</string>
     <string name="phone_status_connected">Csatlakozva: %1$s</string>
     <string name="phone_status_connected_detail">Értesítései és üzenetei az Értesítések widgetben jelennek meg.</string>
-    <string name="phone_status_searching">Telefon keresése Wi-Fin</string>
-    <string name="phone_status_searching_detail">Kapcsolja be a telefon hotspotját, és csatlakoztassa hozzá ezt a fejegységet; a többit a Dashwheel Companion intézi.</string>
+    <string name="phone_status_searching">Telefon keresése</string>
+    <string name="phone_status_searching_detail">Párosítsa a telefont Bluetooth-on ezzel a fejegységgel, vagy csatlakoztassa a fejegységet a telefon hotspotjához; a többit a Dashwheel Companion intézi.</string>
+    <string name="phone_status_searching_bluetooth_detail">Párosítsa a telefont Bluetooth-on ezzel a fejegységgel; a többit a Dashwheel Companion intézi.</string>
+    <string name="phone_status_searching_wifi_detail">Kapcsolja be a telefon hotspotját, és csatlakoztassa hozzá ezt a fejegységet; a többit a Dashwheel Companion intézi.</string>
     <string name="phone_status_unpaired">Nincs párosított telefon</string>
     <string name="phone_status_unpaired_detail">Párosítsa a telefonját, hogy itt lássa és megválaszolhassa az üzeneteit.</string>
     <string name="phone_pair">Telefon párosítása</string>
     <string name="phone_pair_detail">Megjeleníti a Dashwheel Companionnel beolvasandó kódot</string>
+    <string name="phone_carrier">Kapcsolódás</string>
+    <string name="phone_carrier_auto">Automatikus</string>
+    <string name="phone_carrier_bluetooth">Bluetooth</string>
+    <string name="phone_carrier_wifi">Hotspot</string>
+    <string name="phone_carrier_auto_detail">Először Bluetooth, a telefon hotspotja, ha a Bluetooth senkit sem talál</string>
+    <string name="phone_carrier_bluetooth_detail">Nem kell hotspot, de a nagy küldések, például az autó képe, lassabbak</string>
+    <string name="phone_carrier_wifi_detail">Gyorsabb, de a telefon hotspotjának bekapcsolva kell lennie</string>
     <string name="phone_gps">A telefon GPS-ének használata</string>
     <string name="phone_gps_detail">Ha a telefon csatlakozik, annak GPS-e helyettesíti az egységét: több műhold, pozíció másodpercek alatt</string>
     <string name="phone_unit_notifs">Az egység értesítései</string>
@@ -26,7 +35,9 @@
     <string name="phone_forget_body">Üzenetei és hívásai nem jelennek meg többé itt. Az újbóli párosításhoz új kód kell.</string>
     <string name="phone_pair_title">Telefon párosítása</string>
     <string name="phone_pair_step1">1. Telepítse a Dashwheel Companiont a telefonra: olvassa be ezt a kódot a kamerájával.</string>
-    <string name="phone_pair_step2">2. Kapcsolja be a telefon Wi-Fi-hotspotját, és csatlakoztassa hozzá ezt a fejegységet.</string>
+    <string name="phone_pair_step2">2. Párosítsa a telefont Bluetooth-on ezzel a fejegységgel, vagy csatlakoztassa ezt a fejegységet a telefon Wi-Fi-hotspotjához.</string>
+    <string name="phone_pair_step2_bluetooth">2. Párosítsa a telefont Bluetooth-on ezzel a fejegységgel.</string>
+    <string name="phone_pair_step2_wifi">2. Kapcsolja be a telefon Wi-Fi-hotspotját, és csatlakoztassa hozzá ezt a fejegységet.</string>
     <string name="phone_pair_step3">3. Az alkalmazásban koppintson az Autó párosítása elemre, és olvassa be ezt a kódot.</string>
     <string name="phone_pair_waiting">Várakozás a telefonra…</string>
     <string name="phone_pair_done">Párosítva: %1$s</string>
@@ -79,4 +90,5 @@
     <string name="phone_keypad_call">Hívás</string>
     <string name="phone_keypad_delete">Az utolsó számjegy törlése</string>
     <string name="phone_unit_app">A készülék telefon alkalmazása</string>
+    <string name="phone_pair_typed">Nincs kamera? Írja be ezt a kódot az alkalmazásban</string>
 </resources>

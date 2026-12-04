@@ -1,0 +1,69 @@
+name: Car report
+
+# A problem the driver reported from the car (the "Report a problem" quick
+# switch) that no PC took within 10 minutes: the head unit opened an issue,
+# labelled car-report, with the driver's words only (its logs stay on the
+# unit, the repository being public). Claude looks for the cause, fixes it on
+# a branch car-fix/issue-<n> and opens a pull request; the branch's push makes
+# build.yml publish a signed test build of it.
+#
+# Only for issues the repository's owner opened (the head unit posts with the
+# owner's token): an issue from anyone else never reaches Claude.
+on:
+  issues:
+    types: [opened, labeled]
+
+concurrency:
+  group: car-report-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    if: >-
+      contains(github.event.issue.labels.*.name, 'car-report') &&
+      github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          # As in build.yml: the action's default "tools" package is gone from the SDK repo.
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+
+      - name: Claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Issue #${{ github.event.issue.number }} in ${{ github.repository }} is a problem the driver reported from the car
+            with the Report a problem switch. Read it with `gh issue view ${{ github.event.issue.number }}`. It holds only the
+            driver's words (usually French) and the app's version: the screenshots and logs stayed on the head unit.
+
+            1. Find what went wrong and why, from those words and the code. Look for the root cause, not the symptom.
+            2. If you found it and it is in this repository: fix it with the smallest complete change, following CLAUDE.md and
+               the code around it, with a unit test where the logic allows. Run the unit tests of the modules you touched
+               (`./gradlew :app:testGithubDebugUnitTest` and the like) and `python tools/check_translations.py` if you touched
+               strings. Commit on a new branch `car-fix/issue-${{ github.event.issue.number }}`, push it (CI then publishes a
+               signed test build of it) and open a pull request against main that says "Fixes #${{ github.event.issue.number }}".
+            3. If you could not find the cause, or it lies outside this repository: change no code, and comment on the issue
+               with what you checked and what the head unit's report (Download/Dashwheel on the unit) should be read for.
+
+            Always end with a short comment on the issue, in French, saying what you found and did.
+          claude_args: --max-turns 80

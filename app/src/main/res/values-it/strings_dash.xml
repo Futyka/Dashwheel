@@ -7,6 +7,7 @@
     <string name="dash_add">Aggiungi</string>
     <string name="dash_selected">Selezionato</string>
     <string name="dash_dismiss">Ignora</string>
+    <string name="dash_safe_mode">Modalità provvisoria. Mappe, auto 3D e widget Android disattivati dopo due avvii falliti.</string>
     <string name="dash_got_it">Ho capito</string>
 
     <!-- Top bar -->
@@ -123,6 +124,10 @@
     <string name="dash_theme_sporty_desc">Cockpit sportivo rosso</string>
     <string name="dash_theme_floating">Fluttuante</string>
     <string name="dash_theme_floating_desc">Senza sfondo dei riquadri: widget e icone poggiano sullo sfondo</string>
+    <string name="dash_theme_open">Aperto</string>
+    <string name="dash_theme_open_desc">Ogni widget ridisegnato senza sfondo né bordo, direttamente sullo sfondo</string>
+    <string name="dash_theme_heads_up">Head-up</string>
+    <string name="dash_theme_heads_up_desc">La mappa riempie lo schermo e ogni widget ci sta sopra senza pannello, come un display nel parabrezza. La musica diventa un disco.</string>
     <string name="dash_theme_orbit">Orbita</string>
     <string name="dash_theme_orbit_desc">Tutto rotondo: un disco che gira, indicatori ad anello, bolle</string>
     <string name="dash_theme_cockpit">Cockpit</string>
@@ -165,9 +170,15 @@
     <string name="dash_effects_none_hint">Schede opache, cifre essenziali, niente bagliore: si legge in pieno sole</string>
     <string name="dash_effects_reduced_hint">Aloni attenuati, vetro mantenuto</string>
     <string name="dash_effects_full_hint">Ogni tema con tutti i suoi aloni e il vetro</string>
+    <string name="dash_motion_driving">Animazioni durante la guida</string>
+    <string name="dash_motion_driving_detail">Le animazioni del tema continuano mentre l\'auto si muove; altrimenti si fermano</string>
     <string name="dash_bar_title">Barra inferiore</string>
     <string name="dash_bar_auto_hide">Nascondi la barra automaticamente</string>
     <string name="dash_bar_auto_hide_detail">Si ritira quando non serve, per lasciare più spazio ai cruscotti</string>
+    <string name="dash_bar_nav_keys">Indietro e App recenti</string>
+    <string name="dash_bar_nav_keys_detail">Due tasti in più ai lati della barra, per uno schermo senza questi tasti</string>
+    <string name="dash_bar_page_name">Nome del pannello</string>
+    <string name="dash_bar_page_name_detail">Nella barra e quando passi a un altro pannello</string>
     <string name="dash_bar_hide_after">Nascondi dopo %1$d s</string>
     <string name="dash_bar_hide_now">Nascondi subito</string>
     <string name="dash_bar_swipe_up_detail">Quando è nascosta, scorri verso l\'alto dal bordo inferiore per farla ricomparire</string>

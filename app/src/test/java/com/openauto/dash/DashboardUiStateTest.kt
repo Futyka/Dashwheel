@@ -124,7 +124,8 @@ class DashboardUiStateTest {
         assertEquals(2, ui.appSheet)
         assertTrue(ui.showBarChooser)
         assertTrue(ui.pickBarApp)
-        assertTrue(ui.barSettings)
+        // The bar's settings close: their sheet has no lock of its own, as the others have.
+        assertFalse(ui.barSettings)
     }
 
     @Test

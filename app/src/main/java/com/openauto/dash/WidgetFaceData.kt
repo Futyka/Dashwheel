@@ -148,16 +148,16 @@ internal fun rememberWidgetFace(kind: BuiltinKind, env: SkinTileEnv): WidgetFace
     BuiltinKind.CAR_STATUS -> carStatusFace()
     BuiltinKind.TYRES -> tyresFace()
     // Live views and the spec sheet: they keep their content and get the design's frame (DesignFrame).
-    BuiltinKind.NAVMAP, BuiltinKind.PIP_ANCHOR, BuiltinKind.MAPS_INSIDE, BuiltinKind.MY_CAR -> null
+    BuiltinKind.NAVMAP, BuiltinKind.PIP_ANCHOR, BuiltinKind.MAPS_INSIDE, BuiltinKind.MY_CAR, BuiltinKind.CAR_3D, BuiltinKind.DRAWN_ROAD -> null
     // The bar has no designs of its own: it is buttons.
     BuiltinKind.DASH_BAR -> null
 }
 
 /**
- * Widgets framed rather than redrawn: live views (map, docked window) and
- * the car's spec sheet, whose tap opens the car settings.
+ * Widgets framed rather than redrawn: live views (map, docked window, the
+ * 3D car) and the car's spec sheet, whose tap opens the car settings.
  */
-internal val FRAMED_KINDS = setOf(BuiltinKind.NAVMAP, BuiltinKind.PIP_ANCHOR, BuiltinKind.MAPS_INSIDE, BuiltinKind.MY_CAR)
+internal val FRAMED_KINDS = setOf(BuiltinKind.NAVMAP, BuiltinKind.PIP_ANCHOR, BuiltinKind.MAPS_INSIDE, BuiltinKind.MY_CAR, BuiltinKind.CAR_3D, BuiltinKind.DRAWN_ROAD)
 
 private fun fmt(pattern: String, vararg args: Any): String = String.format(Locale.getDefault(), pattern, *args)
 
@@ -200,7 +200,7 @@ private fun grantAccessAction(): FaceAction {
 private fun engineGauges(d: ObdData, rpmFirst: Boolean): List<FaceGauge> {
     val u = LocalUnits.current
     val speed = FaceGauge(stringResource(R.string.vehicle_speed), u.speed(d.speedKmh).toString(), u.speedUnit, d.speedKmh / 220f)
-    val rpm = FaceGauge(stringResource(R.string.vehicle_rpm), d.rpm.toString(), "rpm", d.rpm / 7000f)
+    val rpm = FaceGauge(stringResource(R.string.vehicle_rpm), d.rpm.toString(), "rpm", rememberRevScale().fraction(d.rpm))
     return (if (rpmFirst) listOf(rpm, speed) else listOf(speed, rpm)) + listOf(
         FaceGauge(stringResource(R.string.vehicle_coolant), u.temp(d.coolantTempC).toString(), u.tempUnit, d.coolantTempC / 130f),
         FaceGauge(stringResource(R.string.vehicle_battery), fmt("%.1f", d.voltage), "V", batteryFraction(d.voltage)),
@@ -248,7 +248,7 @@ private fun obdAllFace(env: SkinTileEnv): WidgetFace {
         title = BuiltinKind.OBD_ALL.label,
         value = d.rpm.toString(), unit = "rpm",
         caption = u.speedText(d.speedKmh),
-        fraction = d.rpm / 7000f,
+        fraction = rememberRevScale().fraction(d.rpm),
         gauges = engineGauges(d, rpmFirst = true),
         stats = listOfNotNull(
             FaceStat(stringResource(R.string.vehicle_speed), u.speedText(d.speedKmh)),
@@ -276,7 +276,8 @@ private fun rangeFace(env: SkinTileEnv): WidgetFace {
         title = BuiltinKind.RANGE.label,
         value = u.distance(fuel.rangeKm).toString(), unit = u.distanceUnit,
         // Worked back from the car's range when it sends no level: said to be approximate.
-        caption = (if (fuel.percentEstimated) "≈ " else "") + fmt("%d %% · %.1f L", fuel.percent, fuel.liters),
+        // Volumes in the driver's unit, as the standard Range card shows them.
+        caption = (if (fuel.percentEstimated) "≈ " else "") + fmt("%d %% · %.1f %s", fuel.percent, u.volume(fuel.liters), u.volumeUnit),
         fraction = fuel.percent / 100f,
         alert = fuel.percent <= 10,
         alertWord = stringResource(R.string.design_alert_low),
@@ -285,7 +286,7 @@ private fun rangeFace(env: SkinTileEnv): WidgetFace {
         scale = "E" to "F",
         stats = listOf(
             FaceStat(stringResource(R.string.vehicle_fuel), "${fuel.percent} %"),
-            FaceStat(stringResource(R.string.vehicle_in_tank), fmt("%.1f L", fuel.liters)),
+            FaceStat(stringResource(R.string.vehicle_in_tank), fmt("%.1f %s", u.volume(fuel.liters), u.volumeUnit)),
             // "L/100" alone fits the stat; the other units are short already.
             FaceStat(
                 stringResource(R.string.vehicle_avg_use),
@@ -484,7 +485,7 @@ private fun tripFace(): WidgetFace {
         val f = TripMath.figures(b.km, b.movingMs, rate.use, rate.price)
         FaceRow(
             stringResource(R.string.info_trip_since_fill),
-            listOfNotNull("${TripMath.figure(u.distance(f.km))} ${u.distanceUnit}", TripMath.litersText(f.liters), f.cost?.let { c -> money(c, rate.currency) })
+            listOfNotNull("${TripMath.figure(u.distance(f.km))} ${u.distanceUnit}", TripMath.litersText(f.liters, units = u), f.cost?.let { c -> money(c, rate.currency) })
                 .joinToString(", ")
         )
     }
@@ -499,7 +500,7 @@ private fun tripFace(): WidgetFace {
             FaceStat(stringResource(R.string.info_trip_time), formatDuration(trip.elapsedMs)),
             FaceStat(stringResource(R.string.info_trip_average), u.speedText(trip.avgSpeedKmh)),
             FaceStat(stringResource(R.string.info_trip_top), u.speedText(trip.maxSpeedKmh)),
-            FaceStat(stringResource(R.string.info_trip_fuel), TripMath.litersText(a.liters)),
+            FaceStat(stringResource(R.string.info_trip_fuel), TripMath.litersText(a.liters, units = u)),
             a.cost?.let { FaceStat(stringResource(R.string.info_trip_cost), money(it, rate.currency)) }
         ),
         rows = listOfNotNull(fill),
@@ -958,7 +959,8 @@ private fun filterFace(): WidgetFace {
     val call = filterCall(streak, LocalUnits.current.imperial)
     val drive = care.drive
     val last = care.filter.lastLongAt
-    val now = System.currentTimeMillis()
+    // Once a minute: "last long drive 3 h ago" otherwise stands still until the care state changes.
+    val now = rememberWallClock(60_000L).longValue
     // The real soot load, when the experimental reading finder got the car to give it up.
     val extra by PidExplorer.readings.collectAsState()
     val soot = extra[ExtraReading.SOOT_LOAD]?.value
@@ -994,10 +996,11 @@ private fun warmupFace(env: SkinTileEnv): WidgetFace {
     val car by CarProfileStore.profile.collectAsState()
     val care by CarCare.state.collectAsState()
     // The coolant moves a degree at a time: follow it, not every OBD sample.
-    val t = rememberGaugeInt(K.COOLANT_TEMP) ?: 0
+    // Null is "no reading"; 0 is a reading (a winter start), as on the standard card.
+    val t = rememberGaugeInt(K.COOLANT_TEMP)
     val u = LocalUnits.current
     // A coolant reading from any source shows; with none, the adapter's state says what to do.
-    if (t == 0) {
+    if (t == null) {
         if (env.obdConnection != ObdConnectionState.CONNECTED) return obdIdle(BuiltinKind.WARMUP, env, u.tempUnit)
         return idleFace(kindIcon(BuiltinKind.WARMUP), BuiltinKind.WARMUP.label, stringResource(R.string.car_waiting_obd), u.tempUnit)
     }
@@ -1141,8 +1144,11 @@ private fun serviceFace(): WidgetFace {
     if (editing) UpkeepDialog(onDismiss = { editing = false })
     val reveal = rememberEditReveal()
     val lock = LocalDriveLock.current
-    val now = System.currentTimeMillis()
-    val dues = remember(state) { state.statuses(now) }
+    // Once an hour: a unit left on overnight otherwise keeps yesterday's "due in N days".
+    val now = rememberWallClock(3_600_000L).longValue
+    // Counted from today's date as far as it is known (UnitClock): a clock still at 2025 after a start said nothing was due.
+    val context = LocalContext.current
+    val dues = remember(state, now) { state.statuses(UnitClock.now(context)) }
     val first = dues.firstOrNull { it.stage != UpkeepStage.UNKNOWN }
     val odo = state.odometer
     val u = LocalUnits.current
@@ -1195,7 +1201,7 @@ private fun fuelPricesFace(): WidgetFace {
             }
         ), "€/L")
     if (nearby.ranked.isEmpty()) return idleFace(icon, title, fuelNoneText(), "€/L")
-    val best = nearby.ranked.first()
+    val best = nearby.ranked.minBy { it.price }
     // A new route only after the held step, as on the standard card: "Guidance to X", Cancel, three seconds.
     val pending = LocalPendingAction.current
     fun goTo(station: FuelStation) = pending.arm(context.getString(R.string.phone_guidance_to, station.name.ifBlank { station.town })) {

@@ -3,6 +3,7 @@ package com.openauto.dash
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -261,7 +262,8 @@ internal object DashDesigner {
             val detector = SilenceDetector()
             while (isActive) {
                 delay(100)
-                when (detector.feed(r.amplitude(), System.currentTimeMillis())) {
+                // A clock GPS cannot set: a jump mid-recording ended it at once, or never.
+                when (detector.feed(r.amplitude(), SystemClock.elapsedRealtime())) {
                     SilenceDetector.Verdict.LISTEN -> Unit
                     SilenceDetector.Verdict.DONE -> return@launch send(app)
                     SilenceDetector.Verdict.NOTHING_HEARD -> {

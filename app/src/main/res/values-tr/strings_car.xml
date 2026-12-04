@@ -169,6 +169,7 @@
     <!-- Spoken by CarCare, in the mechanic's language -->
     <string name="car_say_cold_revs">Motor hâlâ soğuk. Birkaç dakika daha %1$d devrin altında tutun.</string>
     <string name="car_say_clutch_hold">Aracı gazla değil frenle tutun. Bu şanzımanın debriyajını aşındırır.</string>
+    <string name="car_say_lights_on">Farlar hâlâ açık.</string>
     <string name="car_say_filter">Son %1$d sürüşünüz kısaydı. Fırsat bulunca, partikül filtresi kendini temizleyebilsin diye saatte 60 kilometrenin üzerinde 15 ila 20 dakika sürün.</string>
     <string name="car_say_filter_regen">Partikül filtresi kendini temizliyor. Mümkünse yaklaşık 10 dakika daha sabit hızda sürmeye devam edin.</string>
     <string name="car_say_filter_regen_standing">Partikül filtresi hâlâ temizleniyor. Mümkünse motoru kapatmadan önce birkaç dakika daha sürün.</string>
@@ -296,6 +297,9 @@
     <string name="car3d_whole_car">Tüm araç</string>
     <string name="car3d_drag_hint">Aracı döndürmek için sürükleyin</string>
     <string name="car3d_details">Detaylar</string>
+    <string name="car3d_kind">3D araç durumu</string>
+    <string name="car3d_kind_blurb">Aracınız 3D olarak, sorunları üzerinde</string>
+    <string name="car3d_tile_no_model">Aracınızı burada görmek için %1$s bölümünden 3D modelli bir araç paketi ekleyin.</string>
     <string name="mycar_view_back">arka</string>
     <string name="mycar_view_front">ön</string>
     <string name="mycar_ends_hint">Arkanın ve önün kesilmiş fotoğrafları: Araç sorunları kutucuğu bozuk bir lambayı bunların üzerinde gösterir</string>

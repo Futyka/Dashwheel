@@ -180,4 +180,13 @@ class LeadTrackerTest {
         assertEquals(60f, asCar!!.distanceM, 0.5f)
         assertNull("the drop from 83 to 60 m is the kind, not a closing vehicle", asCar.closingMps)
     }
+
+    @Test
+    fun aDoubtfulBoxAsWideAsTheDetectorsLookIsNoVehicleAhead() {
+        val band = RoadBand(horizonY = 0.5f, bonnetY = 0.95f)
+        val road = Box(0.13f, 0.58f, 0.87f, 0.78f)
+        assertNull(LeadTracker().update(listOf(Detection(road, VehicleKind.CAR, 0.24f, id = 1)), LaneState(), band, 0.5f, 0))
+        // Sure of it, it is a lorry across the road.
+        assertNotNull(LeadTracker().update(listOf(Detection(road, VehicleKind.TRUCK, 0.7f, id = 1)), LaneState(), band, 0.5f, 0))
+    }
 }

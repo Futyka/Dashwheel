@@ -5,7 +5,7 @@
     <string name="fuel_kind_blurb">Cheapest stations nearby, tap to navigate</string>
     <string name="fuel_title">FUEL NEARBY</string>
     <string name="fuel_loading">Looking for stations…</string>
-    <string name="fuel_none">No station selling this fuel within %1$d km. Prices cover France, and Germany with a Tankerkönig key.</string>
+    <string name="fuel_none">No station selling this fuel within %1$d km. Prices cover France, Spain, and Germany with a Tankerkönig key.</string>
     <string name="fuel_error">Prices unavailable right now</string>
     <string name="fuel_cheapest">Cheapest %1$s</string>
     <string name="fuel_navigate">tap to navigate</string>
@@ -14,4 +14,6 @@
         <item quantity="one">%1$d station within %2$d km</item>
         <item quantity="other">%1$d stations within %2$d km</item>
     </plurals>
+    <string name="fuel_nearest_first">Fuel stations nearest first</string>
+    <string name="fuel_nearest_first_detail">The fuel prices tile lists the stations by distance instead of by price</string>
 </resources>

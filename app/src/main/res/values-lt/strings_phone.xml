@@ -5,12 +5,21 @@
     <string name="phone_from_phone">Iš jūsų telefono</string>
     <string name="phone_status_connected">Prijungta prie %1$s</string>
     <string name="phone_status_connected_detail">Jo pranešimai ir žinutės rodomi Pranešimų valdiklyje.</string>
-    <string name="phone_status_searching">Ieškoma jūsų telefono per Wi-Fi</string>
-    <string name="phone_status_searching_detail">Įjunkite telefono interneto prieigos tašką ir prijunkite prie jo šią magnetolą; Dashwheel Companion padarys likusį darbą.</string>
+    <string name="phone_status_searching">Ieškoma jūsų telefono</string>
+    <string name="phone_status_searching_detail">Susiekite telefoną su šia magnetola per Bluetooth arba prijunkite magnetolą prie telefono prieigos taško; Dashwheel Companion padarys likusį darbą.</string>
+    <string name="phone_status_searching_bluetooth_detail">Susiekite telefoną su šia magnetola per Bluetooth; Dashwheel Companion padarys likusį darbą.</string>
+    <string name="phone_status_searching_wifi_detail">Įjunkite telefono interneto prieigos tašką ir prijunkite prie jo šią magnetolą; Dashwheel Companion padarys likusį darbą.</string>
     <string name="phone_status_unpaired">Nesusietas joks telefonas</string>
     <string name="phone_status_unpaired_detail">Susiekite telefoną, kad matytumėte jo žinutes čia ir galėtumėte į jas atsakyti.</string>
     <string name="phone_pair">Susieti telefoną</string>
     <string name="phone_pair_detail">Rodo kodą, kurį reikia nuskaityti su Dashwheel Companion</string>
+    <string name="phone_carrier">Jungtis per</string>
+    <string name="phone_carrier_auto">Automatiškai</string>
+    <string name="phone_carrier_bluetooth">Bluetooth</string>
+    <string name="phone_carrier_wifi">Prieigos taškas</string>
+    <string name="phone_carrier_auto_detail">Pirmiausia Bluetooth, telefono prieigos taškas, jei per Bluetooth nieko nerasta</string>
+    <string name="phone_carrier_bluetooth_detail">Prieigos taško nereikia, bet dideli siuntimai, pvz., automobilio vaizdas, lėtesni</string>
+    <string name="phone_carrier_wifi_detail">Greičiau, bet telefono prieigos taškas turi būti įjungtas</string>
     <string name="phone_gps">Naudoti telefono GPS</string>
     <string name="phone_gps_detail">Kai telefonas susietas, jo GPS pakeičia šio įrenginio GPS: daugiau palydovų, padėtis per kelias sekundes</string>
     <string name="phone_unit_notifs">Įrenginio pranešimai</string>
@@ -26,7 +35,9 @@
     <string name="phone_forget_body">Jo žinutės ir skambučiai čia nebebus rodomi. Norint susieti iš naujo, reikės naujo kodo.</string>
     <string name="phone_pair_title">Susieti telefoną</string>
     <string name="phone_pair_step1">1. Įdiekite Dashwheel Companion telefone: nuskaitykite šį kodą jo kamera.</string>
-    <string name="phone_pair_step2">2. Įjunkite telefono Wi-Fi prieigos tašką ir prijunkite prie jo šią magnetolą.</string>
+    <string name="phone_pair_step2">2. Susiekite telefoną su šia magnetola per Bluetooth arba prijunkite šią magnetolą prie telefono Wi-Fi prieigos taško.</string>
+    <string name="phone_pair_step2_bluetooth">2. Susiekite telefoną su šia magnetola per Bluetooth.</string>
+    <string name="phone_pair_step2_wifi">2. Įjunkite telefono Wi-Fi prieigos tašką ir prijunkite prie jo šią magnetolą.</string>
     <string name="phone_pair_step3">3. Programoje palieskite Susieti automobilį ir nuskaitykite šį kodą.</string>
     <string name="phone_pair_waiting">Laukiama telefono…</string>
     <string name="phone_pair_done">Susieta su %1$s</string>
@@ -79,4 +90,5 @@
     <string name="phone_keypad_call">Skambinti</string>
     <string name="phone_keypad_delete">Ištrinti paskutinį skaitmenį</string>
     <string name="phone_unit_app">Įrenginio telefono programa</string>
+    <string name="phone_pair_typed">Nėra kameros? Įveskite šį kodą programoje</string>
 </resources>

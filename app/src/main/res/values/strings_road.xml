@@ -15,6 +15,8 @@
     <string name="road_warn_lane_right">Mind the right line</string>
     <string name="road_warn_close">Too close</string>
     <string name="road_warn_moved_off">Traffic is moving</string>
+    <string name="road_warn_green">Green light</string>
     <string name="road_say_close">Keep your distance</string>
     <string name="road_say_moved_off">The traffic is moving</string>
+    <string name="road_say_green">The light is green</string>
 </resources>

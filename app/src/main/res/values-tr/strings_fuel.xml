@@ -5,7 +5,7 @@
     <string name="fuel_kind_blurb">Yakındaki en ucuz istasyonlar, yol tarifi için dokunun</string>
     <string name="fuel_title">YAKINDAKİ YAKIT</string>
     <string name="fuel_loading">İstasyonlar aranıyor…</string>
-    <string name="fuel_none">%1$d km içinde bu yakıtı satan istasyon yok. Fiyatlar Fransa\'yı, Tankerkönig anahtarıyla Almanya\'yı kapsar.</string>
+    <string name="fuel_none">%1$d km içinde bu yakıtı satan istasyon yok. Fiyatlar Fransa\'yı, İspanya\'yı ve Tankerkönig anahtarıyla Almanya\'yı kapsar.</string>
     <string name="fuel_error">Fiyatlar şu an alınamıyor</string>
     <string name="fuel_cheapest">En ucuz %1$s</string>
     <string name="fuel_navigate">yol tarifi için dokunun</string>
@@ -14,4 +14,6 @@
         <item quantity="one">%2$d km içinde %1$d istasyon</item>
         <item quantity="other">%2$d km içinde %1$d istasyon</item>
     </plurals>
+    <string name="fuel_nearest_first">Önce en yakın istasyonlar</string>
+    <string name="fuel_nearest_first_detail">Yakıt fiyatları kutucuğu istasyonları fiyata göre değil mesafeye göre sıralar</string>
 </resources>

@@ -169,6 +169,7 @@
     <!-- Spoken by CarCare, in the mechanic's language -->
     <string name="car_say_cold_revs">O motor ainda está frio. Mantenha-o abaixo das %1$d rotações durante mais alguns minutos.</string>
     <string name="car_say_clutch_hold">Segure o carro com o travão, não com o acelerador. Isso gasta a embraiagem desta caixa.</string>
+    <string name="car_say_lights_on">As luzes ainda estão ligadas.</string>
     <string name="car_say_filter">As suas últimas %1$d viagens foram curtas. Quando puder, conduza 15 a 20 minutos acima de 60 quilómetros por hora para o filtro de partículas se limpar.</string>
     <string name="car_say_filter_regen">O filtro de partículas está a limpar-se. Se puder, continue a conduzir mais uns 10 minutos a velocidade constante.</string>
     <string name="car_say_filter_regen_standing">O filtro de partículas ainda está a limpar-se. Se puder, conduza mais alguns minutos antes de desligar o motor.</string>
@@ -298,6 +299,9 @@
     <string name="car3d_whole_car">Carro inteiro</string>
     <string name="car3d_drag_hint">Arraste para girar o carro</string>
     <string name="car3d_details">Detalhes</string>
+    <string name="car3d_kind">Estado do carro 3D</string>
+    <string name="car3d_kind_blurb">O seu carro em 3D com os seus problemas</string>
+    <string name="car3d_tile_no_model">Adicione um pacote de carro com modelo 3D em %1$s para ver o seu carro aqui.</string>
     <string name="mycar_view_back">traseira</string>
     <string name="mycar_view_front">frente</string>
     <string name="mycar_ends_hint">Fotos da traseira e da frente, recortadas: o mosaico Problemas do carro mostra nelas uma lâmpada fundida</string>

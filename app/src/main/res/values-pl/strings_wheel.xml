@@ -37,6 +37,8 @@
     <string name="wheel_action_toggle_split">Podzielony ekran wł. / wył.</string>
     <string name="wheel_action_screenshot">Zrzut ekranu</string>
     <string name="wheel_action_play_pause">Odtwórz/pauza</string>
+    <string name="wheel_action_play">Odtwórz</string>
+    <string name="wheel_action_pause">Pauza</string>
     <string name="wheel_action_next">Następny utwór</string>
     <string name="wheel_action_previous">Poprzedni utwór</string>
     <string name="wheel_action_volume_up">Głośniej</string>
@@ -133,4 +135,12 @@
     <string name="wheel_monitor_no_root">Bez roota pojawiają się tu tylko klawisze Androida i własne przyciski radia. Surowe wejście i dziennik wymagają roota.</string>
     <string name="wheel_log_match_label">Wiersz dziennika zawiera</string>
     <string name="wheel_log_hint">Działa za każdym razem, gdy dziennik radia pokaże wiersz z tym tekstem. Skróć go do części, która nazywa przycisk.</string>
+    <string name="wheel_unit_muted">Wyciszenie wł.</string>
+    <string name="wheel_unit_unmuted">Wyciszenie wył.</string>
+    <string name="wheel_action_stop_audio">Zatrzymaj muzykę / radio</string>
+    <string name="wheel_action_fast_forward">Przewiń do przodu</string>
+    <string name="wheel_action_rewind">Przewiń do tyłu</string>
+    <string name="wheel_action_screen_off">Wyłącz ekran</string>
+    <string name="wheel_action_brightness_up">Jaśniejszy ekran</string>
+    <string name="wheel_action_brightness_down">Ciemniejszy ekran</string>
 </resources>

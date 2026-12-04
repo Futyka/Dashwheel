@@ -7,6 +7,7 @@
     <string name="dash_add">Dodaj</string>
     <string name="dash_selected">Wybrano</string>
     <string name="dash_dismiss">Odrzuć</string>
+    <string name="dash_safe_mode">Tryb awaryjny. Mapy, auto 3D i widżety Androida wyłączone po dwóch nieudanych startach.</string>
     <string name="dash_got_it">Rozumiem</string>
 
     <!-- Top bar -->
@@ -123,6 +124,10 @@
     <string name="dash_theme_sporty_desc">Czerwony sportowy kokpit</string>
     <string name="dash_theme_floating">Pływający</string>
     <string name="dash_theme_floating_desc">Bez tła kafelków: widżety i ikony leżą na tle</string>
+    <string name="dash_theme_open">Otwarty</string>
+    <string name="dash_theme_open_desc">Każdy widżet bez tła i bez ramki, wprost na tle</string>
+    <string name="dash_theme_heads_up">Head-up</string>
+    <string name="dash_theme_heads_up_desc">Mapa wypełnia ekran, a każdy widżet leży na niej bez panelu, jak wyświetlacz na przedniej szybie. Muzyka staje się płytą.</string>
     <string name="dash_theme_orbit">Orbita</string>
     <string name="dash_theme_orbit_desc">Wszystko okrągłe: kręcąca się płyta, wskaźniki pierścieniowe, bąbelki</string>
     <string name="dash_theme_cockpit">Kokpit</string>
@@ -164,9 +169,15 @@
     <string name="dash_effects_none_hint">Kryjące karty, proste cyfry, bez poświaty: czytelny w pełnym słońcu</string>
     <string name="dash_effects_reduced_hint">Łagodniejsza poświata, szkło zostaje</string>
     <string name="dash_effects_full_hint">Każdy motyw z pełną poświatą i szkłem</string>
+    <string name="dash_motion_driving">Animacje podczas jazdy</string>
+    <string name="dash_motion_driving_detail">Animacje wyglądu działają także w czasie jazdy; inaczej się zatrzymują</string>
     <string name="dash_bar_title">Dolny pasek</string>
     <string name="dash_bar_auto_hide">Automatycznie ukrywaj pasek</string>
     <string name="dash_bar_auto_hide_detail">Chowa się, gdy nie jest używany, zostawiając pulpitom więcej miejsca</string>
+    <string name="dash_bar_nav_keys">Wstecz i Ostatnie aplikacje</string>
+    <string name="dash_bar_nav_keys_detail">Dwa dodatkowe przyciski na końcach paska, dla ekranu bez takich klawiszy</string>
+    <string name="dash_bar_page_name">Nazwa pulpitu</string>
+    <string name="dash_bar_page_name_detail">Na pasku i przy przejściu na inny pulpit</string>
     <string name="dash_bar_hide_after">Ukryj po %1$d s</string>
     <string name="dash_bar_hide_now">Ukryj od razu</string>
     <string name="dash_bar_swipe_up_detail">Gdy jest ukryty, przesuń w górę od dolnej krawędzi, aby go przywrócić</string>

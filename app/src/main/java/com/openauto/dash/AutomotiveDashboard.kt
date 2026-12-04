@@ -5,6 +5,7 @@ package com.openauto.dash
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -86,6 +88,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -149,6 +152,7 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     LaunchedEffect(Unit) { DashThemeStore.modeAsked.collect { themeMode = it } }
     var effects by remember { mutableStateOf(DashThemeStore.loadEffects(context)) }
     var barAutoHide by remember { mutableStateOf(DashThemeStore.loadBarAutoHide(context)) }
+    var motionWhileDriving by remember { mutableStateOf(DashThemeStore.loadMotionWhileDriving(context)) }
     var barHideSeconds by remember { mutableIntStateOf(DashThemeStore.loadBarHideSeconds(context)) }
     // Navigation (Settings, Display): the side rail in the bar's place, and tabs in it instead of swiping.
     var railChoice by remember { mutableStateOf(DashThemeStore.loadRail(context)) }
@@ -168,6 +172,8 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
         onArrangeHome = { if (skinLayout(themeMode) != null) lookLayoutAsk = themeMode },
         onAppearance = { appearance = it; DashThemeStore.saveAppearance(context, it) },
         onEffects = { effects = it; DashThemeStore.saveEffects(context, it) },
+        motionWhileDriving = motionWhileDriving,
+        onMotionWhileDriving = { motionWhileDriving = it; DashThemeStore.saveMotionWhileDriving(context, it) },
         barAutoHide = barAutoHide, barHideSeconds = barHideSeconds,
         onBarAutoHide = { barAutoHide = it; DashThemeStore.saveBarAutoHide(context, it) },
         onBarHideSeconds = { barHideSeconds = it; DashThemeStore.saveBarHideSeconds(context, it) },
@@ -208,7 +214,7 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     // DashboardUiState.kt. Read through local delegates of the same names.
     val ui = remember {
         DashboardUiState(
-            settingsTab = if (ScreenShape.settingsWanted()) SettingsTab.HEAD_UNIT else null,
+            settingsTab = if (ScreenShape.settingsWanted()) SettingsTab.LOOK else null,
             setupDone = SetupStore.isDone(context),
             setupPillOff = SetupStore.pillOff(context),
         )
@@ -268,7 +274,7 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     }
     // Over an app, the tab on screen, as a page.
     var tabPage by remember { mutableIntStateOf(barTabs.firstOrNull()?.page ?: 0) }
-    // The other arrangement's window apps, cached (see windowAppsEverywhere); null = read again.
+    // The other arrangement's window apps, cached (see windowAppsEverywhere); null until first asked for.
     var otherLayoutWindows by remember { mutableStateOf<Set<String>?>(null) }
     // Snapshots for Undo while arranging (newest last, capped): the pages and
     // the dashboards' names and places, so moving or removing a dashboard is
@@ -420,7 +426,7 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     LaunchedEffect(wantedMoment, dismissedMoment) {
         val target = wantedMoment?.takeIf { it != dismissedMoment }
         while (target != shownMoment && (
-                System.currentTimeMillis() - lastTouch[0] < MOMENT_TOUCH_QUIET_MS ||
+                SystemClock.elapsedRealtime() - lastTouch[0] < MOMENT_TOUCH_QUIET_MS ||
                     editing || showTemplates || fillPage != null || showMoments || ui.fullScreenSheet
                 )
         ) delay(500)
@@ -599,6 +605,8 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     val driveLock = remember(moving) { DriveLockState(moving) { lockNoticeAt = System.currentTimeMillis() } }
     LaunchedEffect(moving) {
         if (moving) ui.closeForDriving() else ui.resumeAfterDriving()
+        // The share sheet too; a code the phone sent is kept, and opens it again once parked.
+        if (moving) shareOpen = false
     }
     // The tour comes up by itself once the first setup has closed, parked, and
     // so has whatever a bar button opened in the setup's place.
@@ -683,7 +691,7 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     /**
      * Window apps of every page, in both arrangements (a tile in the other layout
      * still owns its window). The other arrangement is read from storage once and
-     * kept until it can change (a layout switch or a template), not on every swipe.
+     * kept: it cannot change while this dashboard lives (a turn of the screen builds a new one), so not on every swipe.
      */
     fun windowAppsEverywhere(): Set<String> {
         val other = otherLayoutWindows ?: tileWindowApps(DashboardStore.peek(context, otherVariant()).orEmpty())
@@ -695,29 +703,35 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     // tile is not on the new page; waiting for the old page to be disposed left
     // a strip of the window visible for a few seconds after the swipe. They are
     // parked aside, still running, so a navigation or a song goes on.
-    LaunchedEffect(currentPage, pages, layout) {
+    fun insideApps(items: List<DashboardItem>) = items.mapNotNullTo(HashSet()) {
+        when {
+            it is DashboardItem.BuiltinWidget && it.kind == BuiltinKind.MAPS_INSIDE -> EmbeddedApp.MAPS_PACKAGE
+            it is DashboardItem.AppWindow && it.runsInside(insideAllowed) -> it.packageName
+            else -> null
+        }
+    }
+    // The apps in windows and inside tiles, page by page: what the two effects
+    // below act on. Keyed on this rather than on the pages, because a nudge, a
+    // zoom step or an Undo while arranging changes neither, and each one cost a
+    // privileged window listing and a parse of the other arrangement.
+    val appsPlaced = remember(pages, layout, insideAllowed) { pages.map { windowApps(it) to insideApps(it) } }
+    LaunchedEffect(currentPage, appsPlaced) {
         PipAnchor.placedPackages.value = windowAppsEverywhere()
-        PipAnchor.stashAllExcept(context, windowApps(pages.getOrNull(currentPage).orEmpty()))
+        PipAnchor.stashAllExcept(context, appsPlaced.getOrNull(currentPage)?.first.orEmpty())
     }
     // An app inside a tile runs until the last tile showing it goes, in either
     // arrangement; then its display is closed and the app with it (EmbeddedApp).
     // One the arrangement on screen shows in a window instead (Maps docked
     // beside the pages) is let go, so that window can have it.
-    LaunchedEffect(pages, layout, tabsMode, mapApp) {
+    LaunchedEffect(appsPlaced, tabsMode, mapApp) {
         // A look at the other arrangement, not a load: loading it marked its
         // kinds as the placed ones in the add sheet and swapped its unknown
         // tiles into this arrangement's next save.
         val other = withContext(Dispatchers.IO) { DashboardStore.peek(context, otherVariant()).orEmpty() }
-        fun insideApps(items: List<DashboardItem>) = items.mapNotNullTo(HashSet()) {
-            when {
-                it is DashboardItem.BuiltinWidget && it.kind == BuiltinKind.MAPS_INSIDE -> EmbeddedApp.MAPS_PACKAGE
-                it is DashboardItem.AppWindow && it.runsInside(insideAllowed) -> it.packageName
-                else -> null
-            }
-        }
-        val here = pages.flatten()
-        EmbeddedApp.tilePages = buildMap { pages.forEachIndexed { page, items -> insideApps(items).forEach { putIfAbsent(it, page) } } }
-        val inside = EmbeddedApp.keptInside(insideApps(here), insideApps(other), windowApps(here)).toHashSet()
+        EmbeddedApp.tilePages = buildMap { appsPlaced.forEachIndexed { page, (_, inside) -> inside.forEach { putIfAbsent(it, page) } } }
+        val insideHere = appsPlaced.flatMapTo(HashSet()) { it.second }
+        val windowsHere = appsPlaced.flatMapTo(HashSet()) { it.first }
+        val inside = EmbeddedApp.keptInside(insideHere, insideApps(other), windowsHere).toHashSet()
         // The app under Canvas runs as long as it is there.
         if (tabsMode) mapApp?.let { inside += it }
         EmbeddedApp.releaseUnless(inside)
@@ -740,14 +754,15 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     // platform signing, so priv-app status buys nothing: the install is now
     // only offered from the system dialog (Build icon), never run unasked.
 
-    /** Replaces one page, remembering the previous layout for Undo, and persists. */
-    fun mutatePage(page: Int, transform: (List<DashboardItem>) -> List<DashboardItem>) {
+    /** Replaces one page, remembering the previous layout for Undo, and persists. False when nothing changed: no Undo step was made. */
+    fun mutatePage(page: Int, transform: (List<DashboardItem>) -> List<DashboardItem>): Boolean {
         val before = pages
         val after = before.mapIndexed { i, list -> if (i == page) transform(list) else list }
-        if (after == before) return
+        if (after == before) return false
         history = (history + Snapshot(before, barTabsState.value)).takeLast(MAX_UNDO)
         pages = after
         DashboardStore.save(context, pages, variant())
+        return true
     }
 
     /** Adds at the first free cell; returns the new tile's index, or -1 when the page is full. */
@@ -895,12 +910,13 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     /** The old name of [removeDashboard], kept for its callers. */
     fun removeCrossDashboard(page: Int) = removeDashboard(page)
 
-    /** Replaces every page at once (a template); one Undo step brings them all back. */
-    fun mutateAll(after: List<List<DashboardItem>>) {
-        if (after == pages) return
+    /** Replaces every page at once (a template); one Undo step brings them all back. False when nothing changed: no Undo step was made. */
+    fun mutateAll(after: List<List<DashboardItem>>): Boolean {
+        if (after == pages) return false
         history = (history + Snapshot(pages, barTabsState.value)).takeLast(MAX_UNDO)
         pages = after
         DashboardStore.save(context, pages, variant())
+        return true
     }
 
     val screenConfig = LocalConfiguration.current
@@ -954,10 +970,11 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
         val named = targets.fold(barTabsState.value) { tabs, p ->
             CanvasTabs.named(tabs, p, choice.template.pages[p]?.preset?.takeIf { p != DashboardStore.CENTER })
         }
-        mutateAll(pages.mapIndexed { p, old -> if (p in targets) built[p] else old })
+        // The same tiles as before make no Undo step: offering Undo then took back an older change.
+        val changed = mutateAll(pages.mapIndexed { p, old -> if (p in targets) built[p] else old })
         CanvasTabs.saveTabs(CanvasTabs.keyFor(variant()), named)
         releaseMapsAnchorIfGone()
-        return true
+        return changed
     }
 
     /**
@@ -1030,6 +1047,7 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
         CarCare.setContext(context)
         Maintenance.setContext(context)
         DriveLog.start(context)
+        InAppNav.resume(context)
         FuelLog.start(context)
         SinceFill.start(context)
         FuelUsed.start(context)
@@ -1250,9 +1268,14 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
             closeSheets()
             switchLayout(next)
         },
+        // The apps button opens the drawer and, tapped again, closes it.
         onApps = {
-            closeSheets()
-            showAllApps = true
+            if (showAllApps) {
+                showAllApps = false
+            } else {
+                closeSheets()
+                showAllApps = true
+            }
         },
         onConnectObd = onConnectObd,
         onSplit = {
@@ -1328,14 +1351,19 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     // A parked window's cover sits in the bottom-right corner; the bar stops
     // short of it so its ⋮ button stays reachable.
     val coverShowing by ParkedCover.showing.collectAsState()
+    // The long press below is set up once and lives on: it reads the lock of now, not the one from when the bar first appeared.
+    val lockedNow by rememberUpdatedState(moving)
     val launcherBar: @Composable (@Composable () -> Unit) -> Unit = { bar ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(end = if (coverShowing) (ParkedCover.WIDTH_DP + 4).dp else 0.dp)
                 // A long press beside the bar's buttons opens the bar's own settings (BarSettingsSheet).
-                .pointerInput(Unit) { detectTapGestures(onLongPress = { whenParked { barSettings = true } }) }
                 .pointerInput(Unit) {
+                    detectTapGestures(onLongPress = { if (lockedNow) lockNoticeAt = System.currentTimeMillis() else barSettings = true })
+                }
+                // Keyed on the pagers and the cross: a dashboard added or taken away makes new ones, and the old ones scroll nothing.
+                .pointerInput(cross, pagerState, columnState) {
                     var dragged = 0f
                     val threshold = 48.dp.toPx()
                     detectHorizontalDragGestures(
@@ -1421,7 +1449,7 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
     CompositionLocalProvider(
         LocalViewConfiguration provides carTouch,
         LocalDriveLock provides driveLock,
-        LocalCarMoving provides carMoving,
+        LocalCarMoving provides (carMoving && !motionWhileDriving),
         LocalDashboards provides Dashboards(barTabs, tabbed = tabsShown),
         LocalDashBar provides barModel
     ) {
@@ -1432,7 +1460,8 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
                 awaitPointerEventScope {
                     while (true) {
                         awaitPointerEvent(PointerEventPass.Initial)
-                        lastTouch[0] = System.currentTimeMillis()
+                        // A clock GPS cannot set back: a jump would hold every moment off, or let one through under a finger.
+                        lastTouch[0] = SystemClock.elapsedRealtime()
                     }
                 }
             }
@@ -1712,9 +1741,11 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
             if (lockNoticeAt > 0L) {
                 DriveLockChip(modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
             }
+            PagePosition.load(context)
+            val pageNamed by PagePosition.named.collectAsState()
             FadingPageIndicator(
                 // Home alone has no cross to show.
-                shown = pageIndicatorShown && !editing && (cross.row.size > 1 || cross.column.size > 1),
+                shown = pageNamed && pageIndicatorShown && !editing && (cross.row.size > 1 || cross.column.size > 1),
                 page = pageIndicatorFor,
                 cross = cross,
                 wayHome = wayHomeShown,
@@ -2035,9 +2066,13 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
                 // As a template does: the Android widgets of the page it replaces are let go.
                 pages.getOrNull(page).orEmpty().filterIsInstance<DashboardItem.SystemWidget>()
                     .forEach { WidgetHostHolder.retire(context, it.appWidgetId) }
-                mutatePage(page) { items }
+                // The same tiles as before make no Undo step: offering Undo then took back an older change.
+                val changed = mutatePage(page) { items }
                 look?.let { l ->
-                    themeState.onMode(l.mode)
+                    // The look's mode alone, not the Home it was drawn around: the share
+                    // brings its own, just put on the page (onMode would replace it a frame later).
+                    themeMode = l.mode
+                    DashThemeStore.save(context, l.mode)
                     themeState.onAppearance(l.appearance)
                     themeState.onEffects(l.effects)
                     l.rail?.let { themeState.onRail(it) }
@@ -2047,7 +2082,7 @@ fun AutomotiveDashboard(inSplitMode: Boolean = false) {
                 }
                 shareOpen = false
                 DashShare.taken()
-                templateUndo = context.getString(R.string.templates_applied, shareName)
+                if (changed) templateUndo = context.getString(R.string.templates_applied, shareName)
             },
             onDismiss = { shareOpen = false; DashShare.taken() }
         )
@@ -2475,7 +2510,32 @@ private fun FadingPageIndicator(shown: Boolean, page: Int, cross: ShownCross, wa
         label = "pageIndicator"
     )
     if (fade > 0f) {
-        PageIndicator(page, cross, modifier = modifier.graphicsLayer { alpha = fade }, wayHome = wayHome)
+        // A docked app window is drawn above the dashboard: the indicator moves aside
+        // into the stretch the windows leave clear rather than show under one.
+        val view = LocalView.current
+        val windows by PipAnchor.dockedAreas.collectAsState(emptyList())
+        var at by remember { mutableStateOf<ScreenRect?>(null) }
+        val dx = at?.let { r ->
+            val origin = IntArray(2).also { view.getLocationOnScreen(it) }
+            val area = ScreenRect(origin[0], origin[1], origin[0] + view.width, origin[1] + view.height)
+            WindowListing.clearCentreX(r, area, windows)?.minus((r.left + r.right) / 2)
+        } ?: 0
+        PageIndicator(
+            page, cross,
+            modifier = modifier
+                .onGloballyPositioned { coords ->
+                    val b = coords.boundsInRoot()
+                    val origin = IntArray(2).also { view.getLocationOnScreen(it) }
+                    val r = ScreenRect(
+                        (b.left + origin[0]).roundToInt(), (b.top + origin[1]).roundToInt(),
+                        (b.right + origin[0]).roundToInt(), (b.bottom + origin[1]).roundToInt()
+                    )
+                    if (r != at) at = r
+                }
+                .offset { IntOffset(dx, 0) }
+                .graphicsLayer { alpha = fade },
+            wayHome = wayHome
+        )
     }
 }
 

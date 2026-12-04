@@ -157,12 +157,20 @@ internal fun canvasGlass(shape: Shape = GlassShape): Modifier {
 internal fun CanvasBackdrop(modifier: Modifier) {
     val bg = DashColors.Background
     Box(modifier = modifier.background(bg)) {
-        if (isEmulator) StreetGridStandIn(Modifier.fillMaxSize()) else MapLibrePanel(Modifier.fillMaxSize(), wallpaper = true)
+        if (!gpuOk) StreetGridStandIn(Modifier.fillMaxSize()) else MapLibrePanel(Modifier.fillMaxSize(), wallpaper = true)
         Spacer(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(0f to bg, 0.2f to bg.copy(alpha = 0.8f), 0.45f to bg.copy(alpha = 0f))
             )
         )
+        // Heads-up has no panels to read against: the foot of the map fades too, under the music and the bar.
+        if (headsUpLook()) {
+            Spacer(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(0.55f to bg.copy(alpha = 0f), 0.8f to bg.copy(alpha = 0.7f), 1f to bg.copy(alpha = 0.92f))
+                )
+            )
+        }
     }
 }
 
@@ -416,6 +424,7 @@ private fun CanvasCar(env: SkinTileEnv) {
 private fun CanvasRange(env: SkinTileEnv) {
     val fuel = rememberFuel() ?: return StandardSkinnedTile(DashboardItem.BuiltinWidget(BuiltinKind.RANGE), env)
     val low = fuel.percent <= 10
+    val units = LocalUnits.current
     Column(modifier = Modifier.fillMaxSize().then(canvasGlass()).padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.LocalGasStation, contentDescription = null, tint = DashColors.TextSecondary, modifier = Modifier.size(18.dp))
@@ -423,7 +432,6 @@ private fun CanvasRange(env: SkinTileEnv) {
             Label(stringResource(R.string.car_status_range))
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            val units = LocalUnits.current
             // The unit is measured first: the number takes what is left, shrinking before it clips.
             Num(units.distance(fuel.rangeKm).toString(), 48f, if (low) DashColors.Warning else DashColors.TextPrimary, Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(6.dp))
@@ -432,7 +440,8 @@ private fun CanvasRange(env: SkinTileEnv) {
         Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(DashColors.CardHi)) {
             Box(Modifier.fillMaxWidth((fuel.percent / 100f).coerceIn(0f, 1f)).fillMaxHeight().clip(CircleShape).background(if (low) DashColors.Warning else DashColors.TextPrimary))
         }
-        Label(String.format(Locale.getDefault(), "%s%d %% · %.1f L", if (fuel.percentEstimated) "≈ " else "", fuel.percent, fuel.liters))
+        // The tank in the driver's volume (gallons under mpg), as the range is in theirs.
+        Label((if (fuel.percentEstimated) "≈ " else "") + "${fuel.percent} % · ${units.volumeText(fuel.liters)}")
     }
 }
 
@@ -447,7 +456,6 @@ private fun CanvasMedia(env: SkinTileEnv) {
     val access = env.hasMediaAccess
     val context = env.context
     val hasTrack = ms.hasMedia && ms.title.isNotBlank()
-    val fraction = if (access) rememberMediaFraction(ms, env.mediaController) else 0f
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // An island, not a slab: at most [ISLAND_HEIGHT] tall, at the foot of its tile.
         val h = min(maxHeight, ISLAND_HEIGHT)
@@ -497,10 +505,17 @@ private fun CanvasMedia(env: SkinTileEnv) {
         }
         if (access && ms.durationMs > 0L) {
             // The progress: a hairline along the foot, inside the rounded ends.
-            Box(Modifier.align(Alignment.BottomStart).padding(start = radius, end = radius, bottom = 3.dp).fillMaxWidth().height(3.dp)) {
-                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(DashColors.Accent))
-            }
+            MediaHairline(ms, env.mediaController, Modifier.align(Alignment.BottomStart).padding(start = radius, end = radius, bottom = 3.dp).fillMaxWidth().height(3.dp))
         }
+    }
+}
+
+/** The track's progress as a line. The position is read here, so its tick (twice a second) recomposes the line and not the island. */
+@Composable
+private fun MediaHairline(ms: MediaState, controller: CarMediaController, modifier: Modifier) {
+    val fraction = rememberMediaFraction(ms, controller)
+    Box(modifier) {
+        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(DashColors.Accent))
     }
 }
 
@@ -547,7 +562,8 @@ private fun CanvasWeather() {
     val weather = rememberWeather()
     val time = rememberTimeFormat()
     val units = LocalUnits.current
-    val now = System.currentTimeMillis()
+    // A clock that ticks: "rain from" turns into "rain until" when the rain starts, not at the next refresh.
+    val now = rememberWallClock(60_000L).longValue
     Column(modifier = Modifier.fillMaxSize().then(canvasGlass()).padding(20.dp), verticalArrangement = Arrangement.Center) {
         if (weather == null) {
             // Say why, as the other looks do: "--°" alone reads as broken.
@@ -605,7 +621,8 @@ private fun CanvasJourney(env: SkinTileEnv) {
     fun hm(ms: Long) = timeFmt.format(Date(ms))
 
     UseLocationFeed()
-    val location by LocationFeed.location.collectAsState()
+    // To 1/20 degree: the sunset is placed to five minutes, and every fix (one a second) recomposed the strip.
+    val location by rememberLocationCell(20)
     val weather = rememberWeather()
     val care by CarCare.state.collectAsState()
     val fuel = rememberFuelToDest()

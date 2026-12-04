@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LongState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -114,12 +115,14 @@ private const val REV_BLOCKS = 14
 internal fun MsDriverDisplay(env: SkinTileEnv) {
     val speed = rememberSpeedKmh()
     val gear = rememberGear()
+    // The reading changes with every rev sample: the tile follows the gear alone, the revs are read where they show.
+    val gearNow by remember(gear) { derivedStateOf { gear.value.gear } }
     val vs = rememberVsUsual()
     val idle = env.obdConnection.isIdle
     val obd = env.obdConnection == ObdConnectionState.CONNECTED
     val canConnect = speed == null && idle && !env.editing
     val profile by CarProfileStore.profile.collectAsState()
-    val redline = profile.redlineRpm ?: 4_500
+    val redline = profile.redlineRpm?.takeIf { it > 0 } ?: DEFAULT_REDLINE_RPM
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -133,13 +136,13 @@ internal fun MsDriverDisplay(env: SkinTileEnv) {
         val tall = h > w * 1.15f
         if (tall) {
             Column(Modifier.fillMaxSize().padding(pad)) {
-                LcdGear(gear.value.gear, Modifier.fillMaxWidth().weight(0.44f))
+                LcdGear(gearNow, Modifier.fillMaxWidth().weight(0.44f))
                 Spacer(Modifier.height(pad))
                 SpeedBlock(speed, obd, gear, redline, vs, idle, Modifier.fillMaxWidth().weight(0.56f))
             }
         } else {
             Row(Modifier.fillMaxSize().padding(pad)) {
-                LcdGear(gear.value.gear, Modifier.fillMaxHeight().width((w - pad * 2) * 0.42f))
+                LcdGear(gearNow, Modifier.fillMaxHeight().width((w - pad * 2) * 0.42f))
                 Spacer(Modifier.width(pad))
                 SpeedBlock(speed, obd, gear, redline, vs, idle, Modifier.weight(1f).fillMaxHeight())
             }
@@ -270,11 +273,11 @@ private fun SpeedBlock(speed: Int?, obd: Boolean, gear: State<GearReading>, redl
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                         MsText(stringResource(R.string.skin_motorsport_rpm_caps), msCaps(fixedSp(capsSp)))
                         Spacer(Modifier.weight(1f))
-                        val rpm = gear.value.rpm
-                        MsText(rpm?.toString() ?: "----", msHero(fixedSp(capsSp * 1.45f), if (rpm != null) DashColors.TextPrimary else DashColors.Muted))
+                        RevsReadout(gear, capsSp * 1.45f)
                     }
                     Spacer(Modifier.height(6.dp))
-                    val redFrom = ((redline * 0.78f) / redline * REV_BLOCKS).roundToInt().coerceIn(1, REV_BLOCKS)
+                    // The last blocks past 78 % of the red line are red (the red line itself ends the bar).
+                    val redFrom = (0.78f * REV_BLOCKS).roundToInt().coerceIn(1, REV_BLOCKS)
                     val lit = remember(gear, redline) {
                         { gear.value.rpm?.let { (it.toFloat() / redline * REV_BLOCKS).toInt().coerceIn(0, REV_BLOCKS) } ?: 0 }
                     }
@@ -284,6 +287,13 @@ private fun SpeedBlock(speed: Int?, obd: Boolean, gear: State<GearReading>, redl
             if (showVs) VsUsualBox(vs, Modifier.fillMaxWidth().height(vsH.dp))
         }
     }
+}
+
+/** The revs in figures, following the reading in its own scope: the rest of the tile is not composed again for them. */
+@Composable
+private fun RevsReadout(gear: State<GearReading>, sizeDp: Float) {
+    val rpm = gear.value.rpm
+    MsText(rpm?.toString() ?: "----", msHero(fixedSp(sizeDp), if (rpm != null) DashColors.TextPrimary else DashColors.Muted))
 }
 
 /** "VS USUAL" over the gap in minutes: green when this drive is quicker, plain when slower. */
@@ -417,7 +427,8 @@ internal fun MsTelemetry(env: SkinTileEnv) {
     val batt = stringResource(R.string.skin_motorsport_batt_caps)
     val air = stringResource(R.string.skin_motorsport_air_caps)
     val load = stringResource(R.string.skin_motorsport_load_caps)
-    val coolantC = g.coolantTempC?.takeIf { it > 0 }
+    // A gauge the car does not answer is null already: 0 °C and below are readings (a frosty start).
+    val coolantC = g.coolantTempC
     val voltage = g.voltage?.takeIf { it > 0.0 }
     val coolant = coolantC?.let { "${units.temp(it)}°" }
     val volts = voltage?.let { String.format(Locale.getDefault(), "%.1f V", it) }
@@ -694,22 +705,35 @@ private object MsTrack {
  * The route under way as a race: when it started, the time it was planned to
  * take, the most distance (or time) left seen, and when each sector was done.
  */
-private class MsRace(val startedAt: Long, val plannedMs: Long?) {
+private class MsRace(var startedAt: Long, var plannedMs: Long?) {
     var maxLeft = 0f
     val ends = LongArray(3)
+
+    /** A new route under the same guidance: the race starts over. */
+    fun restart(now: Long, planned: Long?) {
+        startedAt = now
+        plannedMs = planned
+        maxLeft = 0f
+        ends.fill(0L)
+    }
 }
 
 /** The race for the route on now and how far along it the car is, 0..1. */
 @Composable
 private fun rememberRace(nav: NavState): Pair<MsRace, Float> {
-    val race = remember(nav.active, nav.packageName) {
-        MsRace(System.currentTimeMillis(), etaMinutes(nav.eta)?.let { it * 60_000L })
+    // Keyed on the destination handed off too, and started over when what is left grows by a
+    // third (a new destination picked inside the navigation app): the old route's start, plan
+    // and sectors otherwise judged the new one. Times are differences: a clock GPS cannot set.
+    val handed by NavHandoff.handedOff.collectAsState()
+    val race = remember(nav.active, nav.packageName, handed?.at) {
+        MsRace(SystemClock.elapsedRealtime(), etaMinutes(nav.eta)?.let { it * 60_000L })
     }
     val left = kmLeft(nav.eta) ?: etaMinutes(nav.eta)?.toFloat()
     val progress = remember(race, left) {
+        if (left != null && race.maxLeft > 0f && left > race.maxLeft * 1.3f) race.restart(SystemClock.elapsedRealtime(), etaMinutes(nav.eta)?.let { it * 60_000L })
         if (left != null) race.maxLeft = max(race.maxLeft, left)
         val p = if (left == null || race.maxLeft <= 0f) 0f else (1f - left / race.maxLeft).coerceIn(0f, 1f)
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         for (i in 0 until 3) if (race.ends[i] == 0L && p >= MsTrack.ends[i] - 0.001f) race.ends[i] = now
         p
     }
@@ -1512,7 +1536,7 @@ internal fun MsPitBoard(item: DashboardItem, env: SkinTileEnv) {
                 if (low) {
                     MsText(stringResource(R.string.skin_motorsport_box_box_caps), msCaps(fixedSp(footSp), DashColors.Warning, FontWeight.ExtraBold))
                 } else {
-                    val litres = String.format(Locale.getDefault(), "%.0f L", fuel.liters)
+                    val litres = units.volumeText(fuel.liters)
                     MsText("$litres$DOT${units.economyText(fuel.avgUse)}", msBody(fixedSp(footSp), DashColors.TextSecondary))
                 }
             }

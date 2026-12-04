@@ -15,6 +15,8 @@ import com.openauto.dash.link.DISPLAY_PROTOCOL
 import com.openauto.dash.link.DISPLAY_SERVICE_TYPE
 import com.openauto.dash.link.DisplayCommand
 import com.openauto.dash.link.DisplayHello
+import com.openauto.dash.link.DisplayReport
+import com.openauto.dash.link.DisplayReportAsk
 import com.openauto.dash.link.DisplayStats
 import com.openauto.dash.link.DisplayTime
 import com.openauto.dash.link.VideoAck
@@ -31,6 +33,7 @@ import com.openauto.dash.link.SecureChannel
 import com.openauto.dash.link.StoredPairing
 import com.openauto.dash.link.UnknownPairingException
 import com.openauto.dash.link.VideoPacket
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -91,6 +94,8 @@ object DisplayLink {
     private const val KEY_DISPLAYS = "displays"
     private const val KEY_LAST_ADDRESS = "last_address"
     private const val CONNECT_TIMEOUT_MS = 2_000
+    /** A Pi 3 reads its journal and makes a JPEG in a second or two. */
+    private const val REPORT_WAIT_MS = 10_000L
     /** The Pi's own address on a cable straight to it: its eth0 hands out 10.47.0.x (tools/pi/install.sh). */
     const val WIRED_DISPLAY = "10.47.0.1"
     /** A link on Wi-Fi checks this often whether the cable to the display works, to move onto it. */
@@ -116,6 +121,8 @@ object DisplayLink {
     private const val SEND_STALL_MS = 3_000L
     /** One dial at the known addresses: cheap, and the display is found soon after its Wi-Fi joins. */
     private const val RETRY_MS = 2_000L
+    /** A display that never answers (none in the car today) slows the dials down to this; a drop or a network change starts over. */
+    private const val RETRY_MAX_MS = 30_000L
     /** Messages waiting to go (a mode, the words, the readings): never behind the video, see [control]. */
     private const val CONTROL_QUEUE = 64
     /** Video frames queue here, a few at most ([VIDEO_BACKLOG]); the rest are dropped (see [sendVideo]). */
@@ -193,7 +200,8 @@ object DisplayLink {
     private val announced = ConcurrentHashMap.newKeySet<String>()
     /** The address a display's beacon came from last. */
     @Volatile private var heardAt: String? = null
-    private var lastProbeAt = 0L
+    /** When the hotspot was last scanned (elapsed realtime). */
+    private var lastProbeAt = Long.MIN_VALUE / 2
     private var wifiLock: WifiManager.WifiLock? = null
 
     val connected: Boolean get() = _state.value is DisplayLinkState.Connected
@@ -258,6 +266,15 @@ object DisplayLink {
         refreshIdleState()
     }
 
+    @Volatile private var reportWanted: CompletableDeferred<DisplayReport>? = null
+
+    /** The display's own report for the driver's problem report; null when none is linked or it didn't answer (an older card). */
+    suspend fun askReport(): DisplayReport? {
+        val wanted = CompletableDeferred<DisplayReport>().also { reportWanted = it }
+        if (!send(DisplayReportAsk)) return null
+        return withTimeoutOrNull(REPORT_WAIT_MS) { wanted.await() }
+    }
+
     /** Sends to the connected display; false when none is connected or the queue is full. */
     fun send(message: LinkMessage): Boolean {
         val current = session ?: return false
@@ -293,27 +310,38 @@ object DisplayLink {
 
     private suspend fun run(context: Context) {
         var last = wake.value
+        // Rounds in a row where no display linked.
+        var misses = 0
         while (scope.isActive) {
             val displays = _displays.value
+            var linked = false
             if (displays.isNotEmpty()) {
                 val tried = mutableSetOf<String>()
                 for (address in quickAddresses(context)) {
                     if (!tried.add(address)) continue
-                    if (dialAt(context, address, displays)) break
+                    if (dialAt(context, address, displays)) { linked = true; break }
                 }
-                if (session == null && System.currentTimeMillis() - lastProbeAt > PROBE_EVERY_MS) {
-                    lastProbeAt = System.currentTimeMillis()
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (session == null && now - lastProbeAt > PROBE_EVERY_MS) {
+                    lastProbeAt = now
                     for (address in probe(context)) {
                         if (!tried.add(address)) continue
-                        if (dialAt(context, address, displays)) break
+                        if (dialAt(context, address, displays)) { linked = true; break }
                     }
                 }
             }
+            // A link that just ended is dialled again at once; one that never comes, less and less often.
+            misses = if (linked) 0 else misses + 1
             refreshIdleState()
-            withTimeoutOrNull(RETRY_MS) { wake.first { it != last } }
+            // A network change or a display's beacon: look again at once, and quickly.
+            if (withTimeoutOrNull(retryDelay(misses)) { wake.first { it != last } } != null) misses = 0
             last = wake.value
         }
     }
+
+    /** Waits between dials: 2 s, then doubling while no display answers, up to [RETRY_MAX_MS]. */
+    internal fun retryDelay(misses: Int): Long =
+        if (misses <= 1) RETRY_MS else (RETRY_MS shl (misses - 1).coerceAtMost(4)).coerceAtMost(RETRY_MAX_MS)
 
     /**
      * The Pi on the cable when this unit has an address from it, then where its beacon was
@@ -395,6 +423,7 @@ object DisplayLink {
                 val (stuckIn, since) = sending ?: continue
                 if (stuckIn === link && android.os.SystemClock.elapsedRealtime() - since > SEND_STALL_MS) {
                     note("display link stalled: a send took over ${SEND_STALL_MS / 1000} s")
+                    DebugLog.note(context, "second screen link stalled: a send took over ${SEND_STALL_MS / 1000} s")
                     link.close()
                     break
                 }
@@ -411,6 +440,7 @@ object DisplayLink {
                 if (!portOpen(wired, context.getSystemService(ConnectivityManager::class.java)?.let(::linkedNetworks).orEmpty())) continue
                 movedToCableAt = now
                 note("the display answers on the cable: moving the link onto it")
+                DebugLog.note(context, "second screen answers on the cable: moving the link onto it")
                 link.close()
                 break
             }
@@ -437,6 +467,7 @@ object DisplayLink {
                     }
                     is DisplayCommand -> if (message.action == DisplayCommand.Action.KEYFRAME_PLEASE) _keyFrameRequests.tryEmit(Unit)
                     is DisplayStats -> _stats.value = message
+                    is DisplayReport -> reportWanted?.complete(message)
                     is VideoAck -> window.acked(message.ptsUs)
                     Ping -> send(Pong)
                     else -> Unit
@@ -444,6 +475,7 @@ object DisplayLink {
             }
         } catch (e: IOException) {
             note("display link ended: ${e.message.orEmpty()}")
+            DebugLog.note(context, "second screen link ended over $address: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
         } finally {
             pinger.cancel()
             watchdog.cancel()
@@ -637,11 +669,14 @@ object DisplayLink {
     private fun holdWifi(context: Context, hold: Boolean) {
         if (hold) {
             if (wifiLock == null) {
+                // Low latency only exists from Android 10: asked for on Android 9, the lock was refused and none was held.
+                @Suppress("DEPRECATION")
+                val mode = if (android.os.Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
                 wifiLock = runCatching {
                     context.getSystemService(WifiManager::class.java)
-                        ?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "dashwheel:display")
+                        ?.createWifiLock(mode, "dashwheel:display")
                         ?.apply { setReferenceCounted(false); acquire() }
-                }.getOrNull()
+                }.onFailure { Log.w(TAG, "no Wi-Fi lock", it) }.getOrNull()
             }
         } else {
             runCatching { wifiLock?.release() }

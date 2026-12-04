@@ -107,23 +107,28 @@ internal object KeyBroadcastSource : KeySource {
     private val _listening = MutableStateFlow(false)
     override val listening: StateFlow<Boolean> = _listening
     private var onKey: ((UnitKeyPress) -> Unit)? = null
+    private var app: Context? = null
 
     override fun start(context: Context, onKey: (UnitKeyPress) -> Unit) {
         if (this.onKey != null) return
         this.onKey = onKey
         val filter = IntentFilter().apply { KeyBroadcasts.ACTIONS.forEach(::addAction) }
-        ContextCompat.registerReceiver(context.applicationContext, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        app = context.applicationContext.also { ContextCompat.registerReceiver(it, receiver, filter, ContextCompat.RECEIVER_EXPORTED) }
         _listening.value = true
     }
 
     override fun stop() {
         onKey = null
+        // Left registered, the next start would register a second one and hear each key twice.
+        app?.let { runCatching { it.unregisterReceiver(receiver) } }
+        app = null
         _listening.value = false
     }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val extras = intent.extras?.let { b -> b.keySet().associateWith { @Suppress("DEPRECATION") b.get(it) } }.orEmpty()
+            // Guarded: a vendor's own Parcelable in the extras throws on unparcelling.
+            val extras = runCatching { intent.extras?.let { b -> b.keySet().associateWith { @Suppress("DEPRECATION") b.get(it) } } }.getOrNull().orEmpty()
             val key = KeyBroadcasts.decode(intent.action, extras) ?: return
             if (key.down) UnitPlatform.markUsed(Cap.UNIT_KEYS)
             Log.d(TAG, "${key.vendor} key ${key.code} ${if (key.down) "down" else "up"}")

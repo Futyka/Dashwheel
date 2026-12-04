@@ -5,12 +5,21 @@
     <string name="phone_from_phone">С вашего телефона</string>
     <string name="phone_status_connected">Подключено к %1$s</string>
     <string name="phone_status_connected_detail">Его уведомления и сообщения показываются в виджете «Уведомления».</string>
-    <string name="phone_status_searching">Поиск телефона по Wi-Fi</string>
-    <string name="phone_status_searching_detail">Включите точку доступа на телефоне и подключите к ней магнитолу; остальное сделает Dashwheel Companion.</string>
+    <string name="phone_status_searching">Поиск телефона</string>
+    <string name="phone_status_searching_detail">Сопрягите телефон с этой магнитолой по Bluetooth или подключите магнитолу к его точке доступа; остальное сделает Dashwheel Companion.</string>
+    <string name="phone_status_searching_bluetooth_detail">Сопрягите телефон с этой магнитолой по Bluetooth; остальное сделает Dashwheel Companion.</string>
+    <string name="phone_status_searching_wifi_detail">Включите точку доступа на телефоне и подключите к ней магнитолу; остальное сделает Dashwheel Companion.</string>
     <string name="phone_status_unpaired">Телефон не сопряжён</string>
     <string name="phone_status_unpaired_detail">Сопрягите телефон, чтобы видеть здесь его сообщения и отвечать на них.</string>
     <string name="phone_pair">Сопрячь телефон</string>
     <string name="phone_pair_detail">Показывает код для сканирования в Dashwheel Companion</string>
+    <string name="phone_carrier">Подключение через</string>
+    <string name="phone_carrier_auto">Автоматически</string>
+    <string name="phone_carrier_bluetooth">Bluetooth</string>
+    <string name="phone_carrier_wifi">Точка доступа</string>
+    <string name="phone_carrier_auto_detail">Сначала Bluetooth, точка доступа телефона, если по Bluetooth никого нет</string>
+    <string name="phone_carrier_bluetooth_detail">Точка доступа не нужна, но большие передачи, например изображение машины, идут медленнее</string>
+    <string name="phone_carrier_wifi_detail">Быстрее, но точка доступа телефона должна быть включена</string>
     <string name="phone_gps">GPS телефона</string>
     <string name="phone_gps_detail">Когда телефон подключён, его GPS заменяет GPS магнитолы: больше спутников, местоположение за секунды</string>
     <string name="phone_unit_notifs">Уведомления магнитолы</string>
@@ -26,7 +35,9 @@
     <string name="phone_forget_body">Его сообщения и звонки перестанут показываться здесь. Для нового сопряжения нужен новый код.</string>
     <string name="phone_pair_title">Сопряжение телефона</string>
     <string name="phone_pair_step1">1. Установите Dashwheel Companion на телефон: отсканируйте этот код его камерой.</string>
-    <string name="phone_pair_step2">2. Включите точку доступа Wi-Fi на телефоне и подключите к ней магнитолу.</string>
+    <string name="phone_pair_step2">2. Сопрягите телефон с этой магнитолой по Bluetooth или подключите магнитолу к точке доступа Wi-Fi телефона.</string>
+    <string name="phone_pair_step2_bluetooth">2. Сопрягите телефон с этой магнитолой по Bluetooth.</string>
+    <string name="phone_pair_step2_wifi">2. Включите точку доступа Wi-Fi на телефоне и подключите к ней магнитолу.</string>
     <string name="phone_pair_step3">3. В приложении нажмите «Сопрячь автомобиль» и отсканируйте этот код.</string>
     <string name="phone_pair_waiting">Ожидание телефона…</string>
     <string name="phone_pair_done">Сопряжено с %1$s</string>
@@ -79,4 +90,5 @@
     <string name="phone_keypad_call">Позвонить</string>
     <string name="phone_keypad_delete">Удалить последнюю цифру</string>
     <string name="phone_unit_app">Приложение телефона устройства</string>
+    <string name="phone_pair_typed">Нет камеры? Введите этот код в приложении</string>
 </resources>

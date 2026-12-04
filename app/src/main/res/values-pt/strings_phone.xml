@@ -4,12 +4,21 @@
     <string name="phone_from_phone">Do seu telefone</string>
     <string name="phone_status_connected">Ligado a %1$s</string>
     <string name="phone_status_connected_detail">As notificações e mensagens aparecem no widget Notificações.</string>
-    <string name="phone_status_searching">À procura do telefone no Wi-Fi</string>
-    <string name="phone_status_searching_detail">Ative o hotspot do telefone e ligue este autorrádio; o Dashwheel Companheiro trata do resto.</string>
+    <string name="phone_status_searching">À procura do telefone</string>
+    <string name="phone_status_searching_detail">Emparelhe o telefone com este autorrádio por Bluetooth, ou ligue este autorrádio ao hotspot dele; o Dashwheel Companheiro trata do resto.</string>
+    <string name="phone_status_searching_bluetooth_detail">Emparelhe o telefone com este autorrádio por Bluetooth; o Dashwheel Companheiro trata do resto.</string>
+    <string name="phone_status_searching_wifi_detail">Ative o hotspot do telefone e ligue este autorrádio; o Dashwheel Companheiro trata do resto.</string>
     <string name="phone_status_unpaired">Nenhum telefone associado</string>
     <string name="phone_status_unpaired_detail">Associe o telefone para ver aqui as mensagens e responder.</string>
     <string name="phone_pair">Associar um telefone</string>
     <string name="phone_pair_detail">Mostra o código a ler com o Dashwheel Companheiro</string>
+    <string name="phone_carrier">Ligar por</string>
+    <string name="phone_carrier_auto">Automático</string>
+    <string name="phone_carrier_bluetooth">Bluetooth</string>
+    <string name="phone_carrier_wifi">Hotspot</string>
+    <string name="phone_carrier_auto_detail">Primeiro Bluetooth, o hotspot do telefone se o Bluetooth não encontrar ninguém</string>
+    <string name="phone_carrier_bluetooth_detail">Sem hotspot, mas envios grandes como a imagem do carro são mais lentos</string>
+    <string name="phone_carrier_wifi_detail">Mais rápido, mas o hotspot do telefone tem de estar ligado</string>
     <string name="phone_gps">Usar o GPS do telemóvel</string>
     <string name="phone_gps_detail">Com o telemóvel ligado, o seu GPS substitui o da unidade: mais satélites, posição em segundos</string>
     <string name="phone_unit_notifs">Notificações da unidade</string>
@@ -25,7 +34,9 @@
     <string name="phone_forget_body">As mensagens e chamadas deixam de aparecer aqui. Para voltar a associar é preciso um novo código.</string>
     <string name="phone_pair_title">Associar um telefone</string>
     <string name="phone_pair_step1">1. Instale o Dashwheel Companheiro no telefone: leia este código com a câmara.</string>
-    <string name="phone_pair_step2">2. Ative o hotspot Wi-Fi do telefone e ligue este autorrádio.</string>
+    <string name="phone_pair_step2">2. Emparelhe o telefone com este autorrádio por Bluetooth, ou ligue este autorrádio ao hotspot Wi-Fi do telefone.</string>
+    <string name="phone_pair_step2_bluetooth">2. Emparelhe o telefone com este autorrádio por Bluetooth.</string>
+    <string name="phone_pair_step2_wifi">2. Ative o hotspot Wi-Fi do telefone e ligue este autorrádio.</string>
     <string name="phone_pair_step3">3. Na app, toque em Associar um carro e leia este código.</string>
     <string name="phone_pair_waiting">À espera do telefone…</string>
     <string name="phone_pair_done">Associado a %1$s</string>
@@ -76,4 +87,5 @@
     <string name="phone_keypad_call">Ligar</string>
     <string name="phone_keypad_delete">Apagar o último algarismo</string>
     <string name="phone_unit_app">App de telefone da unidade</string>
+    <string name="phone_pair_typed">Sem câmara? Escreva este código na app</string>
 </resources>

@@ -1422,6 +1422,9 @@ private fun VolumeKnob(f: WidgetFace, look: FaceLook, m: FaceMetrics) = Split(f,
     }
 }
 
+/** The level meter's column heights, built once rather than on each step of its bounce. */
+private val LEVEL_PATTERN = floatArrayOf(0.5f, 0.8f, 0.95f, 0.7f, 0.6f, 0.85f, 0.9f, 0.65f, 0.5f, 0.72f, 0.8f, 0.55f, 0.42f, 0.6f, 0.46f, 0.3f)
+
 @Composable
 private fun LevelMeter(f: WidgetFace, look: FaceLook, m: FaceMetrics) {
     // The bounce runs only while something plays with the volume up; otherwise
@@ -1436,8 +1439,7 @@ private fun LevelMeter(f: WidgetFace, look: FaceLook, m: FaceMetrics) {
         Vb(196f, 76f) {
             val fr = frac(f.fraction)
             val t = loop?.value ?: 0f
-            val pattern = listOf(0.5f, 0.8f, 0.95f, 0.7f, 0.6f, 0.85f, 0.9f, 0.65f, 0.5f, 0.72f, 0.8f, 0.55f, 0.42f, 0.6f, 0.46f, 0.3f)
-            pattern.forEachIndexed { c, p ->
+            LEVEL_PATTERN.forEachIndexed { c, p ->
                 // A gentle bounce so the meter looks alive; silent when the volume is off.
                 val wobble = if (fr > 0f) 0.85f + 0.15f * sin((t * 2f * PI.toFloat()) + c * 0.9f) else 0f
                 val on = (p * (0.3f + 0.7f * fr) * wobble * 10).roundToInt()

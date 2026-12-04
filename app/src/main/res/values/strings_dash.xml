@@ -7,6 +7,7 @@
     <string name="dash_add">Add</string>
     <string name="dash_selected">Selected</string>
     <string name="dash_dismiss">Dismiss</string>
+    <string name="dash_safe_mode">Safe mode. Maps, the 3D car and Android widgets are off after two failed starts.</string>
     <string name="dash_got_it">Got it</string>
 
     <!-- Top bar -->
@@ -114,9 +115,15 @@
     <string name="dash_effects_none_hint">Opaque cards, plain numerals, no glow: reads in full sun</string>
     <string name="dash_effects_reduced_hint">Softer glow, glass kept</string>
     <string name="dash_effects_full_hint">Every theme with all its glow and glass</string>
+    <string name="dash_motion_driving">Motion while driving</string>
+    <string name="dash_motion_driving_detail">Keeps the look animated while the car moves, instead of holding it still</string>
     <string name="dash_bar_title">Bottom bar</string>
     <string name="dash_bar_auto_hide">Auto-hide the bar</string>
     <string name="dash_bar_auto_hide_detail">Slides away when unused, for more room on the dashboards</string>
+    <string name="dash_bar_nav_keys">Back and Recent apps</string>
+    <string name="dash_bar_nav_keys_detail">Two more buttons at the ends of the bar, for a screen with no such keys</string>
+    <string name="dash_bar_page_name">Dashboard name</string>
+    <string name="dash_bar_page_name_detail">In the bar and when you swipe to another dashboard</string>
     <string name="dash_bar_hide_after">Hide after %1$d s</string>
     <string name="dash_bar_hide_now">Hide right away</string>
     <string name="dash_bar_swipe_up_detail">When it is hidden, swipe up from the bottom edge to bring it back</string>
@@ -146,6 +153,10 @@
     <string name="dash_theme_sporty_desc">Red performance cockpit</string>
     <string name="dash_theme_floating">Floating</string>
     <string name="dash_theme_floating_desc">No tile backgrounds: widgets and icons sit on the backdrop</string>
+    <string name="dash_theme_open">Open</string>
+    <string name="dash_theme_open_desc">Every widget redrawn with no background and no border, straight on the backdrop</string>
+    <string name="dash_theme_heads_up">Heads-up</string>
+    <string name="dash_theme_heads_up_desc">The map fills the screen and every widget lies on it with no panel, like a display in the windscreen. Music turns into a disc.</string>
     <string name="dash_theme_orbit">Orbit</string>
     <string name="dash_theme_orbit_desc">Everything round: a spinning record, ring gauges, bubbles</string>
     <string name="dash_theme_cockpit">Cockpit</string>

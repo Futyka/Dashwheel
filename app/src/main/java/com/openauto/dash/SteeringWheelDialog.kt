@@ -60,6 +60,7 @@ import com.openauto.dash.unit.fyt.FytKeys
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.openauto.unitproto.UnitFamily
 
 /*
  * The steering wheel button map (SteeringWheelStore.kt), from Settings,
@@ -204,7 +205,8 @@ private fun WheelMap(buttons: List<WheelButton>, onOpen: (String) -> Unit, onAdd
     UnitKeysStatus()
     // The CAN stream is read through root: where there is none, there is
     // nothing to report about it (see PrivilegedShell).
-    if (shellAccess().root) CanStatus()
+    // The MCU stream CanStatus watches only exists on QF units.
+    if (shellAccess().root && UnitPlatform.adapter.family == UnitFamily.QF) CanStatus()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         ZoneCard(WheelZone.LEFT, buttons, onOpen, Modifier.weight(1f))
         ZoneCard(WheelZone.RIGHT, buttons, onOpen, Modifier.weight(1f))
@@ -451,7 +453,7 @@ private fun WheelButtonDetail(button: WheelButton, onPickAction: () -> Unit, onP
         )
     }
     val key = button.key
-    if (key != null && key.keyCode >= HeadUnitKeys.FIRST_VENDOR_KEY) {
+    if (key != null && key.keyCode >= HeadUnitKeys.FIRST_VENDOR_KEY && !button.unitIgnores) {
         Text(stringResource(R.string.wheel_unit_also_acts), color = DashColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
     }
     if (SteeringWheelStore.canSilence(key)) {
@@ -552,13 +554,8 @@ private fun assignmentSummary(assignment: WheelAssignment): String = when (assig
  */
 @Composable
 private fun AccessibilityReminder() {
-    var accessibilityOn by remember { mutableStateOf(SplitLauncher.isSystemSplitAvailable()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1_000)
-            accessibilityOn = SplitLauncher.isSystemSplitAvailable()
-        }
-    }
+    // The service says itself when it is bound: no poll of the system settings every second.
+    val accessibilityOn by SplitAccessibilityService.connected.collectAsState()
     if (!accessibilityOn) AccessibilityHint(stringResource(R.string.wheel_accessibility_anywhere))
 }
 
@@ -580,14 +577,8 @@ private fun WheelActionPicker(
             modifier = Modifier.padding(bottom = 8.dp)
         )
         AddChoiceRow(icon = Icons.Filled.Apps, label = stringResource(R.string.wheel_choose_app), onClick = onPickApp)
-        // Not observable: re-read so the hint goes away on coming back from system settings.
-        var accessibilityOn by remember { mutableStateOf(SplitLauncher.isSystemSplitAvailable()) }
-        LaunchedEffect(Unit) {
-            while (true) {
-                delay(1_000)
-                accessibilityOn = SplitLauncher.isSystemSplitAvailable()
-            }
-        }
+        // The service says itself when it is bound, so the hint goes away on coming back from system settings.
+        val accessibilityOn by SplitAccessibilityService.connected.collectAsState()
         WheelActionGroup.entries.forEach { group ->
             Spacer(Modifier.height(8.dp))
             SettingsSection(stringResource(group.labelRes))
@@ -667,7 +658,8 @@ private fun AccessibilityHint(text: String) {
  */
 @Composable
 private fun CanStatus() {
-    val entries by McuReader.entries.collectAsState()
+    // Another family's bus (FYT) counts: its values are read without the MCU log.
+    val entries by McuReader.monitorEntries.collectAsState()
     var waited by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(4_000)

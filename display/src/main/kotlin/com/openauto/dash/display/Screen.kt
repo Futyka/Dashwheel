@@ -39,10 +39,11 @@ class Screen(
         it.upsideDown = Rotation.upsideDown
         // The map's tiles, when the card names where they come from: a tile that arrives redraws the picture.
         val agent = "dashwheel-display/" + (Screen::class.java.`package`?.implementationVersion ?: "dev") + " (+https://github.com/deviloufr-ai/Dashwheel)"
-        it.tiles = config.tileUrl?.let { url -> TileCache(File(config.tileCache, "day"), url, config.mapZoom, agent, onLoaded = ::redraw) }
-        it.nightTiles = config.tileUrlNight?.let { url -> TileCache(File(config.tileCache, "night"), url, config.mapZoom, agent, onLoaded = ::redraw) }
+        val readOnly = ReadOnlyCard.active
+        it.tiles = config.tileUrl?.let { url -> TileCache(tileFolder(config, "day", readOnly), url, config.mapZoom, agent, onLoaded = ::redraw) }
+        it.nightTiles = config.tileUrlNight?.let { url -> TileCache(tileFolder(config, "night", readOnly), url, config.mapZoom, agent, onLoaded = ::redraw) }
         // The buildings' heights, for the tilted map.
-        it.buildings = config.buildingsUrl?.let { url -> BuildingCache(File(config.tileCache, "buildings"), url, agent, onLoaded = ::redraw) }
+        it.buildings = config.buildingsUrl?.let { url -> BuildingCache(tileFolder(config, "buildings", readOnly), url, agent, onLoaded = ::redraw) }
     }
     // The last drawn picture stays up while the decoder starts (see ConsoleFrameBuffer).
     private val video = VideoSink(start = { showOnConsole(painter.image); stopFrames(); startVideo() }, requestKeyFrame = requestKeyFrame)
@@ -196,6 +197,10 @@ class Screen(
 
     fun takeVideoStats() = video.takeStats()
 
+    /** The picture this side drew, as it is on the screen; null while the head unit's video is up, which only the display hardware holds. */
+    @Synchronized
+    fun drawnPicture(): java.awt.image.BufferedImage? = if (showing == Showing.VIDEO && !videoLost) null else painter.image
+
     @Synchronized
     fun stop() {
         video.stop()
@@ -307,17 +312,17 @@ class Screen(
             val name = config.name
             val clock = clock12
             when (showing) {
-                Showing.VIDEO -> if (videoLost) ({ painter.paintIdle(name, Words.noSignal, now, null, clock) }) else return
+                Showing.VIDEO -> if (videoLost) ({ painter.paintIdle(name, Words.noSignal, now, null, clock, mayReuse = tick) }) else return
                 Showing.IDLE -> {
                     val offer = pairing.offer.toUri().takeIf { pairingShown }
                     val text = status()
-                    ({ painter.paintIdle(name, text, now, offer, clock) })
+                    ({ painter.paintIdle(name, text, now, offer, clock, mayReuse = tick) })
                 }
                 Showing.DATA -> {
                     val lost = signalLost
                     val state = cluster?.takeIf { !lost }
                     val text = if (lost) Words.noSignal else status()
-                    if (state != null) ({ painter.paintCluster(state, now, mayReuse = tick) }) else ({ painter.paintIdle(name, text, now, null, clock) })
+                    if (state != null) ({ painter.paintCluster(state, now, mayReuse = tick) }) else ({ painter.paintIdle(name, text, now, null, clock, mayReuse = tick) })
                 }
             }
         }
@@ -355,6 +360,15 @@ class Screen(
     }
 
     companion object {
+        /**
+         * Where the fetched tiles of [kind] are kept on the card, or null for in memory only:
+         * on a read-only card the usual folder is memory already (the overlay), and the card's
+         * allowance of 20 000 files a kind was then the board's own memory filling up over a
+         * long drive. A folder the driver named (a USB stick) is used as it is.
+         */
+        internal fun tileFolder(config: DisplayConfig, kind: String, readOnlyCard: Boolean): File? =
+            if (readOnlyCard && config.tileCache == DisplayConfig.DEFAULT_TILE_CACHE) null else File(config.tileCache, kind)
+
         /** The head unit sends its readings every 5 s at least: two missed and they are old. */
         const val DATA_SILENT_MS = 12_000L
         /** With a still picture only its ping is heard, every 15 s: one missed. */

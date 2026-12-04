@@ -730,7 +730,8 @@ private fun LqTelemetry(env: SkinTileEnv) {
                     g.voltage?.let { items += Triple(stringResource(R.string.liquid_battery), String.format(Locale.getDefault(), "%.1f V", it), it !in BATTERY_OK_V) }
                     g.engineLoadPct?.let { items += Triple(stringResource(R.string.liquid_load), "$it %", false) }
                     g.coolantTempC?.let { items += Triple(stringResource(R.string.liquid_coolant), "${units.temp(it)}°", it >= COOLANT_WARNING_C) }
-                    val fits = (innerW.value / (size * 4.2f)).toInt().coerceIn(1, items.size)
+                    // Linked but nothing answered yet (the moment after the link opens): no readings, and an empty range to coerce into threw.
+                    val fits = (innerW.value / (size * 4.2f)).toInt().coerceIn(1, items.size.coerceAtLeast(1))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items.take(fits).forEach { (label, value, warn) -> LqReading(label, value, warn, size, Modifier.weight(1f)) }
                     }
@@ -809,7 +810,8 @@ private fun LqRangeCard(fuel: FuelInfo, editing: Boolean) {
             )
             if (showLine) {
                 LqLine(
-                    String.format(Locale.getDefault(), "%s%.0f L$DOT%d %%", if (fuel.percentEstimated) "≈ " else "", fuel.liters, fuel.percent),
+                    // In the driver's volume (gallons under mpg), as the range above is in theirs.
+                    (if (fuel.percentEstimated) "≈ " else "") + units.volumeText(fuel.liters) + DOT + "${fuel.percent} %",
                     lqText(16f, lqSoft)
                 )
             }

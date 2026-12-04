@@ -37,6 +37,8 @@
     <string name="wheel_action_toggle_split">Разделённый экран вкл. / выкл.</string>
     <string name="wheel_action_screenshot">Снимок экрана</string>
     <string name="wheel_action_play_pause">Пуск/пауза</string>
+    <string name="wheel_action_play">Пуск</string>
+    <string name="wheel_action_pause">Пауза</string>
     <string name="wheel_action_next">Следующий трек</string>
     <string name="wheel_action_previous">Предыдущий трек</string>
     <string name="wheel_action_volume_up">Громче</string>
@@ -133,4 +135,12 @@
     <string name="wheel_monitor_no_root">Без root здесь видны только клавиши Android и собственные кнопки магнитолы. Сырой ввод и журнал требуют root.</string>
     <string name="wheel_log_match_label">Строка журнала содержит</string>
     <string name="wheel_log_hint">Срабатывает каждый раз, когда в журнале магнитолы появляется строка с этим текстом. Сократите его до части, которая называет кнопку.</string>
+    <string name="wheel_unit_muted">Без звука: вкл.</string>
+    <string name="wheel_unit_unmuted">Без звука: выкл.</string>
+    <string name="wheel_action_stop_audio">Остановить музыку / радио</string>
+    <string name="wheel_action_fast_forward">Перемотка вперёд</string>
+    <string name="wheel_action_rewind">Перемотка назад</string>
+    <string name="wheel_action_screen_off">Выключить экран</string>
+    <string name="wheel_action_brightness_up">Ярче экран</string>
+    <string name="wheel_action_brightness_down">Темнее экран</string>
 </resources>

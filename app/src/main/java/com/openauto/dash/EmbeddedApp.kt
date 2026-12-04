@@ -397,6 +397,9 @@ internal object EmbeddedApp {
      */
     private const val KEYBOARD_GRACE_MS = 4_000L
 
+    /** How long after a tap in a tile its keyboard is first looked for ([declineKeysWhileTyping]). */
+    private const val TYPING_LOOK_MS = 700L
+
     /** A key's second chance, once the main screen is back in front. */
     private const val KEY_AGAIN_MS = 150L
 
@@ -471,6 +474,9 @@ internal object EmbeddedApp {
 
     /** [activity] shows (onStart), or null once it no longer does (onStop). */
     fun dashboardShown(activity: Activity?) {
+        // Coming or going, the dashboard's window takes the keys as any window does.
+        givingBack?.cancel()
+        (activity ?: dashboard?.get())?.let { DashboardFocus.decline(it, DashboardFocus.Reason.TILE_TYPING, false) }
         dashboard = activity?.let { WeakReference(it) }
         dashboardTask = activity?.taskId
         if (activity == null) {
@@ -757,6 +763,8 @@ internal object EmbeddedApp {
      * thread; null when there was nothing to do.
      */
     fun giveKeysBack(force: Boolean = false): Job? {
+        // Before anything else: a window that declines the keys can't be given them.
+        dashboard?.get()?.let { DashboardFocus.decline(it, DashboardFocus.Reason.TILE_TYPING, false) }
         if (!keysAway && !force) return null
         val activity = dashboard?.get() ?: return null
         keysAway = false
@@ -947,15 +955,30 @@ internal object EmbeddedApp {
         keysAway = true
         givingBack?.cancel()
         givingBack = mainScope.launch {
+            // The app is typing: its pop-up lists (Waze's addresses) closed the moment a finger
+            // landed on the dashboard, which took the keys before the tap reached the app.
+            delay(TYPING_LOOK_MS)
+            declineKeysWhileTyping()
             repeat(GIVE_BACK_TRIES) { look ->
-                delay(if (look == 0) KEYBOARD_GRACE_MS else GIVE_BACK_MS)
+                delay(if (look == 0) KEYBOARD_GRACE_MS - TYPING_LOOK_MS else GIVE_BACK_MS)
                 val activity = dashboard?.get() ?: return@launch
                 if (!keyboardUp(activity)) {
                     giveKeysBack()
                     return@launch
                 }
+                declineKeysWhileTyping()
             }
+            // Given up looking: the dashboard takes the keys at its next touch, as before.
+            dashboard?.get()?.let { DashboardFocus.decline(it, DashboardFocus.Reason.TILE_TYPING, false) }
         }
+    }
+
+    /** The keyboard is up for a tile's app that has the keys: the dashboard's window leaves them there. Main thread. */
+    private fun declineKeysWhileTyping() {
+        val activity = dashboard?.get() ?: return
+        if (keysAway && !dashboardFocused && keyboardUp(activity) &&
+            DashboardFocus.decline(activity, DashboardFocus.Reason.TILE_TYPING, true)
+        ) Log.i(TAG, "dashboard declines the keys while a tile's app is typing")
     }
 
     /** Whether the on-screen keyboard shows (for an app inside a tile, typing a search). */
@@ -1143,6 +1166,9 @@ internal object EmbeddedApp {
             ?: current?.takeIf { it in ready }
             ?: ready.lastOrNull()
 
+    /** Whether the app was handed an intent on its tile ([Host.open]) moments before [now]: a second screen then is the intent's own. */
+    fun justHanded(handedAt: Long, now: Long): Boolean = handedAt != 0L && now - handedAt < LEARN_MS
+
     /**
      * True when an app's [stacks] show it running twice, as the unit makes it
      * at power-up: once on its tile's display [tileDisplay] and once more full
@@ -1164,6 +1190,20 @@ internal object EmbeddedApp {
     fun keptInside(here: Set<String>, other: Set<String>, windows: Set<String>): Set<String> =
         here + (other - windows)
 
+    /** A display with no tile to draw on is looked at this often ([restsHidden]). */
+    private const val REST_CHECK_MS = 5_000L
+
+    /**
+     * Whether an app no tile shows loses its picture, so that Android stops it drawing: parked on the K706,
+     * YouTube Music paused on a page off screen took half a core and a third of the screen composition
+     * (2026-11-30). Never while it [playing] (music must go on with its tile off screen, and Android stops
+     * an app whose display is off), never a navigation app (Google Maps wakes black, and guidance goes on),
+     * never while its picture is [copied] to the second screen. The driver's own [mapApp] (Canvas's map,
+     * any navigation app) is a navigation app like the two known ones.
+     */
+    fun restsHidden(packageName: String, playing: Boolean, copied: Boolean, mapApp: String? = null): Boolean =
+        !playing && !copied && packageName !in NavDirections.PACKAGES && packageName != mapApp
+
     /** Closes the displays of the apps not in [keep]; each app closes with its display. */
     fun releaseUnless(keep: Set<String>) {
         val gone = hosts.keys - keep
@@ -1183,6 +1223,9 @@ internal object EmbeddedApp {
 
         /** When a screen was last asked for on the tile's display (elapsedRealtime): a start, an intent, a player. */
         @Volatile private var openedAt = 0L
+
+        /** When the app was last handed an intent or a screen of its own on the tile ([open]), 0 if never. */
+        @Volatile private var handedAt = 0L
 
         /**
          * The app whose windows show this one: [packageName] itself, or the
@@ -1246,6 +1289,39 @@ internal object EmbeddedApp {
          */
         private var spareTexture: SurfaceTexture? = null
         private var spare: Surface? = null
+
+        /** While no tile shows the app: gives or takes its picture as [restsHidden] says. */
+        private var resting: Job? = null
+
+        /** Playing or about to; true when it can't be known (no notification access): the app then keeps its picture. */
+        private fun playing(): Boolean = runCatching {
+            context.getSystemService(android.media.session.MediaSessionManager::class.java)
+                .getActiveSessions(android.content.ComponentName(context, MediaNotificationListenerService::class.java))
+                .any { c ->
+                    c.packageName == packageName && c.playbackState?.state.let {
+                        it == android.media.session.PlaybackState.STATE_PLAYING || it == android.media.session.PlaybackState.STATE_BUFFERING
+                    }
+                }
+        }.getOrDefault(true)
+
+        // shortcut: playing is looked at every REST_CHECK_MS, so music started on a resting app gets its
+        // picture back up to 5 s later; listen to the session instead if an app proves to need its screen to start.
+        private fun restWhileHidden() {
+            // A released host is still told of its tiles leaving (a card closing after its animation): no loop for it.
+            if (retired || resting?.isActive == true) return
+            resting = mainScope.launch {
+                while (true) {
+                    delay(REST_CHECK_MS)
+                    // No display (never made, or released): nothing to rest. The next tile to hide starts the loop again.
+                    val vd = display ?: return@launch
+                    if (retired) return@launch
+                    if (shownSurface != null) return@launch
+                    val rest = restsHidden(packageName, playing(), relay != null, CanvasTabs.mapApp.value)
+                    if (rest && vd.surface != null) vd.surface = null
+                    else if (!rest && vd.surface == null) vd.surface = idlePicture(shownWidth, shownHeight)
+                }
+            }
+        }
 
         /**
          * Draws the app's frames on its tile and on copies of it (the second
@@ -1379,8 +1455,10 @@ internal object EmbeddedApp {
                 shownOn = null
                 shownSurface = null
                 display?.let { it.surface = idlePicture(shownWidth, shownHeight) }
+                restWhileHidden()
                 return
             }
+            resting?.cancel()
             if (next == shownOn && surface === shownSurface &&
                 t.width == shownWidth && t.height == shownHeight && t.dpi == shownDpi
             ) return
@@ -1470,6 +1548,7 @@ internal object EmbeddedApp {
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(vd.displayId)
             runCatching { HiddenApi.invoke(ActivityOptions::class.java, options, "setLaunchWindowingMode", WINDOWING_MODE_FULLSCREEN) }
             openedAt = SystemClock.elapsedRealtime()
+            handedAt = openedAt
             val ok = runCatching { context.startActivity(intent, options.toBundle()) }
                 .onFailure { Log.w(TAG, "$packageName refused the intent on display ${vd.displayId}", it) }
                 .isSuccess
@@ -1492,6 +1571,7 @@ internal object EmbeddedApp {
             @Suppress("DEPRECATION")
             if (Build.VERSION.SDK_INT >= 34) options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
             openedAt = SystemClock.elapsedRealtime()
+            handedAt = openedAt
             val ok = runCatching { screen.send(context, 0, null, null, null, null, options.toBundle()) }
                 .onFailure { Log.w(TAG, "$packageName refused its screen on display ${vd.displayId}", it) }
                 .isSuccess
@@ -1597,6 +1677,7 @@ internal object EmbeddedApp {
 
         fun release() {
             settling?.cancel()
+            resting?.cancel()
             tiles.clear()
             shownOn = null
             shownSurface = null
@@ -1662,7 +1743,9 @@ internal object EmbeddedApp {
                 val live = found.filterNot { it.empty }
                 val onTile = live.isNotEmpty() && live.all { it.displayId == id && it.visible }
                 val now = SystemClock.elapsedRealtime()
-                val mayReopen = now - startedAt > FRESH_MS && (reopenedAt == 0L || now - reopenedAt > REOPEN_EVERY_MS)
+                // Waze about to be restarted for the wake-up is not closed here first: twice in ten seconds.
+                val mayReopen = now - startedAt > FRESH_MS && (reopenedAt == 0L || now - reopenedAt > REOPEN_EVERY_MS) &&
+                    !WazeWake.restartComing(packageName)
                 // Its stacks listed, its process gone: not running either. Not asked
                 // of an app just started, so one pidof wrong about it can't close it again and again.
                 val gone = live.isNotEmpty() && !(onTile && !black) && now - startedAt > FRESH_MS && processGone()
@@ -1719,7 +1802,7 @@ internal object EmbeddedApp {
             if (display !== vd || blankAndStill() != true) return
             val now = SystemClock.elapsedRealtime()
             if (reopenedAt != 0L && now - reopenedAt < REOPEN_EVERY_MS) return
-            if (settling?.isActive == true) return
+            if (settling?.isActive == true || WazeWake.restartComing(packageName)) return
             Log.w(TAG, "$packageName still blank on its tile: opened afresh")
             settling = scope.launch {
                 reopen(vd)
@@ -1806,10 +1889,13 @@ internal object EmbeddedApp {
             }
             // A stack left empty when the app's process ended is not the app: taken for
             // it on the tile, the tile kept its last picture and the app was never started again.
-            for (stack in all) if (stack.empty) {
+            // Removed only while the app has no window left anywhere: removing a task is what a
+            // swipe out of Recents does, and an app still running on its tile takes it as being
+            // closed. YouTube stopped its video each time the dashboard came back to its page.
+            var found: List<WindowListing.AppStack> = all.filterNot { it.empty }
+            if (found.isEmpty()) for (stack in all) if (stack.empty) {
                 shell("am stack remove ${stack.stackId}", "$packageName stack ${stack.stackId} on display ${stack.displayId} left empty, closed")
             }
-            var found: List<WindowListing.AppStack> = all.filterNot { it.empty }
             if (runningTwice(found, id)) {
                 // Moved onto the tile beside the first, the second copy would only hide
                 // it, both still broken: the app is closed, then opened once, on the tile.
@@ -1903,11 +1989,15 @@ internal object EmbeddedApp {
          * opens a second screen of its own on purpose is not closed over and over.
          */
         private fun runningTwice(found: List<WindowListing.AppStack>, id: Int): Boolean =
-            runsTwice(found, id) && (restartedAt == 0L || SystemClock.elapsedRealtime() - restartedAt > RESTART_COOLDOWN_MS)
+            // Waze takes a destination on a passing screen that this unit opens on the main
+            // screen: closed for "running twice" there, it lost the destination and its picture.
+            !justHanded(handedAt, SystemClock.elapsedRealtime()) && runsTwice(found, id) && (restartedAt == 0L || SystemClock.elapsedRealtime() - restartedAt > RESTART_COOLDOWN_MS)
 
         private suspend fun shell(cmd: String, what: String) {
             val out = runGuarded { DockShell.shell(context, cmd) }.getOrElse { "failed: ${it.message}" }
             Log.i(TAG, "$what: ${out.trim()}")
+            // An app closed under the driver is kept in the event log: logcat had dropped it by the time a log was sent.
+            if (cmd.startsWith("am force-stop")) DebugLog.note(context, what)
         }
 
         private suspend fun start(vd: TileDisplay) {

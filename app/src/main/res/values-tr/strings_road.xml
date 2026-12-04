@@ -15,6 +15,8 @@
     <string name="road_warn_lane_right">Sağ çizgiye dikkat</string>
     <string name="road_warn_close">Çok yakın</string>
     <string name="road_warn_moved_off">Trafik akıyor</string>
+    <string name="road_warn_green">Yeşil ışık</string>
     <string name="road_say_close">Mesafenizi koruyun</string>
     <string name="road_say_moved_off">Trafik akıyor</string>
+    <string name="road_say_green">Işık yeşil</string>
 </resources>

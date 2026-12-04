@@ -7,6 +7,7 @@
     <string name="dash_add">Añadir</string>
     <string name="dash_selected">Seleccionado</string>
     <string name="dash_dismiss">Descartar</string>
+    <string name="dash_safe_mode">Modo seguro. Mapas, coche 3D y widgets de Android desactivados tras dos inicios fallidos.</string>
     <string name="dash_got_it">Entendido</string>
 
     <!-- Top bar -->
@@ -123,6 +124,10 @@
     <string name="dash_theme_sporty_desc">Cabina deportiva roja</string>
     <string name="dash_theme_floating">Flotante</string>
     <string name="dash_theme_floating_desc">Sin fondo en las tarjetas: widgets e iconos sobre el fondo</string>
+    <string name="dash_theme_open">Abierto</string>
+    <string name="dash_theme_open_desc">Cada widget redibujado sin fondo ni borde, directamente sobre el fondo</string>
+    <string name="dash_theme_heads_up">Head-up</string>
+    <string name="dash_theme_heads_up_desc">El mapa llena la pantalla y cada widget va encima sin panel, como un visor en el parabrisas. La música se convierte en un disco.</string>
     <string name="dash_theme_orbit">Órbita</string>
     <string name="dash_theme_orbit_desc">Todo redondo: un disco girando, indicadores en anillo, burbujas</string>
     <string name="dash_theme_cockpit">Cabina</string>
@@ -164,9 +169,15 @@
     <string name="dash_effects_none_hint">Tarjetas opacas, números sencillos, sin brillo: se lee a pleno sol</string>
     <string name="dash_effects_reduced_hint">Halos suavizados, cristal conservado</string>
     <string name="dash_effects_full_hint">Cada tema con todos sus halos y su cristal</string>
+    <string name="dash_motion_driving">Animaciones al conducir</string>
+    <string name="dash_motion_driving_detail">Las animaciones del aspecto siguen cuando el coche se mueve; si no, se detienen</string>
     <string name="dash_bar_title">Barra inferior</string>
     <string name="dash_bar_auto_hide">Ocultar la barra automáticamente</string>
     <string name="dash_bar_auto_hide_detail">Se retira cuando no se usa, para dejar más espacio a los paneles</string>
+    <string name="dash_bar_nav_keys">Atrás y Apps recientes</string>
+    <string name="dash_bar_nav_keys_detail">Dos botones más en los extremos de la barra, para pantallas sin esas teclas</string>
+    <string name="dash_bar_page_name">Nombre del panel</string>
+    <string name="dash_bar_page_name_detail">En la barra y al pasar a otro panel</string>
     <string name="dash_bar_hide_after">Ocultar tras %1$d s</string>
     <string name="dash_bar_hide_now">Ocultar enseguida</string>
     <string name="dash_bar_swipe_up_detail">Cuando esté oculta, desliza hacia arriba desde el borde inferior para que vuelva</string>

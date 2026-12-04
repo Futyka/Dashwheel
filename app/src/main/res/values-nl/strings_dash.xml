@@ -7,6 +7,7 @@
     <string name="dash_add">Toevoegen</string>
     <string name="dash_selected">Geselecteerd</string>
     <string name="dash_dismiss">Sluiten</string>
+    <string name="dash_safe_mode">Veilige modus. Kaarten, 3D-auto en Android-widgets staan uit na twee mislukte starts.</string>
     <string name="dash_got_it">Begrepen</string>
 
     <!-- Top bar -->
@@ -123,6 +124,10 @@
     <string name="dash_theme_sporty_desc">Rode sportcockpit</string>
     <string name="dash_theme_floating">Zwevend</string>
     <string name="dash_theme_floating_desc">Geen tegelachtergrond: widgets en pictogrammen staan op de achtergrond</string>
+    <string name="dash_theme_open">Open</string>
+    <string name="dash_theme_open_desc">Elke widget opnieuw getekend zonder achtergrond en zonder rand, direct op de achtergrond</string>
+    <string name="dash_theme_heads_up">Head-up</string>
+    <string name="dash_theme_heads_up_desc">De kaart vult het scherm en elke widget ligt erop zonder paneel, als een display in de voorruit. Muziek wordt een plaat.</string>
     <string name="dash_theme_orbit">Orbit</string>
     <string name="dash_theme_orbit_desc">Alles rond: een draaiende plaat, ringmeters, bellen</string>
     <string name="dash_theme_cockpit">Cockpit</string>
@@ -164,9 +169,15 @@
     <string name="dash_effects_none_hint">Dekkende kaarten, sobere cijfers, geen gloed: leesbaar in volle zon</string>
     <string name="dash_effects_reduced_hint">Zachtere gloed, glas blijft</string>
     <string name="dash_effects_full_hint">Elk thema met al zijn gloed en glas</string>
+    <string name="dash_motion_driving">Animaties tijdens het rijden</string>
+    <string name="dash_motion_driving_detail">De animaties van het uiterlijk lopen door als de auto rijdt; anders staan ze stil</string>
     <string name="dash_bar_title">Onderste balk</string>
     <string name="dash_bar_auto_hide">Balk automatisch verbergen</string>
     <string name="dash_bar_auto_hide_detail">Schuift weg als hij niet wordt gebruikt, voor meer ruimte op de dashboards</string>
+    <string name="dash_bar_nav_keys">Terug en Recente apps</string>
+    <string name="dash_bar_nav_keys_detail">Twee extra knoppen aan de uiteinden van de balk, voor een scherm zonder die toetsen</string>
+    <string name="dash_bar_page_name">Naam van het dashboard</string>
+    <string name="dash_bar_page_name_detail">In de balk en bij het wisselen van dashboard</string>
     <string name="dash_bar_hide_after">Verbergen na %1$d s</string>
     <string name="dash_bar_hide_now">Meteen verbergen</string>
     <string name="dash_bar_swipe_up_detail">Verborgen: veeg omhoog vanaf de onderrand om hem terug te halen</string>

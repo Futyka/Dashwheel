@@ -80,6 +80,8 @@ import com.openauto.dash.link.TypeText
 import com.openauto.dash.link.PhonePointer
 import com.openauto.dash.link.UnknownPairingException
 import com.openauto.dash.link.RoadScene
+import com.openauto.dash.link.RoadSketch
+import com.openauto.dash.link.inPieces
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -116,11 +118,30 @@ import java.util.concurrent.atomic.AtomicReference
  * ([PhoneLists]), calls a favourite through the phone, and starts guidance to
  * a place shared on the phone ([Destination]).
  *
- * With no hotspot (the unit has its own SIM), the same link runs over
- * Bluetooth: the phone offers the link as an RFCOMM service, and this side dials
- * the phones the unit is Bluetooth-paired with. The channel, the pairing secret
- * and everything on top are the same; only the carrier differs.
+ * The same link also runs over Bluetooth: the phone offers the link as an
+ * RFCOMM service, and this side dials the phones the unit is Bluetooth-paired
+ * with. The channel, the pairing secret and everything on top are the same;
+ * only the carrier differs. Which one is looked for, and in which order, is the
+ * driver's choice ([LinkCarrier]): by default Bluetooth first, so no hotspot
+ * is needed, and the hotspot when Bluetooth finds nobody.
  */
+
+/** Which way the link reaches the phone (Settings, Phone, Connect over). */
+enum class LinkCarrier {
+    /** Bluetooth first; the phone's hotspot when Bluetooth finds nobody. */
+    AUTO,
+    BLUETOOTH,
+    /** The phone's Wi-Fi hotspot only. */
+    WIFI;
+
+    /** The carriers to look for the phone on, in order, [AUTO] spelt out. */
+    internal fun tries(): List<LinkCarrier> = if (this == AUTO) listOf(BLUETOOTH, WIFI) else listOf(this)
+
+    companion object {
+        /** A stored name back; an unknown or missing one is [AUTO]. */
+        internal fun parse(name: String?): LinkCarrier = entries.firstOrNull { it.name == name } ?: AUTO
+    }
+}
 
 /** A phone the driver paired by scanning the QR code with the companion app. */
 data class PairedPhone(
@@ -171,7 +192,7 @@ internal data class PhoneLists(
 sealed interface PhoneLinkState {
     /** No phone paired. */
     data object Unpaired : PhoneLinkState
-    /** Paired, waiting for the phone's hotspot and companion app. */
+    /** Paired, waiting for the phone (over Bluetooth or its hotspot) and its companion app. */
     data object Searching : PhoneLinkState
     data class Connected(val phoneName: String) : PhoneLinkState
 }
@@ -180,6 +201,7 @@ object PhoneLink {
     private const val TAG = "PhoneLink"
     private const val PREFS = "phone_link"
     private const val KEY_PHONES = "phones"
+    private const val KEY_CARRIER = "carrier"
     private const val CONNECT_TIMEOUT_MS = 3_000
     /** Bluetooth's connect() has no timeout of its own: a phone that is off or far away would hold it for ~20 s. */
     private const val BLUETOOTH_CONNECT_TIMEOUT_MS = 8_000L
@@ -195,6 +217,20 @@ object PhoneLink {
     private const val PING_EVERY_MS = 15_000L
     /** A send stuck this long is in a socket the phone no longer reads (Wi-Fi power save, out of range): the link is closed. */
     private const val SEND_STALL_MS = 5_000L
+    /**
+     * Over Bluetooth a send waits its turn on one slow radio, behind the phone's own first messages
+     * (its contacts with their photos) and the calls and music the same radio carries: 5 s there is
+     * a busy link, not a dead one, and closing it started the same wait again at the next link (#118).
+     * Under the phone's 45 s of patience, pings included.
+     */
+    private const val BLUETOOTH_SEND_STALL_MS = 20_000L
+    /** Per 512 bytes written: 12.8 kB/s, see [inPieces]. */
+    private const val BLUETOOTH_PIECE_PAUSE_MS = 40L
+    /**
+     * How long the phone has to say it is placing the call the car asked for ([DialResult], or the
+     * call itself showing): it answers at once when it heard, so past this the unit calls its own way.
+     */
+    private const val DIAL_ANSWER_MS = 8_000L
     /** How often to look for the phone: quickly while a pairing code is on screen. */
     private const val RETRY_MS = 10_000L
     /**
@@ -225,6 +261,15 @@ object PhoneLink {
 
     private val _phones = MutableStateFlow<List<PairedPhone>>(emptyList())
     val phones: StateFlow<List<PairedPhone>> = _phones
+
+    private val _carrier = MutableStateFlow(LinkCarrier.AUTO)
+    /** Which way the phone is looked for ([LinkCarrier]). */
+    val carrier: StateFlow<LinkCarrier> = _carrier
+
+    /** The open link runs over Bluetooth (rather than the hotspot). */
+    @Volatile private var sessionOverBluetooth = false
+    /** Bytes written to the phone over Bluetooth since the handshake: next to what the phone says it heard, a link losing some shows (#118). */
+    private val bluetoothSent = java.util.concurrent.atomic.AtomicLong()
 
     /** The pairing whose QR code is on screen, until a phone uses it. */
     private val _pending = MutableStateFlow<PairingOffer?>(null)
@@ -279,8 +324,11 @@ object PhoneLink {
     /** An open link, and for Bluetooth the guard that closes it when it goes quiet (it has no read timeout). */
     private class Opened(val link: LinkSession, val idle: IdleGuard? = null)
 
-    /** How the Bluetooth try went: no radio or no paired phone, nobody answering, or a phone that did. */
-    private enum class Reach { UNAVAILABLE, NOBODY, ANSWERED }
+    /**
+     * How the Bluetooth try went: no radio or no paired phone, nobody answering, a phone that
+     * answered without knowing any of this unit's codes, or a phone that linked.
+     */
+    private enum class Reach { UNAVAILABLE, NOBODY, REFUSED, ANSWERED }
 
     /** The Bluetooth address of the phone that linked last: tried first next time. */
     @Volatile private var lastBluetoothPhone: String? = null
@@ -293,6 +341,7 @@ object PhoneLink {
             started = true
         }
         _phones.value = readPhones(app)
+        _carrier.value = LinkCarrier.parse(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CARRIER, null))
         refreshIdleState()
         app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
             object : ConnectivityManager.NetworkCallback() {
@@ -323,7 +372,8 @@ object PhoneLink {
             for ((link, message) in outbox) {
                 sending = link to android.os.SystemClock.elapsedRealtime()
                 try {
-                    link.sendOrClose(message)
+                    // Refused while the link is up: a message JSON can't hold (a NaN) or too big; which one, for the log (#118).
+                    if (!link.sendOrClose(message) && session === link) DebugLog.note(app, "Phone link: ${message::class.simpleName} not sent")
                 } finally {
                     sending = null
                 }
@@ -340,16 +390,31 @@ object PhoneLink {
         return offer
     }
 
+    /**
+     * Looks for the phone over [carrier] from now on. A link up over a carrier no
+     * longer allowed ends, and the phone is looked for again the new way at once.
+     */
+    fun setCarrier(context: Context, carrier: LinkCarrier) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CARRIER, carrier.name).apply()
+        _carrier.value = carrier
+        val current = session
+        val carriedBy = if (sessionOverBluetooth) LinkCarrier.BLUETOOTH else LinkCarrier.WIFI
+        if (current != null && carriedBy !in carrier.tries()) current.close()
+        wake.update { it + 1 }
+    }
+
     fun cancelPairing() {
         _pending.value = null
     }
 
     fun forget(context: Context, id: String) {
         updatePhones(context) { phones -> phones.filter { it.id != id } }
-        session?.takeIf { it.pairingId == id }?.close()
-        // A phone no longer paired takes its contacts with it.
-        editLists { PhoneLists() }
-        _notificationsOn.value = false
+        // The phone connected now goes with its contacts and its notifications; another's leave the connected one's alone.
+        if (session?.pairingId == id) {
+            session?.close()
+            editLists { PhoneLists() }
+            _notificationsOn.value = false
+        }
         refreshIdleState()
     }
 
@@ -364,8 +429,25 @@ object PhoneLink {
     fun dismiss(key: String) = send(Dismiss(NotificationFeed.phoneKey(key)))
     fun callCommand(action: CallCommand.Action) = send(CallCommand(action))
 
-    /** Has the phone call [number]; false when it can't be asked (no link, an older companion). */
-    fun dial(number: String): Boolean = phoneDials && send(CallCommand(CallCommand.Action.DIAL, number))
+    /** The call the phone was last asked to place, until it says it heard. */
+    @Volatile private var dialAsked: CompletableDeferred<Unit>? = null
+
+    /**
+     * Has the phone call [number]; false when it can't be asked (no link, an older companion).
+     * Asked is not heard: a link that is up but not carrying the car's messages took the call
+     * and nothing rang (#118). [onUnheard] runs, on the main thread, when the phone has not
+     * answered in [DIAL_ANSWER_MS]: the caller's other way to place the call.
+     */
+    fun dial(number: String, onUnheard: () -> Unit = {}): Boolean {
+        if (!phoneDials) return false
+        val heard = CompletableDeferred<Unit>()
+        dialAsked = heard
+        if (!send(CallCommand(CallCommand.Action.DIAL, number))) return false
+        scope.launch {
+            if (withTimeoutOrNull(DIAL_ANSWER_MS) { heard.await() } == null) main.post { onUnheard() }
+        }
+        return true
+    }
 
     private val _battery = MutableStateFlow<PhoneBattery?>(null)
     /** The linked phone's battery, exact and with its charging ([PhoneBattery]); null without a companion link. */
@@ -409,14 +491,23 @@ object PhoneLink {
         val id = logIds.incrementAndGet()
         val answer = CompletableDeferred<Boolean>()
         logsWaiting[id] = answer
+        val fitted = CarLog.fit(text)
         return try {
-            if (!send(CarLog(id, title, CarLog.fit(text)))) null else withTimeoutOrNull(LOG_TIMEOUT_MS) { answer.await() }
+            if (!send(CarLog(id, title, fitted))) null
+            else withTimeoutOrNull(logWaitMs(fitted.length, sessionOverBluetooth)) { answer.await() }
         } finally {
             logsWaiting.remove(id)
         }
     }
 
     private const val LOG_TIMEOUT_MS = 20_000L
+
+    /**
+     * How long the phone gets to say it has a log of [chars]: over Bluetooth the time the
+     * paced writer takes to send it comes on top (512 bytes per [BLUETOOTH_PIECE_PAUSE_MS]).
+     */
+    internal fun logWaitMs(chars: Int, overBluetooth: Boolean): Long =
+        if (overBluetooth) LOG_TIMEOUT_MS + chars.toLong() * BLUETOOTH_PIECE_PAUSE_MS / 512 else LOG_TIMEOUT_MS
 
     /** [DemoMode]'s lists. */
     internal fun demoWrite(lists: PhoneLists) {
@@ -448,14 +539,25 @@ object PhoneLink {
             // phone on three trips (its companion never saw this car), and the
             // pairing was then dropped for good while its own phone still held it.
             val candidates = listOfNotNull(pending?.let { PairedPhone(it.id, it.secret, "", 0) }) + _phones.value
-            val gateway = if (candidates.isEmpty()) null else hotspotGateway(context)
-            var answered = gateway != null && dial(context, gateway, candidates, pending?.id)
-            if (gateway == null && candidates.isNotEmpty()) note("no Wi-Fi gateway: not on a phone hotspot")
-            // No hotspot, or nobody on it: the phone may be reachable over Bluetooth.
+            var gateway: InetAddress? = null
             var bluetooth = Reach.UNAVAILABLE
-            if (!answered && candidates.isNotEmpty()) {
-                bluetooth = dialBluetooth(context, candidates, pending?.id)
-                answered = bluetooth == Reach.ANSWERED
+            var answered = false
+            // Each carrier the driver allows, in order, until a phone answers on one.
+            if (candidates.isNotEmpty()) for (way in _carrier.value.tries()) {
+                if (answered) break
+                if (way == LinkCarrier.BLUETOOTH) {
+                    bluetooth = dialBluetooth(context, candidates, pending?.id)
+                    answered = bluetooth == Reach.ANSWERED
+                } else {
+                    gateway = hotspotGateway(context)
+                    if (gateway != null) answered = dial(context, gateway, candidates, pending?.id)
+                    // After a Bluetooth try, its own line says more than this one: kept on screen.
+                    else if (bluetooth == Reach.UNAVAILABLE) note(
+                        // The phone joined the unit's hotspot (wireless CarPlay/AA turns one on): the unit can't dial it there.
+                        if (ownHotspotOn(context)) "the unit's own hotspot is on: turn it off and join the phone's hotspot"
+                        else "no Wi-Fi gateway: not on a phone hotspot"
+                    )
+                }
             }
             // Tries that cost nothing (no Wi-Fi gateway, Bluetooth off) stay quick; ones that reached out for nobody back off.
             val free = gateway == null && bluetooth == Reach.UNAVAILABLE
@@ -515,7 +617,10 @@ object PhoneLink {
             note("$what: phone does not know this code")
             return Attempt.REFUSED
         } catch (e: IOException) {
-            note("$what: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
+            // Refused: the phone is there but nothing listens on the port, so the companion is not sharing.
+            if (e is java.net.ConnectException && e.message.orEmpty().contains("ECONNREFUSED")) {
+                note("$what: phone found, but Dashwheel is not sharing on it: open the companion")
+            } else note("$what: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
             return Attempt.UNREACHABLE
         } catch (e: Exception) {
             // A crypto provider missing an algorithm on this unit, say: say so rather than retry blind.
@@ -545,7 +650,8 @@ object PhoneLink {
             return Reach.UNAVAILABLE
         }
         if (phones.isEmpty()) {
-            note("Bluetooth: no paired phone")
+            // Many units pair phones on the firmware's own Bluetooth chip, which Android doesn't list (#178).
+            note("Bluetooth: no phone paired in Android's Bluetooth settings. Pairing in the car's phone app isn't enough")
             return Reach.UNAVAILABLE
         }
         // A search under way makes every connection slow.
@@ -555,6 +661,9 @@ object PhoneLink {
             for (phone in candidates) {
                 val isPending = phone.id == pendingId
                 val what = "Bluetooth ${if (isPending) "new code" else "paired"}"
+                // Our own dial connects the radio link: that "device connected" is not news,
+                // and taken for some, it started the tries over at their quickest every 30 s.
+                lastBluetoothWake = SystemClock.elapsedRealtime()
                 when (attempt(context, what, null, phone, isPending) { connectBluetooth(device, phone) }) {
                     Attempt.LINKED -> {
                         lastBluetoothPhone = device.address
@@ -568,7 +677,8 @@ object PhoneLink {
         }
         // The last line the log keeps: refused (a phone answered, wrong code) is not nobody answering.
         note(if (answered) "Bluetooth: phone answered but does not know this code" else "Bluetooth: ${phones.size} paired phone(s), nobody answering")
-        return if (answered) Reach.ANSWERED else Reach.NOBODY
+        // Refused is not linked: another driver's phone paired here must not keep ours, on the hotspot, from its turn.
+        return if (answered) Reach.REFUSED else Reach.NOBODY
     }
 
     /** The paired devices that are phones, the one that linked last first. The OBD adapter and the rest are left alone. */
@@ -588,10 +698,18 @@ object PhoneLink {
             guard.timeoutMs = HANDSHAKE_TIMEOUT_MS.toLong()
             guard.kick()
             val link = SecureChannel.client(
-                socket.inputStream, socket.outputStream, phone.id, phone.secret,
+                guard.hearing(socket.inputStream),
+                inPieces(socket.outputStream, pauseMs = BLUETOOTH_PIECE_PAUSE_MS) {
+                    bluetoothSent.addAndGet(it.toLong())
+                    // A piece that left is a send going on, not one stuck: at this pace a long message
+                    // (the unit log) takes over 20 s by itself, and the stall watchdog closed the link on it.
+                    sending?.let { (stuckIn, _) -> sending = stuckIn to SystemClock.elapsedRealtime() }
+                },
+                phone.id, phone.secret,
                 onClose = { guard.stop(); runCatching { socket.close() } }
             )
             // Bluetooth has no read timeout: from here the guard ends a link that went quiet.
+            bluetoothSent.set(0)
             guard.timeoutMs = READ_TIMEOUT_MS.toLong()
             guard.kick()
             return Opened(link, guard)
@@ -624,7 +742,8 @@ object PhoneLink {
             )
             socket.soTimeout = READ_TIMEOUT_MS
             return link
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            // Not only IOException: a crypto provider missing an algorithm left a socket open at every try.
             runCatching { socket.close() }
             throw e
         }
@@ -635,13 +754,18 @@ object PhoneLink {
         context: Context, gateway: InetAddress?, link: LinkSession, phone: PairedPhone, isPending: Boolean, idle: IdleGuard? = null
     ) {
         if (!link.sendOrClose(Hello(unitName(context), BuildConfig.VERSION_NAME))) return
+        sessionOverBluetooth = gateway == null
         session = link
         linksOpened.incrementAndGet()
         // Each link's start and end go in the unit log, with why it ended: the drops testers see (issue #118)
         // left nothing there, the system log's lines of this class being filtered out of the report.
         val carried = if (gateway == null) "Bluetooth" else "Wi-Fi"
+        val stallMs = if (gateway == null) BLUETOOTH_SEND_STALL_MS else SEND_STALL_MS
         val upAt = SystemClock.elapsedRealtime()
         var lastHeardAt = upAt // the reader's own: written and read on this thread only
+        // Pongs answer the unit's pings: none at all means the phone never heard the car (#118, one-way Bluetooth).
+        var pongs = 0
+        var companion = "?"
         val endedBy = AtomicReference<String?>(null)
         DebugLog.note(context, "Phone link up over $carried")
         val pinger = scope.launch {
@@ -656,17 +780,17 @@ object PhoneLink {
             while (isActive) {
                 delay(1_000)
                 val (stuckIn, since) = sending ?: continue
-                if (stuckIn === link && android.os.SystemClock.elapsedRealtime() - since > SEND_STALL_MS) {
-                    Log.i(TAG, "link stalled: a send took over ${SEND_STALL_MS / 1000} s")
-                    endedBy.compareAndSet(null, "a send to the phone stuck over ${SEND_STALL_MS / 1000} s")
+                if (stuckIn === link && android.os.SystemClock.elapsedRealtime() - since > stallMs) {
+                    Log.i(TAG, "link stalled: a send took over ${stallMs / 1000} s")
+                    endedBy.compareAndSet(null, "a send to the phone stuck over ${stallMs / 1000} s")
                     link.close()
                     break
                 }
             }
         }
-        // While a pairing code is on screen, keep asking the phone whether it now knows it.
-        // (Over Bluetooth there is no second link to try the code on: a new phone waits for this one to end.)
-        val prober = if (isPending || gateway == null) null else scope.launch { probePending(gateway, link) }
+        // While a pairing code is on screen, keep asking the phone whether it now knows it. Over
+        // Bluetooth that is on the hotspot, when there is one; otherwise a new phone waits for this link to end.
+        val prober = if (isPending) null else scope.launch { probePending(context, gateway, link) }
         // Where the car stops, for the phone's "where's my car".
         val whereabouts = scope.launch { CarWhereabouts.report(context) { send(it) } }
         // The drives it logged, and the one under way, for the phone's drive journal.
@@ -675,14 +799,17 @@ object PhoneLink {
         val fuel = scope.launch { FuelLog.report { send(it) } }
         val news = scope.launch { CarNews.report { send(it) } }
         // A parking still running: the phone may have missed it, or lost its reminders to a restart.
-        ParkingClock.load(context)
-        ParkingClock.resend()
+        ParkingClock.resend(context)
         try {
             while (true) {
                 val received = link.receive()
                 idle?.kick()
                 lastHeardAt = SystemClock.elapsedRealtime()
                 val message = received ?: continue
+                if (message === Pong) pongs++ else if (message is Hello) {
+                    companion = message.appVersion
+                    message.lastLink?.let { DebugLog.note(context, "Phone link before this one, seen from the phone: $it") }
+                }
                 // One message this build can't make sense of is skipped: thrown out of
                 // here, it ended the launcher (nothing above catches it).
                 try {
@@ -695,10 +822,15 @@ object PhoneLink {
             Log.i(TAG, "link ended: ${e.message}")
             // A read timeout (Wi-Fi) or the idle guard (Bluetooth) both end the link after this long without a word.
             val quiet = SystemClock.elapsedRealtime() - lastHeardAt >= READ_TIMEOUT_MS - 1_000
-            endedBy.compareAndSet(null, if (quiet) "nothing heard from the phone for ${READ_TIMEOUT_MS / 1000} s"
-                else "${e.javaClass.simpleName} ${e.message.orEmpty()}".trim())
+            endedBy.compareAndSet(null, when {
+                quiet -> "nothing heard from the phone for ${READ_TIMEOUT_MS / 1000} s"
+                // "Software caused connection abort" is the unit's Wi-Fi going away under the socket: say so.
+                gateway != null && wifiGone(context) ->
+                    "the unit left the phone's Wi-Fi${if (ownHotspotOn(context)) ", its own hotspot is on" else ""}"
+                else -> "${e.javaClass.simpleName} ${e.message.orEmpty()}".trim()
+            })
         } finally {
-            DebugLog.note(context, "Phone link over $carried down after ${(SystemClock.elapsedRealtime() - upAt) / 1000} s: ${endedBy.get() ?: "closed here"}")
+            DebugLog.note(context, "Phone link over $carried down after ${(SystemClock.elapsedRealtime() - upAt) / 1000} s: ${endedBy.get() ?: "closed here"} (companion $companion, $pongs pongs${if (gateway == null) ", sent ${bluetoothSent.get()} bytes" else ""})")
             idle?.stop()
             pinger.cancel()
             watchdog.cancel()
@@ -730,13 +862,20 @@ object PhoneLink {
      * Once the phone accepts the pending pairing, its link takes over from
      * [current] (the phone keeps one link at a time anyway).
      */
-    private suspend fun probePending(gateway: InetAddress, current: LinkSession) {
+    private suspend fun probePending(context: Context, knownGateway: InetAddress?, current: LinkSession) {
         while (true) {
             val offer = _pending.filterNotNull().first()
             val phone = PairedPhone(offer.id, offer.secret, "", 0)
+            // A link over Bluetooth has no second link to try the code on: the new phone may be on the hotspot.
+            val gateway = knownGateway ?: hotspotGateway(context)?.takeIf { LinkCarrier.WIFI in _carrier.value.tries() }
+            if (gateway == null) {
+                delay(RETRY_PAIRING_MS)
+                continue
+            }
             val link = try {
                 connect(gateway, phone)
-            } catch (e: IOException) {
+            } catch (e: Exception) {
+                // Not only IOException: nothing above catches here, and anything thrown on ended the launcher.
                 null
             }
             if (link != null) {
@@ -757,8 +896,8 @@ object PhoneLink {
         when (message) {
             is Hello -> {
                 if (isPending) {
-                    // The QR code was used: this phone is now paired.
-                    _pending.value = null
+                    // The QR code was used: this phone is now paired. A newer code put on screen meanwhile stays.
+                    if (_pending.value?.id == phone.id) _pending.value = null
                     val paired = PairedPhone(phone.id, phone.secret, message.deviceName, System.currentTimeMillis())
                     updatePhones(context) { phones -> phones.filter { it.id != phone.id } + paired }
                 } else {
@@ -780,7 +919,11 @@ object PhoneLink {
             is NotificationPosted -> NotificationFeed.phonePosted(message.notification)
             is NotificationRemoved -> NotificationFeed.phoneRemoved(message.key)
             is ActionResult -> _results.tryEmit(message)
-            is CallState -> _call.value = toPhoneCall(context, message)
+            is CallState -> {
+                // The call the car asked for, under way on the phone: it heard.
+                if (message.phase != CallState.Phase.IDLE) dialAsked?.complete(Unit)
+                _call.value = toPhoneCall(context, message)
+            }
             is TypeText -> PhoneKeyboard.type(context, message) { send(it) }
             EnableTyping -> PhoneKeyboard.enable(context) { send(it) }
             // The phone's touchpad: the pointer on the car's screen, and its taps.
@@ -795,9 +938,12 @@ object PhoneLink {
                 editLists { it.copy(agenda = events) }
             }
             // Not allowed on the phone: the unit's own dialer, with the number in, as before the link; and why.
-            is DialResult -> if (!message.placed) main.post {
-                context.launchSafely(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", message.number, null)))
-                HandsFree.say(context, R.string.phone_dial_not_allowed)
+            is DialResult -> {
+                dialAsked?.complete(Unit)
+                if (!message.placed) main.post {
+                    context.launchSafely(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", message.number, null)))
+                    HandsFree.say(context, R.string.phone_dial_not_allowed)
+                }
             }
             // Toasts and the voice want the main thread.
             is Destination -> main.post { NavHandoff.fromPhone(context, message) }
@@ -825,6 +971,7 @@ object PhoneLink {
             is PhoneFix -> PhoneGps.feed(message)
             // What the phone's camera reads of the road ahead, while Road watch runs on it.
             is RoadScene -> RoadWatch.feed(message)
+            is RoadSketch -> RoadWatch.feed(message)
             // The phone scanned a second-screen display's code for this car.
             is DisplayPair -> DisplayLink.pair(context, message.uri)
             // A way out for a driver locked out of the screen: only from a phone paired here, never one being shown the code.
@@ -918,6 +1065,21 @@ object PhoneLink {
 
     /** The Wi-Fi network [hotspotGateway] last found the phone on. */
     @Volatile private var hotspotNetwork: android.net.Network? = null
+
+    /** Whether the network the link went out on is gone (the unit dropped or switched Wi-Fi). */
+    private fun wifiGone(context: Context): Boolean {
+        val network = hotspotNetwork ?: return false
+        return context.getSystemService(ConnectivityManager::class.java)?.getNetworkCapabilities(network) == null
+    }
+
+    /**
+     * Whether the unit runs its own Wi-Fi hotspot.
+     * shortcut: hidden WifiManager API by reflection, false where it is blocked; read the hotspot's interface if units need it.
+     */
+    private fun ownHotspotOn(context: Context): Boolean = runCatching {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+        wifi.javaClass.getMethod("isWifiApEnabled").invoke(wifi) as Boolean
+    }.getOrDefault(false)
 
     /** This head unit's name, as the phone and a display show it. */
     internal fun unitName(context: Context): String =

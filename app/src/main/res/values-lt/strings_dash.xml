@@ -7,6 +7,7 @@
     <string name="dash_add">Pridėti</string>
     <string name="dash_selected">Pasirinkta</string>
     <string name="dash_dismiss">Atmesti</string>
+    <string name="dash_safe_mode">Saugus režimas. Žemėlapiai, 3D automobilis ir Android valdikliai išjungti po dviejų nepavykusių paleidimų.</string>
     <string name="dash_got_it">Supratau</string>
 
     <!-- Top bar -->
@@ -114,9 +115,15 @@
     <string name="dash_effects_none_hint">Neskaidrios kortelės, paprasti skaičiai, be švytėjimo: matosi ir ryškioje saulėje</string>
     <string name="dash_effects_reduced_hint">Švelnesnis švytėjimas, stiklas lieka</string>
     <string name="dash_effects_full_hint">Kiekviena išvaizda su visu švytėjimu ir stiklu</string>
+    <string name="dash_motion_driving">Animacijos važiuojant</string>
+    <string name="dash_motion_driving_detail">Išvaizdos animacijos tęsiasi automobiliui važiuojant; kitaip jos sustoja</string>
     <string name="dash_bar_title">Apatinė juosta</string>
     <string name="dash_bar_auto_hide">Automatiškai slėpti juostą</string>
     <string name="dash_bar_auto_hide_detail">Pasislepia, kai nenaudojama, kad skydeliams liktų daugiau vietos</string>
+    <string name="dash_bar_nav_keys">Atgal ir Naujausios programos</string>
+    <string name="dash_bar_nav_keys_detail">Dar du mygtukai juostos galuose, jei ekrane tokių mygtukų nėra</string>
+    <string name="dash_bar_page_name">Skydelio pavadinimas</string>
+    <string name="dash_bar_page_name_detail">Juostoje ir pereinant į kitą skydelį</string>
     <string name="dash_bar_hide_after">Slėpti po %1$d s</string>
     <string name="dash_bar_hide_now">Slėpti iškart</string>
     <string name="dash_bar_swipe_up_detail">Kai paslėpta, perbraukite aukštyn nuo apatinio krašto, kad ją grąžintumėte</string>
@@ -145,6 +152,10 @@
     <string name="dash_theme_sporty_desc">Raudona sportinė kabina</string>
     <string name="dash_theme_floating">Plaukiojanti</string>
     <string name="dash_theme_floating_desc">Be plytelių fono: valdikliai ir piktogramos tiesiai ant fono</string>
+    <string name="dash_theme_open">Atviras</string>
+    <string name="dash_theme_open_desc">Kiekvienas valdiklis be fono ir rėmelio, tiesiai ant fono</string>
+    <string name="dash_theme_heads_up">Head-up</string>
+    <string name="dash_theme_heads_up_desc">Žemėlapis užpildo ekraną, o kiekvienas valdiklis guli ant jo be skydelio, kaip ekranas priekiniame stikle. Muzika tampa disku.</string>
     <string name="dash_theme_orbit">Orbit</string>
     <string name="dash_theme_orbit_desc">Viskas apvalu: besisukanti plokštelė, žiediniai prietaisai, burbulai</string>
     <string name="dash_theme_cockpit">Kabina</string>

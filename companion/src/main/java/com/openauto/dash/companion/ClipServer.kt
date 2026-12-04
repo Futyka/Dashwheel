@@ -23,7 +23,7 @@ import kotlin.concurrent.thread
  * Lets the driver's own computer fetch the kept clips over Tailscale, off
  * until turned on. Only connections reaching this phone on its Tailscale
  * address and carrying the key get an answer: GET /clips lists the clips,
- * GET /clips/<name>/clip.mp4 (or clip.json) sends one, from a byte offset
+ * GET /clips/<name>/clip.mp4 (or clip.json, or road.jsonl: the 3D road drawn through it) sends one, from a byte offset
  * when asked with a Range header, so a fetch cut off on mobile data resumes.
  * GET /cameras says what the phone's cameras can do ([CameraReport]), GET /roadwatch how
  * Road watch last ran ([RoadStats]), GET /signs the signs it tried to read
@@ -38,7 +38,7 @@ object ClipServer {
     private const val KEY_KEY = "key"
     private const val READ_TIMEOUT_MS = 30_000
     private const val MAX_HEADERS = 50
-    private val FILES = setOf("clip.mp4", "clip.json")
+    private val FILES = setOf("clip.mp4", "clip.json", ClipInfo.ROAD_FILE)
 
     private val _on = MutableStateFlow(false)
     val on: StateFlow<Boolean> = _on
@@ -186,7 +186,8 @@ object ClipServer {
             val face = faces.firstOrNull { it.name == path.removePrefix("/signs/") } ?: return Route.Refused("404 Not Found")
             return Route.Send(face, 0)
         }
-        val clips = dir.listFiles { f -> File(f, "clip.mp4").isFile }?.sortedBy { it.name } ?: emptyList()
+        // Both files, or the clip is still being built (RoadRecorder.build) or broken.
+        val clips = dir.listFiles { f -> File(f, "clip.mp4").isFile && File(f, "clip.json").isFile }?.sortedBy { it.name } ?: emptyList()
         if (path == "/clips") return Route.Listing(clips)
         // Only a listed clip's own two files: the path picks among them, it never names a file itself.
         val bits = path.removePrefix("/clips/").split('/')

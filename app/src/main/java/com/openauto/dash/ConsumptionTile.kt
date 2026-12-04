@@ -44,18 +44,67 @@ import kotlin.math.abs
  * a standstill). The averages need the litres actually burned, which no feed
  * kept: [FuelUsed] adds the fuel rate up second by second, since the last
  * refuel in the fuel log and since the count began, while the widget is on a
- * dashboard; the kilometres are the GPS trip's, counted as the trip computer
- * counts them ([SinceFill]). The refuel-to-refuel figure of the fuel log wins
- * for the overall average once there is one.
+ * dashboard; the kilometres are added up from the speed in the same seconds
+ * ([FuelUsedRules.tick]), so both cover the same stretch of road. The
+ * refuel-to-refuel figure of the fuel log wins for the overall average once
+ * there is one.
  */
 
-/** Litres added up from the fuel rate: since the refuel at [fillAt], and since the count began, with its km ([total]). */
+/**
+ * Litres added up from the fuel rate, and the kilometres driven while they were counted: since the
+ * refuel at [fillAt], and since the count began.
+ */
 internal data class FuelUsedState(
     val fillAt: Long? = null,
     val sinceFillL: Double = 0.0,
     val totalL: Double = 0.0,
-    val total: SinceFillState = SinceFillState()
+    val sinceFillKm: Double = 0.0,
+    val totalKm: Double = 0.0
 )
+
+/** How the litres and their kilometres add up, pure so it's unit-tested. */
+internal object FuelUsedRules {
+    /** Under this distance an average would read off the first few drops. */
+    const val MIN_KM = 1.0
+
+    /**
+     * [s] after [dtMs] at [flowLh] L/h and [speedKmh]. The litres and the kilometres are counted in
+     * the same step or not at all: kilometres driven while the fuel was not counted (the widget not
+     * on a dashboard, the adapter off) made the averages read far too low.
+     */
+    fun tick(s: FuelUsedState, flowLh: Double, speedKmh: Double, dtMs: Long): FuelUsedState {
+        val l = flowLh.coerceAtLeast(0.0) * dtMs / 3_600_000.0
+        val km = speedKmh.coerceAtLeast(0.0) * dtMs / 3_600_000.0
+        return s.copy(sinceFillL = s.sinceFillL + l, totalL = s.totalL + l, sinceFillKm = s.sinceFillKm + km, totalKm = s.totalKm + km)
+    }
+
+    /** A refuel logged at [fillAt]: the count since the fill starts again from zero. */
+    fun refuel(s: FuelUsedState, fillAt: Long?): FuelUsedState =
+        if (fillAt == null || fillAt == s.fillAt) s else s.copy(fillAt = fillAt, sinceFillL = 0.0, sinceFillKm = 0.0)
+
+    /** L/100 km for [liters] over [km]; null until [MIN_KM] has been counted. */
+    fun per100(liters: Double, km: Double): Double? = if (liters > 0 && km >= MIN_KM) liters / km * 100 else null
+
+    fun toJson(s: FuelUsedState): JSONObject = JSONObject().apply {
+        s.fillAt?.let { put("fill", it) }
+        put("since_l", s.sinceFillL).put("total_l", s.totalL)
+        put("since_km", s.sinceFillKm).put("total_km", s.totalKm)
+    }
+
+    /**
+     * A state saved before the kilometres were counted with the litres keeps its refuel only: its
+     * litres have no kilometres to go with, so the count starts again rather than show a wrong figure.
+     */
+    fun fromJson(o: JSONObject): FuelUsedState {
+        val fillAt = if (o.has("fill")) o.getLong("fill") else null
+        if (!o.has("total_km")) return FuelUsedState(fillAt = fillAt)
+        return FuelUsedState(
+            fillAt = fillAt,
+            sinceFillL = o.getDouble("since_l"), totalL = o.getDouble("total_l"),
+            sinceFillKm = o.optDouble("since_km", 0.0), totalKm = o.getDouble("total_km")
+        )
+    }
+}
 
 internal object FuelUsed {
     private const val PREFS = "fuel_used"
@@ -76,16 +125,11 @@ internal object FuelUsed {
         if (appContext != null) return
         val app = context.applicationContext
         appContext = app
-        prefs(app).getString("state", null)?.let { runCatching { fromJson(JSONObject(it)) }.getOrNull() }?.let { _state.value = it }
+        prefs(app).getString("state", null)?.let { runCatching { FuelUsedRules.fromJson(JSONObject(it)) }.getOrNull() }?.let { _state.value = it }
         savedL = _state.value.totalL
         scope.launch {
-            FuelLog.fills.collect { fills ->
-                val at = fills.firstOrNull()?.at
-                if (at != null && at != _state.value.fillAt) update(_state.value.copy(fillAt = at, sinceFillL = 0.0))
-            }
+            FuelLog.fills.collect { fills -> update(FuelUsedRules.refuel(_state.value, fills.firstOrNull()?.at)) }
         }
-        // The demo's trip is not driven: the real one comes back unchanged when it ends.
-        scope.launch { LocationFeed.trip.collect { trip -> if (!DemoMode.isOn) update(_state.value.copy(total = SinceFillRules.follow(_state.value.total, trip))) } }
         // The fuel rate is asked of the car only while a Consumption tile is somewhere to show it.
         scope.launch { DashboardStore.placedKinds.map { BuiltinKind.CONSUMPTION in it }.distinctUntilChanged().collectLatest { if (it) count() } }
     }
@@ -100,9 +144,10 @@ internal object FuelUsed {
             while (true) {
                 delay(TICK_MS)
                 if (DemoMode.isOn) continue
-                val l = (flowLh() ?: continue) * TICK_MS / 3_600_000.0
-                val s = _state.value
-                update(s.copy(sinceFillL = s.sinceFillL + l, totalL = s.totalL + l))
+                val flow = flowLh() ?: continue
+                // No speed, no distance to set the litres against: neither is counted.
+                val kmh = Vehicle.bus.now(K.SPEED) ?: continue
+                update(FuelUsedRules.tick(_state.value, flow, kmh, TICK_MS))
             }
         } finally {
             hold.release()
@@ -114,29 +159,11 @@ internal object FuelUsed {
         if (next == before) return
         _state.value = next
         val app = appContext ?: return
-        if (next.fillAt != before.fillAt || next.total.tripStartedAt != before.total.tripStartedAt || abs(next.totalL - savedL) >= SAVE_EVERY_L) {
+        if (next.fillAt != before.fillAt || abs(next.totalL - savedL) >= SAVE_EVERY_L) {
             savedL = next.totalL
-            prefs(app).edit().putString("state", toJson(next).toString()).apply()
+            prefs(app).edit().putString("state", FuelUsedRules.toJson(next).toString()).apply()
         }
     }
-
-    private fun toJson(s: FuelUsedState) = JSONObject().apply {
-        s.fillAt?.let { put("fill", it) }
-        put("since_l", s.sinceFillL).put("total_l", s.totalL)
-        put("m", s.total.distanceM)
-        s.total.tripStartedAt?.let { put("trip", it) }
-        put("trip_m", s.total.tripM)
-    }
-
-    private fun fromJson(o: JSONObject) = FuelUsedState(
-        fillAt = if (o.has("fill")) o.getLong("fill") else null,
-        sinceFillL = o.getDouble("since_l"), totalL = o.getDouble("total_l"),
-        total = SinceFillState(
-            distanceM = o.getDouble("m"),
-            tripStartedAt = if (o.has("trip")) o.getLong("trip") else null,
-            tripM = o.optDouble("trip_m", 0.0)
-        )
-    )
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
@@ -152,8 +179,6 @@ internal fun rememberConsumptionFigures(): ConsumptionFigures {
     val kmh = rememberGauge(K.SPEED)
     val used by FuelUsed.state.collectAsState()
     val fills by FuelLog.fills.collectAsState()
-    val trip by LocationFeed.trip.collectAsState()
-    val since = rememberSinceFill(trip)
     val demo by DemoMode.active.collectAsState()
     val rate = rememberFuelRate()
     val locale = Locale.getDefault()
@@ -161,13 +186,14 @@ internal fun rememberConsumptionFigures(): ConsumptionFigures {
     val l100 = carL100 ?: flow?.let { f -> kmh?.takeIf { it >= 5 }?.let { f / it * 100 } }
     val now = when {
         l100 != null -> (u.economy(l100)?.let { String.format(locale, "%.1f", it) } ?: "--") to u.economyUnit
-        flow != null -> String.format(locale, "%.1f", flow) to "L/h"
+        // In the driver's volume unit, as the tank's contents are (gallons beside mpg).
+        flow != null -> String.format(locale, "%.1f", u.volume(flow)) to "${u.volumeUnit}/h"
         else -> "--" to u.economyUnit
     }
     // Under a kilometre the averages would read off the first few drops; the demo shows the car's usual figure.
-    val sinceFill = if (demo) rate.use else used.sinceFillL.takeIf { it > 0 && since.km >= 1 }?.let { it / since.km * 100 }
+    val sinceFill = if (demo) rate.use else FuelUsedRules.per100(used.sinceFillL, used.sinceFillKm)
     val average = FuelFills.litersPer100(fills)
-        ?: if (demo) rate.use else used.totalL.takeIf { it > 0 && used.total.km >= 1 }?.let { it / used.total.km * 100 }
+        ?: if (demo) rate.use else FuelUsedRules.per100(used.totalL, used.totalKm)
     return ConsumptionFigures(now.first, now.second, sinceFill?.let { u.economyText(it) } ?: "--", average?.let { u.economyText(it) } ?: "--")
 }
 

@@ -1,6 +1,7 @@
 package com.openauto.dash
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,10 +63,21 @@ internal fun HomeWorkCard(modifier: Modifier = Modifier) {
     val hasFix by LocationFeed.hasFix.collectAsState()
     var homeMin by remember { mutableStateOf<Int?>(null) }
     var workMin by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(places.home, places.work, hasFix) {
+    // Not on a page off screen: two router requests every five minutes per composed copy otherwise.
+    val active = LocalPageActive.current
+    // When the router was last asked, and for which places: the page wakes at every swipe
+    // (LocalPageActive), and each wake asked again at once. Only new places ask before their time.
+    val asked = remember { object { var at = 0L; var home: Place? = null; var work: Place? = null } }
+    LaunchedEffect(places.home, places.work, hasFix, active) {
+        if (!active) return@LaunchedEffect
         while (true) {
+            val wait = REFRESH_MS - (SystemClock.elapsedRealtime() - asked.at)
+            if (asked.at != 0L && asked.home == places.home && asked.work == places.work && wait > 0) delay(wait)
             val loc = LocationFeed.location.value
             if (loc != null) {
+                asked.at = SystemClock.elapsedRealtime()
+                asked.home = places.home
+                asked.work = places.work
                 places.home?.let { homeMin = minutesTo(context, loc.latitude, loc.longitude, it) }
                 places.work?.let { workMin = minutesTo(context, loc.latitude, loc.longitude, it) }
             }

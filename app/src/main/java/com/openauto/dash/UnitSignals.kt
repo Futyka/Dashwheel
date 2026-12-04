@@ -68,18 +68,13 @@ object UnitSignals {
     /** The phone as the unit's Bluetooth knows it: [battery] 0..5, or null when not reported. */
     data class UnitPhone(val name: String, val battery: Int?)
 
-    /** The headlights from the MCU's own message ([McuFeed]), the same wire the broadcast tells of. */
-    internal fun mcuHeadlights(on: Boolean) {
-        busPublisher.put(K.HEADLIGHTS, on)
-    }
-
     /** The handbrake wire as the MCU reads it (many installs leave it unwired, and then it says nothing). */
     internal fun mcuHandbrake(on: Boolean) {
         busPublisher.put(K.HANDBRAKE, on)
     }
 
     /**
-     * The MCU on the vehicle bus: the supply voltage its power board measures ([mcuVolts]), the headlight wire and
+     * The MCU on the vehicle bus: the supply voltage its power board measures ([mcuVolts]) and
      * the handbrake wire. A MCU source: its volts outrank the OBD adapter's whenever it has one. It lives and goes quiet
      * with the MCU's stream ([McuReader.mcuLive]); the firmware's copy of the volts (read while somebody wants them
      * and the MCU has not said) is put as a broadcast, [broadcastPublisher], which has no silence of its own.
@@ -247,10 +242,13 @@ object UnitSignals {
      */
     internal fun parseOutsideTemp(text: String?): Double? {
         val t = text?.trim().orEmpty()
-        val n = Regex("-?\\d+(?:[.,]\\d+)?").find(t)?.value?.replace(',', '.')?.toDoubleOrNull() ?: return null
+        val n = TEMP_NUMBER.find(t)?.value?.replace(',', '.')?.toDoubleOrNull() ?: return null
         val c = if ('℉' in t || t.endsWith("F", ignoreCase = true)) (n - 32) / 1.8 else n
         return c.takeIf { it > -40.0 && it < 70.0 }
     }
+
+    // Compiled once: [parseOutsideTemp] runs every second on the units that poll the text.
+    private val TEMP_NUMBER = Regex("-?\\d+(?:[.,]\\d+)?")
 
     private fun systemProperty(name: String): String? = SysProps.get(name)
 }

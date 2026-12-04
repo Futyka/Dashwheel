@@ -319,15 +319,17 @@ internal fun OriginalObdCard(
                     dimmed = speed == null,
                     modifier = Modifier.weight(1.15f).fillMaxHeight()
                 )
+                // The car's own red line, as every other rev readout: a fixed 7 000 never lit red on a diesel.
+                val rev = rememberRevScale()
                 OriginalAnalogGauge(
                     value = g.rpm?.toFloat() ?: 0f,
-                    maxValue = 7000f,
+                    maxValue = rev.top,
                     valueText = g.rpm?.toString() ?: "--",
                     label = stringResource(R.string.info_gauge_rpm),
                     unit = stringResource(R.string.info_unit_rpm),
                     accent = DashColors.Secondary,
                     redlineAccent = DashColors.Warning,
-                    redlineFraction = 0.82f,
+                    redlineFraction = rev.redFrom,
                     dimmed = g.rpm == null,
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )

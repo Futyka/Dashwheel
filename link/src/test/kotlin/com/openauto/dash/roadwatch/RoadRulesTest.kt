@@ -168,6 +168,47 @@ class RoadRulesTest {
     }
 
     @Test
+    fun aFrameWithoutASpeedKeepsTheWarningUpAndWhatWasCounted() {
+        val r = RoadRules()
+        r.update(closingFast, 90f, false, 0)
+        assertEquals(RoadWarning.COLLISION, r.update(closingFast, 90f, false, 100))
+        // The car's speed missed for a frame: the warning stays its time, and goes when it is over.
+        assertEquals(RoadWarning.COLLISION, r.update(RoadScene(), null, false, 200))
+        assertEquals(RoadWarning.COLLISION, r.update(RoadScene(), 90f, false, 1_500))
+        assertNull(r.update(RoadScene(), null, false, 2_200))
+        // Nor does it forget that the car has driven: the next stop is still a queue.
+        val q = RoadRules().driven()
+        assertNull(q.update(RoadScene(leadM = 6f), null, false, 0))
+        assertNull(q.update(RoadScene(leadM = 6f), 0f, false, 100))
+        assertNull(q.update(RoadScene(leadM = 6f), 0f, false, 3_500))
+        assertNull(q.update(RoadScene(leadM = 8f), 0f, false, 3_600))
+        assertNull(q.update(RoadScene(leadM = 10f), 0f, false, 3_700))
+        assertNull(q.update(RoadScene(leadM = 11f), 0f, false, 3_800))
+        assertEquals(RoadWarning.MOVED_OFF, q.update(RoadScene(leadM = 12f), 0f, false, 4_100))
+    }
+
+    @Test
+    fun clearingForgetsEverythingHalfCounted() {
+        // Told once about following too close: cleared, the next drive's first time is told too, not a minute later.
+        val r = RoadRules()
+        val close = RoadScene(leadM = 15f, closingMps = 0f)
+        r.update(close, 90f, false, 0)
+        assertEquals(RoadWarning.TOO_CLOSE, r.update(close, 90f, false, 3_000))
+        r.clear()
+        assertNull(r.update(close, 90f, false, 4_000))
+        assertEquals(RoadWarning.TOO_CLOSE, r.update(close, 90f, false, 7_000))
+        // An indicator on as Road watch stopped doesn't excuse a drift once it starts again.
+        val l = RoadRules()
+        l.update(RoadScene(offset = 0f, lines = 2), 100f, true, 0)
+        l.clear()
+        var t = 100L
+        fun at(offset: Float) = l.update(RoadScene(offset = offset, lines = 2), 100f, false, t).also { t += 100 }
+        repeat(3) { assertNull(at(0f)) }
+        listOf(0.05f, 0.10f, 0.15f, 0.20f, 0.24f, 0.26f).forEach { assertNull(at(it)) }
+        assertEquals(RoadWarning.LANE_RIGHT, at(0.27f))
+    }
+
+    @Test
     fun thePhonesSpeedStandsInForTheCars() {
         val r = RoadRules()
         val scene = closingFast.copy(speedKmh = 90f)
@@ -179,5 +220,27 @@ class RoadRulesTest {
     fun theSceneRoundTripsThroughTheCodec() {
         val sent = RoadScene(offset = -0.12f, lines = 2, leadM = 23.5f, closingMps = 3.2f, ttcS = 7.3f, leadKind = "car", speedKmh = 88f)
         assertEquals(sent, LinkCodec.decode(LinkCodec.encode(sent)))
+    }
+
+    @Test
+    fun standingOnAGreenLightIsSaidAfterThreeSeconds() {
+        val r = RoadRules()
+        val green = RoadScene(greenAhead = true)
+        // Driven up to the light and stopped at red.
+        assertEquals(null, r.update(RoadScene(), 30f, false, 0))
+        assertEquals(null, r.update(RoadScene(), 0f, false, 1_000))
+        // Green: nothing for three seconds, a frame of glare on the lamp notwithstanding, then the word, once.
+        assertEquals(null, r.update(green, 0f, false, 2_000))
+        assertEquals(null, r.update(RoadScene(), 0f, false, 2_500))
+        assertEquals(null, r.update(green, 0f, false, 3_300))
+        assertEquals(null, r.update(green, 0f, false, 4_900))
+        assertEquals(RoadWarning.GREEN_LIGHT, r.update(green, 0f, false, 5_000))
+        assertEquals(null, r.update(green, 0f, false, 8_100))
+        assertEquals(null, r.update(green, 0f, false, 20_000))
+        // Driven on, and standing at the next one behind a queue (the phone then says no green ahead): nothing.
+        assertEquals(null, r.update(RoadScene(), 30f, false, 21_000))
+        for (t in 22_000L..30_000L step 500) assertEquals(null, r.update(RoadScene(), 0f, false, t))
+        // Driving through a green light is not standing on it.
+        for (t in 31_000L..36_000L step 500) assertEquals(null, r.update(green, 40f, false, t))
     }
 }

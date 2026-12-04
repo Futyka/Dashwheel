@@ -169,6 +169,7 @@
     <!-- Spoken by CarCare, in the mechanic's language -->
     <string name="car_say_cold_revs">A motor még hideg. Még néhány percig tartsa a fordulatszámot %1$d alatt.</string>
     <string name="car_say_clutch_hold">Az autót a fékkel tartsa, ne a gázpedállal. Ez koptatja ennek a váltónak a kuplungját.</string>
+    <string name="car_say_lights_on">A világítás még be van kapcsolva.</string>
     <string name="car_say_filter">Az utolsó %1$d útja rövid volt. Amikor teheti, vezessen 15–20 percet 60 kilométer per óra felett, hogy a részecskeszűrő ki tudja tisztítani magát.</string>
     <string name="car_say_filter_regen">A részecskeszűrő most tisztítja magát. Ha teheti, vezessen még körülbelül 10 percet egyenletes tempóban.</string>
     <string name="car_say_filter_regen_standing">A részecskeszűrő tisztítása még tart. Ha teheti, vezessen még néhány percet, mielőtt leállítja a motort.</string>
@@ -296,6 +297,9 @@
     <string name="car3d_whole_car">Egész autó</string>
     <string name="car3d_drag_hint">Húzza az autó forgatásához</string>
     <string name="car3d_details">Részletek</string>
+    <string name="car3d_kind">3D autóállapot</string>
+    <string name="car3d_kind_blurb">Az autód 3D-ben, rajta a hibáival</string>
+    <string name="car3d_tile_no_model">Adj hozzá 3D-modellt tartalmazó autócsomagot itt: %1$s, hogy itt lásd az autód.</string>
     <string name="mycar_view_back">hátulról</string>
     <string name="mycar_view_front">elölről</string>
     <string name="mycar_ends_hint">Kivágott fotók hátulról és elölről: az Autóproblémák csempe ezeken mutatja a kiégett lámpát</string>

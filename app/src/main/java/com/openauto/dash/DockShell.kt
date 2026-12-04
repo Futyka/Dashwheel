@@ -4,9 +4,11 @@ import android.content.Context
 import android.util.Log
 import java.io.Closeable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The privileged shell the docking system talks to the window manager with:
@@ -141,11 +143,15 @@ object DockShell {
 
     private var backend: Backend? = null
 
-    suspend fun shell(context: Context, cmd: String): String = withContext(Dispatchers.IO) {
+    /**
+     * Runs [cmd], bounded by [timeoutS]: the few seconds a window command takes
+     * unless the caller knows better (a `pm install` is cut short by them).
+     */
+    suspend fun shell(context: Context, cmd: String, timeoutS: Long = SU_TIMEOUT_S): String = withContext(Dispatchers.IO) {
         io.withLock {
             // Any other command may move, raise or close a window.
             listing = null
-            execute(context, cmd)
+            execute(context, cmd, timeoutS)
         }
     }
 
@@ -174,7 +180,7 @@ object DockShell {
     suspend fun forgetListing() = io.withLock { listing = null }
 
     /** Only from inside [io]'s lock. */
-    private fun execute(context: Context, cmd: String): String {
+    private fun execute(context: Context, cmd: String, timeoutS: Long = SU_TIMEOUT_S): String {
         // No root, no ADB in the Play edition: nothing is tried.
         if (Edition.play) throw IllegalStateException("no shell in the Play edition")
         // su can run out of time while the unit boots: ADB was taken then, for the
@@ -193,9 +199,9 @@ object DockShell {
             else -> Backend.ADB
         }.also { backend = it; Log.i(TAG, "shell backend: $it") }
         return when (chosen) {
-            Backend.SU -> suShell(cmd)
-            Backend.SHIZUKU -> shizukuShell(cmd)
-            Backend.ADB -> adbShell(context, cmd)
+            Backend.SU -> suShell(cmd, timeoutS)
+            Backend.SHIZUKU -> shizukuShell(cmd, timeoutS)
+            Backend.ADB -> adbShell(context, cmd, timeoutS)
         }
     }
 
@@ -206,10 +212,10 @@ object DockShell {
      * [cmd] through the root shell kept open ([RootShell.Session]), bounded so
      * a stuck command can't pin the poller. Only from inside [io]'s lock.
      */
-    private fun suShell(cmd: String): String {
+    private fun suShell(cmd: String, timeoutS: Long): String {
         val session = su?.takeIf { it.alive } ?: RootShell.Session().also { su = it }
         val res = try {
-            session.run(cmd, SU_TIMEOUT_S)
+            session.run(cmd, timeoutS)
         } catch (e: IllegalStateException) {
             // The session closed itself; the next command opens a new shell.
             su = null
@@ -230,8 +236,8 @@ object DockShell {
      * on the first command. Read like the root shell: an error code is a
      * refusal, whatever it printed. Only from inside [io]'s lock.
      */
-    private fun shizukuShell(cmd: String): String {
-        val res = ShizukuShell.run(cmd, SU_TIMEOUT_S)
+    private fun shizukuShell(cmd: String, timeoutS: Long): String {
+        val res = ShizukuShell.run(cmd, timeoutS)
         if (res.exit != 0) {
             val why = res.all.trim().lines().firstOrNull().orEmpty()
             throw Refused(res.exit, res.all, why)
@@ -239,15 +245,60 @@ object DockShell {
         return res.all
     }
 
-    private fun adbShell(context: Context, cmd: String): String {
-        val conn = adb ?: AdbInstaller.openShell(context, AdbInstaller.announcedPort(), ADB_TIMEOUT_MS).also { adb = it }
+    /**
+     * [cmd] through the unit's adbd, on the connection kept open; a command
+     * given more than the usual time gets a connection of its own that waits
+     * that long. Only from inside [io]'s lock.
+     */
+    private fun adbShell(context: Context, cmd: String, timeoutS: Long): String {
+        // The port that answers, as the probe found it ([PrivilegedShell.find]): the announced one may not be it.
+        fun open(readTimeoutMs: Int): AdbShell =
+            AdbInstaller.openShell(context, AdbInstaller.listeningPort() ?: AdbInstaller.announcedPort(), ADB_TIMEOUT_MS, readTimeoutMs)
+        if (timeoutS > SU_TIMEOUT_S) {
+            return open((timeoutS * 1000).toInt()).use { it.run(cmd) }.also { noteAdb(context, true) }
+        }
+        val kept = adb
         try {
-            return conn.run(cmd)
+            val conn = kept ?: open(ADB_TIMEOUT_MS).also { adb = it }
+            return conn.run(cmd).also { noteAdb(context, true) }
         } catch (e: Exception) {
             closeConnection()
+            // Only a new connection that fails says the key is not accepted (adbd answers at the first
+            // command). On a kept one, a command that ran out of time says nothing about the prompt...
+            if (kept == null) noteAdb(context, false)
+            // ...and one adbd has dropped since (it restarts for the installers' `adb root`) is tried once
+            // more on a new connection. Not after a timeout: the command may have run.
+            else if (e !is java.io.InterruptedIOException) return adbShell(context, cmd, timeoutS)
             throw e
         }
     }
+
+    private const val PREFS = "dock_shell"
+    private const val KEY_ADB_ACCEPTED = "adb_accepted"
+    @Volatile private var adbAccepted: Boolean? = null
+
+    /** Whether the unit's ADB last let Dashwheel in: its "always allow" was ticked, so the next connection raises no prompt. */
+    private fun adbAccepted(context: Context): Boolean = adbAccepted
+        ?: context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ADB_ACCEPTED, false).also { adbAccepted = it }
+
+    private fun noteAdb(context: Context, accepted: Boolean) {
+        if (adbAccepted(context) == accepted) return
+        adbAccepted = accepted
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ADB_ACCEPTED, accepted).apply()
+    }
+
+    /**
+     * Whether a command may be run with nobody asking for it (at boot, at the
+     * ignition) without the unit's "allow USB debugging" prompt coming up
+     * ([shellWithoutPrompt]). Waits a while for the probe's answer at start.
+     */
+    suspend fun unattended(context: Context): Boolean {
+        if (Edition.play) return false
+        val access = withTimeoutOrNull(PROBE_WAIT_MS) { PrivilegedShell.access.first { it != PrivilegedShell.Access.UNKNOWN } } ?: return false
+        return shellWithoutPrompt(access, adbAccepted(context))
+    }
+
+    private const val PROBE_WAIT_MS = 30_000L
 
     /** A hung adbd must not hold the shell lock forever. */
     private const val ADB_TIMEOUT_MS = 5_000

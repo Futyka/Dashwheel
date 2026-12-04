@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.Share
@@ -185,6 +186,24 @@ internal data class TopBarModel(
 /** The bar from a model built by the caller (shared with the Settings screen). */
 @Composable
 internal fun TopBar(m: TopBarModel) {
+    BarNavKeys.load(LocalContext.current)
+    val navKeys by BarNavKeys.on.collectAsState()
+    if (!navKeys) return LookTopBar(m)
+    // Back and Recent apps around every look's bar (Settings, Look); without the
+    // accessibility service they open the setup that turns it on.
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        BarButton(onClick = { if (!BarNavKeys.back()) m.onSetup(false) }, description = stringResource(R.string.wheel_action_back)) {
+            Icon(SteeringWheelAction.SYSTEM_BACK.icon, contentDescription = null, tint = DashColors.TextPrimary, modifier = Modifier.size(28.dp))
+        }
+        Box(Modifier.weight(1f)) { LookTopBar(m) }
+        BarButton(onClick = { if (!BarNavKeys.recents()) m.onSetup(false) }, description = stringResource(R.string.wheel_action_recents)) {
+            Icon(SteeringWheelAction.RECENT_APPS.icon, contentDescription = null, tint = DashColors.TextPrimary, modifier = Modifier.size(28.dp))
+        }
+    }
+}
+
+@Composable
+private fun LookTopBar(m: TopBarModel) {
     if (DashColors.Skin == DashSkin.STANDARD) StandardTopBar(m) else SkinTopBar(m)
 }
 
@@ -465,12 +484,15 @@ private fun ClusterReadout(speedKmh: Int) {
         FuelSegmentBar(label = stringResource(R.string.vehicle_fuel), percent = fuel?.percent)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                val lit = g.rpm?.let { (it / 7000f * TACHO_SEGMENTS).toInt().coerceIn(0, TACHO_SEGMENTS) } ?: 0
+                // On the car's own scale: a diesel's 4 500 red line lights the last segments, a petrol's 7 500 fits.
+                val scale = rememberRevScale()
+                val lit = g.rpm?.let { (scale.fraction(it) * TACHO_SEGMENTS).toInt().coerceIn(0, TACHO_SEGMENTS) } ?: 0
+                val redFrom = (scale.redFrom * TACHO_SEGMENTS).roundToInt().coerceIn(1, TACHO_SEGMENTS)
                 repeat(TACHO_SEGMENTS) { i ->
                     val colour = when {
                         i >= lit -> DashColors.CardHi
-                        i >= TACHO_SEGMENTS - 2 -> DashColors.Critical
-                        i >= TACHO_SEGMENTS - 4 -> DashColors.Tacho
+                        i >= redFrom -> DashColors.Critical
+                        i >= redFrom - 2 -> DashColors.Tacho
                         else -> DashColors.Accent
                     }
                     Box(Modifier.size(width = 12.dp, height = 5.dp).clip(RoundedCornerShape(2.dp)).background(colour))
@@ -941,40 +963,39 @@ internal fun MorePicker(m: TopBarModel, geminiInBar: Boolean = false, anchor: @C
             )
             UpdateDotHint()
         }
-        DashMenu(open, onDismiss = { open = false }) {
+        DashMenu(open, onDismiss = { open = false }, prominent = true) {
+            // A panel, not a list: the switches flipped most, the things done often, then Settings (QuickPanel.kt).
             if (m.moving) DriveLockRow()
             val parked = !m.moving
             UpdateMenuRow(m.update, parked, onUpdate = pick(m.onUpdate))
-            DashMenuItem(
-                text = stringResource(if (m.editing) R.string.dash_menu_done_editing else R.string.dash_menu_edit_dashboards),
-                leading = { MenuIcon(if (m.editing) Icons.Filled.Done else Icons.Filled.Edit, parked) },
-                enabled = parked || m.editing,
-                onClick = pick(m.onToggleEdit)
-            )
-            DashMenuItem(stringResource(R.string.templates_button), leading = { MenuIcon(Icons.Filled.Dashboard, parked) }, enabled = parked, onClick = pick(m.onTemplates))
-            // Splitting the screen with an app is in the bar's Layout menu, with Google Maps' dock.
-            // Spoken, so offered while driving too; here only when the look's bar has no button for it.
-            if (!geminiInBar && GeminiLive.available(context)) {
-                DashMenuItem(stringResource(R.string.ai_gemini_live), leading = { MenuIcon(Icons.Filled.AutoAwesome) }, onClick = pick { GeminiLive.toggle(context) })
-            }
-            // What the car says by itself, off for this drive and back: the same switch as the wheel's Quiet.
-            val quiet by CarVoice.quietState.collectAsState()
-            DashMenuItem(
-                text = stringResource(if (quiet) R.string.voice_menu_back else R.string.voice_menu_quiet),
-                leading = { MenuIcon(if (quiet) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff) },
-                onClick = pick {
-                    CarVoice.quiet = !quiet
-                    if (quiet) HandsFree.say(context, R.string.voice_quiet_off)
+            Column(
+                modifier = Modifier.width(QUICK_PANEL_WIDTH).padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickSliders(Modifier.fillMaxWidth())
+                QuickSwitches(columns = 3)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickTile(
+                        if (m.editing) Icons.Filled.Done else Icons.Filled.Edit,
+                        stringResource(if (m.editing) R.string.dash_menu_done_editing else R.string.dash_menu_edit_dashboards),
+                        on = null, modifier = Modifier.weight(1f), enabled = parked || m.editing, onClick = pick(m.onToggleEdit)
+                    )
+                    QuickTile(Icons.Filled.Dashboard, stringResource(R.string.templates_button), on = null, modifier = Modifier.weight(1f), enabled = parked, onClick = pick(m.onTemplates))
                 }
-            )
-            DashMenuItem(stringResource(R.string.settings_menu), leading = { MenuIcon(Icons.Filled.Settings, parked) }, enabled = parked, onClick = pick(m.onSettings))
-            if (m.demo) {
-                HorizontalDivider(color = DashColors.Line, modifier = Modifier.padding(vertical = 4.dp))
-                DashMenuItem(
-                    text = stringResource(R.string.demo_menu_stop),
-                    leading = { MenuIcon(Icons.Filled.Stop) },
-                    onClick = pick(m.onDemo)
-                )
+                // Splitting the screen with an app is in the bar's Layout menu, with Google Maps' dock.
+                // Spoken, so offered while driving too; here only when the look's bar has no button for it.
+                // Remembered: asked at each recomposition, it looked the package up and read the AI settings again.
+                if (!geminiInBar && GeminiLive.rememberAvailable(context)) {
+                    QuickTile(Icons.Filled.AutoAwesome, stringResource(R.string.ai_gemini_live), on = null, modifier = Modifier.fillMaxWidth(), onClick = pick { GeminiLive.toggle(context) })
+                }
+                // What Dashwheel may not use yet: Settings' first page says how to allow it.
+                val missing = missingAccess()
+                if (missing.isNotEmpty()) {
+                    val names = missing.map { stringResource(it.titleRes) }.joinToString(", ")
+                    QuickTile(Icons.Filled.ErrorOutline, stringResource(R.string.settings_ov_not_allowed, names), on = null, modifier = Modifier.fillMaxWidth(), enabled = parked, onClick = pick(m.onSettings))
+                }
+                // Settings, set once, stands apart from the things done often.
+                QuickTile(Icons.Filled.Settings, stringResource(R.string.settings_menu), on = null, modifier = Modifier.fillMaxWidth(), enabled = parked, primary = true, onClick = pick(m.onSettings))
             }
         }
     }
@@ -1098,8 +1119,17 @@ internal fun DriveLockChip(modifier: Modifier = Modifier) {
 /** How long [DriveLockChip] stays up. */
 internal const val LOCK_NOTICE_MS = 2_500L
 
+/** Whether the [DashMenu] around a row is the bar's More menu, drawn to stand out ([MorePicker]). */
+private val LocalProminentMenu = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/**
+ * A menu of the bar. [prominent] (the More menu) lifts it off the dashboard
+ * it opens over: a lighter panel between [DashColors.Card] and
+ * [DashColors.CardHi], an accent edge, a deeper shadow and its labels a step
+ * bolder, so it no longer melts into dark tiles.
+ */
 @Composable
-private fun DashMenu(open: Boolean, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+private fun DashMenu(open: Boolean, onDismiss: () -> Unit, prominent: Boolean = false, content: @Composable () -> Unit) {
     // An auto-hiding bar stays up while its menu is open (BarAutoHide.kt).
     if (open) {
         DisposableEffect(Unit) {
@@ -1113,11 +1143,16 @@ private fun DashMenu(open: Boolean, onDismiss: () -> Unit, content: @Composable 
         expanded = open,
         onDismissRequest = onDismiss,
         modifier = Modifier.keepClearOfWindows(),
-        shape = MaterialTheme.shapes.medium,
-        containerColor = DashColors.Card.copy(alpha = 1f),
-        border = BorderStroke(1.dp, DashColors.Line)
+        shape = if (prominent) DashShape.Large else MaterialTheme.shapes.medium,
+        containerColor = if (prominent) {
+            androidx.compose.ui.graphics.lerp(DashColors.Card.copy(alpha = 1f), DashColors.CardHi.copy(alpha = 1f), 0.5f)
+        } else DashColors.Card.copy(alpha = 1f),
+        border = if (prominent) BorderStroke(1.5.dp, DashColors.Accent.copy(alpha = 0.55f)) else BorderStroke(1.dp, DashColors.Line),
+        shadow = if (prominent) 16.dp else 3.dp
     ) {
-        content()
+        androidx.compose.runtime.CompositionLocalProvider(LocalProminentMenu provides prominent) {
+            content()
+        }
     }
 }
 
@@ -1145,7 +1180,11 @@ private fun DashMenuItem(
                         selected || highlighted -> DashColors.Accent
                         else -> DashColors.TextPrimary
                     },
-                    fontWeight = if (selected || highlighted) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = when {
+                        selected || highlighted -> FontWeight.SemiBold
+                        LocalProminentMenu.current -> FontWeight.Medium
+                        else -> FontWeight.Normal
+                    },
                     style = MaterialTheme.typography.bodyLarge
                 )
                 if (detail != null) {
@@ -1165,6 +1204,21 @@ private fun DashMenuItem(
 @Composable
 private fun MenuIcon(icon: ImageVector, enabled: Boolean = true) {
     Icon(icon, contentDescription = null, tint = if (enabled) DashColors.TextSecondary else DashColors.Muted)
+}
+
+/**
+ * The More menu's icon: [icon] in [hue] on a round chip of the same hue, so
+ * each entry is told apart at a glance. Greyed like the row when it is off.
+ */
+@Composable
+private fun MenuChip(icon: ImageVector, hue: Color, enabled: Boolean = true) {
+    val ink = if (enabled) hue else DashColors.Muted
+    Box(
+        modifier = Modifier.size(40.dp).clip(CircleShape).background(ink.copy(alpha = if (enabled) 0.2f else 0.12f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+    }
 }
 
 /**
@@ -1309,7 +1363,9 @@ internal fun EditBar(
         )
         val measurer = rememberTextMeasurer()
         val labelStyle = MaterialTheme.typography.labelLarge
-        val labelsWidth = with(LocalDensity.current) { actionLabels.sumOf { measurer.measure(it, labelStyle).size.width }.toDp() }
+        val density = LocalDensity.current
+        // Measured once per set of labels, not at every edit (undo, zoom) that recomposes the bar.
+        val labelsWidth = remember(actionLabels, labelStyle, density) { with(density) { actionLabels.sumOf { measurer.measure(it, labelStyle).size.width }.toDp() } }
         // The actions keep their names only where the page's name still reads beside
         // them: in French they left it "Organisatio…" on a 1280 px screen.
         val iconsOnly = narrow || labelsWidth + EDIT_ACTION_CHROME * actionLabels.size + EDIT_BAR_REST > maxWidth
@@ -1363,7 +1419,9 @@ internal fun EditBar(
                     )
                 }
             }
-            Box(Modifier.tourTarget(TourTarget.ADD)) { EditAction(Icons.Filled.Add, stringResource(R.string.dash_add), iconsOnly, onClick = onAdd) }
+            Box(Modifier.tourTarget(TourTarget.ADD)) { // The way to add a tile, the edit mode's main action: a tinted, outlined pill that
+            // keeps its name wherever the bar has the room for one, unlike the other actions.
+            EditAction(Icons.Filled.Add, stringResource(R.string.dash_add), narrow, emphasized = true, onClick = onAdd) }
             EditAction(Icons.Filled.Undo, stringResource(R.string.dash_undo), iconsOnly, enabled = canUndo, onClick = onUndo)
             EditAction(Icons.Filled.Dashboard, stringResource(R.string.templates_button), iconsOnly, onClick = onTemplates)
             PageZoomButton(pageZoom, iconsOnly, onPageZoom)
@@ -1401,25 +1459,43 @@ private fun EditAction(
     compact: Boolean,
     enabled: Boolean = true,
     ink: Color = DashColors.TextPrimary,
+    emphasized: Boolean = false,
     onClick: () -> Unit
 ) {
     val tap = rememberTapFeedback()
-    val tint = if (enabled) ink else DashColors.Muted
+    val tint = if (enabled) (if (emphasized) DashColors.AccentInk else ink) else DashColors.Muted
     Row(
         modifier = Modifier
             .heightIn(min = DashSize.TouchPrimary)
             .widthIn(min = DashSize.TouchPrimary)
             .clip(DashShape.Small)
+            .then(
+                if (emphasized && enabled) Modifier
+                    .background(DashColors.Accent.copy(alpha = 0.22f))
+                    .border(1.5.dp, DashColors.Accent, DashShape.Small)
+                else Modifier
+            )
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label) { tap(); onClick() }
             .semantics(mergeDescendants = true) { contentDescription = label }
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        Icon(icon, contentDescription = null, tint = if (enabled && ink == DashColors.TextPrimary) DashColors.Accent else tint, modifier = Modifier.size(22.dp))
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (enabled && !emphasized && ink == DashColors.TextPrimary) DashColors.Accent else tint,
+            modifier = Modifier.size(if (emphasized) 26.dp else 22.dp)
+        )
         if (!compact) {
             Spacer(Modifier.width(6.dp))
-            Text(label, color = tint, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+            Text(
+                label,
+                color = tint,
+                maxLines = 1,
+                fontWeight = if (emphasized) FontWeight.SemiBold else null,
+                style = MaterialTheme.typography.labelLarge
+            )
         }
     }
 }
@@ -1518,7 +1594,7 @@ private fun UpdateMenuRow(status: UpdateStatus, parked: Boolean, onUpdate: () ->
     val enabled = parked && status !is UpdateStatus.Downloading
     DashMenuItem(
         text = text,
-        leading = { MenuIcon(Icons.Filled.SystemUpdate, enabled) },
+        leading = { MenuChip(Icons.Filled.SystemUpdate, DashColors.Accent, enabled) },
         highlighted = status !is UpdateStatus.Downloading,
         enabled = enabled,
         // The same line as the hint over ⋮: the dot on the button is this row.

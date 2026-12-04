@@ -86,10 +86,23 @@ class Painter(val width: Int, val height: Int, private val overscanPct: Int, pri
     /**
      * Nothing to show yet: the clock, a status line, and the pairing code while it is on offer.
      * [clock12]: the clock as the head unit last asked for it.
+     * [mayReuse]: a redraw only for the clock's tick; with every word the same (the clock's
+     * change once a minute) the picture is left as it is ([unchanged]), as [paintCluster] does.
+     * Drawn again each second, the waiting screen cost a pairing code and a whole picture
+     * pushed to the monitor every second for as long as no head unit came.
      */
-    fun paintIdle(name: String, status: String, now: Long, pairingUri: String?, clock12: Boolean = false) = draw { g ->
+    fun paintIdle(name: String, status: String, now: Long, pairingUri: String?, clock12: Boolean = false, mayReuse: Boolean = false): BufferedImage {
+        val idle = listOf(name, status, clockText(now, clock12, zone), pairingUri, Words.scanApp.takeIf { pairingUri != null }, upsideDown)
+        unchanged = mayReuse && idle == lastIdle
+        lastIdle = idle
+        return if (unchanged) image else paintIdleNow(name, status, now, pairingUri, clock12)
+    }
+
+    // What the last idle picture said; null once a cluster page was drawn over it.
+    private var lastIdle: Any? = null
+
+    private fun paintIdleNow(name: String, status: String, now: Long, pairingUri: String?, clock12: Boolean) = draw { g ->
         chaseMoving = false
-        unchanged = false
         lastWhole = null
         lastRest = null
         mapBox = null
@@ -148,6 +161,7 @@ class Painter(val width: Int, val height: Int, private val overscanPct: Int, pri
         val whole = Triple(state.copy(clock = 0), ClusterText(state).clock(now, zone), coverArt?.first)
         unchanged = mayReuse && whole == lastWhole && !chaseMoving
         lastWhole = whole
+        lastIdle = null
         return if (unchanged) image else paintClusterNow(state, now)
     }
 
@@ -165,7 +179,10 @@ class Painter(val width: Int, val height: Int, private val overscanPct: Int, pri
         val text = ClusterText(state)
         // The tilted map moving on with nothing else changed: only its slot is drawn again,
         // the rest of the page stays as it was (most of a picture's time on a Pi 3B).
-        val rest = state.copy(clock = 0, position = null) to text.clock(now, zone)
+        // The picture's turn and the words count too: both change with the readings the same (the head
+        // unit's "Turn the picture", a new language), and the map alone was then drawn turned over the
+        // other slots, or the old words left around it, until a reading changed.
+        val rest = Triple(state.copy(clock = 0, position = null), text.clock(now, zone), upsideDown to Words.labels)
         val box = mapBox
         val mapOnly = box != null && rest == lastRest && state.alert == null
         lastRest = rest
@@ -1613,7 +1630,16 @@ class Painter(val width: Int, val height: Int, private val overscanPct: Int, pri
     private var mono = false
 
     /** Font size in hundredths of the screen's short side. */
-    private fun font(style: Int, size: Float) = Font(if (mono) MONO else Font.SANS_SERIF, style, 1).deriveFont(style, size * unit)
+    private fun font(style: Int, size: Float): Font = fonts.getOrPut(FontKey(mono, style, size)) {
+        Font(if (mono) MONO else Font.SANS_SERIF, style, 1).deriveFont(style, size * unit)
+    }
+
+    private data class FontKey(val mono: Boolean, val style: Int, val size: Float)
+
+    /** The fonts the pages use, made once: a picture asks for a few dozen, the same ones every time. */
+    private val fonts = object : LinkedHashMap<FontKey, Font>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<FontKey, Font>?): Boolean = size > MAX_FONTS
+    }
 
     private inline fun draw(block: (Graphics2D) -> Unit): BufferedImage {
         val g = image.createGraphics()
@@ -1670,6 +1696,8 @@ class Painter(val width: Int, val height: Int, private val overscanPct: Int, pri
         val BG_NIGHT = Color(0x000000)
         val TEXT = Color(0xF2F5F8)
         val MUTED = Color(0x8A96A3)
+
+        private const val MAX_FONTS = 64
 
         /** A fixed-width face the Pi has (DejaVu), else one this machine has. */
         val MONO: String by lazy {

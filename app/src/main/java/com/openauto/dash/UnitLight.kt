@@ -37,10 +37,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.openauto.dash.vehicle.headlightsFlow
 import com.openauto.dash.vehicle.headlightsNow
-import com.openauto.dash.vehicle.rememberHeadlights
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -72,8 +72,16 @@ object UnitLight {
     /** The level follows the headlights; off: the unit's own setting stands. */
     val follow: StateFlow<Boolean> = _follow
 
-    /** Night by the headlights. */
-    val isNight: Boolean get() = headlightsNow()
+    private val _dark = MutableStateFlow(false)
+    /**
+     * Night for the screen light: the headlights on, or dark outside by the Auto
+     * look's clock ([lightDark]). A unit that hears nothing of the headlights never dimmed.
+     */
+    val dark: StateFlow<Boolean> = _dark
+    val isNight: Boolean get() = _dark.value
+
+    private fun darkNow(context: Context): Boolean =
+        lightDark(headlightsNow(), AutoLight.by.value, UnitClock.now(context), AutoLight.from.value, AutoLight.to.value, AutoLight.place.value)
 
     fun start(context: Context) {
         if (started) return
@@ -83,8 +91,23 @@ object UnitLight {
         _day.value = p.getInt(KEY_DAY, 200)
         _night.value = p.getInt(KEY_NIGHT, 60)
         _follow.value = p.getBoolean(KEY_FOLLOW, false)
+        AutoLight.start(app)
+        _dark.value = darkNow(app)
         scope.launch {
-            headlightsFlow().collect { if (_follow.value) apply(app) }
+            headlightsFlow().collect {
+                _dark.value = darkNow(app)
+                if (_follow.value) apply(app)
+            }
+        }
+        // Dusk and dawn: looked at each minute, written only when night comes or goes.
+        scope.launch {
+            while (true) {
+                delay(60_000L)
+                val now = darkNow(app)
+                if (now == _dark.value) continue
+                _dark.value = now
+                if (_follow.value) apply(app)
+            }
         }
     }
 
@@ -99,7 +122,7 @@ object UnitLight {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         if (isNight) { _night.value = v; p.putInt(KEY_NIGHT, v) } else { _day.value = v; p.putInt(KEY_DAY, v) }
         p.apply()
-        scope.launch { write(context.applicationContext, v) }
+        scope.launch { write(context.applicationContext, v, fromTap = true) }
     }
 
     fun setFollow(context: Context, on: Boolean) {
@@ -108,18 +131,57 @@ object UnitLight {
         if (on) scope.launch { apply(context.applicationContext) }
     }
 
-    private suspend fun apply(context: Context) = write(context, current())
+    private suspend fun apply(context: Context) = write(context, current(), fromTap = false)
 
-    private suspend fun write(context: Context, level: Int) {
+    /** The unit put its own level back: said once in the event log. */
+    private var notTaken = false
+
+    /** The level last written. */
+    @Volatile private var wanted = -1
+
+    /**
+     * Reads the level back a moment after it was written: a unit whose
+     * backlight is the MCU's puts its own value back (or ignores Android's),
+     * and the tile then moves nothing. Noted once for the report.
+     */
+    private suspend fun checkTook(context: Context, level: Int) {
+        if (notTaken) return
+        delay(READ_BACK_MS)
+        // A newer level was written meanwhile (the slider): that one checks itself.
+        if (level != wanted) return
+        val now =runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) }.getOrNull()
+        if (brightnessTook(level, now)) return
+        notTaken = true
+        DebugLog.note(context, "screen light: wrote $level, the unit reads $now; its backlight is not Android's to set")
+    }
+
+    private const val READ_BACK_MS = 500L
+
+    /** The follow collector found no way to write: said once, not at every headlight change. */
+    private var gaveUp = false
+
+    /**
+     * Writes [level] to the screen. Without the settings permission or a shell,
+     * Android's permission page is opened only for a driver's tap ([fromTap]):
+     * the headlights collector runs while driving and must not cover the dashboard.
+     */
+    private suspend fun write(context: Context, level: Int, fromTap: Boolean) {
+        wanted = level
         val cr = context.contentResolver
         val direct = Settings.System.canWrite(context) && runCatching {
             Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
             Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, level)
         }.getOrDefault(false)
-        if (direct) return
+        if (direct) return checkTook(context, level)
         try {
             DockShell.shell(context, "settings put system screen_brightness_mode 0; settings put system screen_brightness $level")
+            checkTook(context, level)
         } catch (e: Exception) {
+            if (!fromTap) {
+                if (!gaveUp) Log.w(TAG, "can't set the screen light: ${e.message}; following the headlights waits for the settings permission")
+                gaveUp = true
+                return
+            }
             Log.w(TAG, "can't set the screen light: ${e.message}")
             // No shell on this unit: Android's own "modify system settings" once, then it is written directly.
             runCatching {
@@ -140,7 +202,7 @@ internal fun UnitLightCard(modifier: Modifier = Modifier) {
     val day by UnitLight.day.collectAsState()
     val night by UnitLight.night.collectAsState()
     val follow by UnitLight.follow.collectAsState()
-    val isNight = rememberHeadlights()
+    val isNight by UnitLight.dark.collectAsState()
     val level = if (isNight) night else day
     var dragged by remember(level) { mutableFloatStateOf(level.toFloat()) }
     Card(modifier = modifier) {
@@ -155,7 +217,7 @@ internal fun UnitLightCard(modifier: Modifier = Modifier) {
                 }
             }
             Row(modifier = Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { UnitLight.nudge(context, -STEP) }, modifier = Modifier.size(DashSize.Touch)) {
+                IconButton(onClick = { UnitLight.nudge(context, -LIGHT_STEP) }, modifier = Modifier.size(DashSize.Touch)) {
                     Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.widgets_light_down), tint = DashColors.TextPrimary, modifier = Modifier.size(24.dp))
                 }
                 Slider(
@@ -169,7 +231,7 @@ internal fun UnitLightCard(modifier: Modifier = Modifier) {
                     ),
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = { UnitLight.nudge(context, STEP) }, modifier = Modifier.size(DashSize.Touch)) {
+                IconButton(onClick = { UnitLight.nudge(context, LIGHT_STEP) }, modifier = Modifier.size(DashSize.Touch)) {
                     Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.widgets_light_up), tint = DashColors.TextPrimary, modifier = Modifier.size(24.dp))
                 }
             }
@@ -190,7 +252,7 @@ internal fun unitLightFace(): WidgetFace {
     DisposableEffect(Unit) { UnitLight.start(context); onDispose { } }
     val day by UnitLight.day.collectAsState()
     val night by UnitLight.night.collectAsState()
-    val isNight = rememberHeadlights()
+    val isNight by UnitLight.dark.collectAsState()
     val level = if (isNight) night else day
     return WidgetFace(
         icon = if (isNight) Icons.Filled.DarkMode else Icons.Filled.LightMode,
@@ -198,10 +260,21 @@ internal fun unitLightFace(): WidgetFace {
         value = (level * 100 / UnitLight.MAX).toString(), unit = "%",
         fraction = level / UnitLight.MAX.toFloat(),
         actions = listOf(
-            FaceAction(Icons.Filled.Remove, stringResource(R.string.widgets_light_down), onClick = { UnitLight.nudge(context, -STEP) }),
-            FaceAction(Icons.Filled.Add, stringResource(R.string.widgets_light_up), onClick = { UnitLight.nudge(context, STEP) })
+            FaceAction(Icons.Filled.Remove, stringResource(R.string.widgets_light_down), onClick = { UnitLight.nudge(context, -LIGHT_STEP) }),
+            FaceAction(Icons.Filled.Add, stringResource(R.string.widgets_light_up), onClick = { UnitLight.nudge(context, LIGHT_STEP) })
         )
     )
 }
 
-private const val STEP = 20
+internal const val LIGHT_STEP = 20
+
+/** Whether the level [wrote] is what the unit holds after: [readBack] null (it can't be read) is not a no. */
+internal fun brightnessTook(wrote: Int, readBack: Int?): Boolean = readBack == null || readBack == wrote
+
+/**
+ * Night for the screen light: the headlights on, or dark outside. Outside is the
+ * driver's set times when the Auto look goes by them, else the sun at [place]
+ * (7:00 to 20:00 with no place yet).
+ */
+internal fun lightDark(headlights: Boolean, by: AutoLightBy, timeMs: Long, fromMin: Int, toMin: Int, place: Pair<Double, Double>?): Boolean =
+    headlights || if (by == AutoLightBy.TIMES) !dayByClock(timeMs, fromMin, toMin) else !sunUp(timeMs, place?.first, place?.second)

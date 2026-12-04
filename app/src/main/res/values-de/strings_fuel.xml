@@ -5,7 +5,7 @@
     <string name="fuel_kind_blurb">Günstigste Tankstellen in der Nähe, tippen zum Navigieren</string>
     <string name="fuel_title">TANKEN IN DER NÄHE</string>
     <string name="fuel_loading">Tankstellen werden gesucht…</string>
-    <string name="fuel_none">Keine Tankstelle mit diesem Kraftstoff im Umkreis von %1$d km. Preise gibt es für Frankreich und, mit einem Tankerkönig-Schlüssel, für Deutschland.</string>
+    <string name="fuel_none">Keine Tankstelle mit diesem Kraftstoff im Umkreis von %1$d km. Preise gibt es für Frankreich, Spanien und, mit einem Tankerkönig-Schlüssel, für Deutschland.</string>
     <string name="fuel_error">Preise gerade nicht verfügbar</string>
     <string name="fuel_cheapest">Günstigstes %1$s</string>
     <string name="fuel_navigate">tippen zum Navigieren</string>
@@ -14,4 +14,6 @@
         <item quantity="one">%1$d Tankstelle im Umkreis von %2$d km</item>
         <item quantity="other">%1$d Tankstellen im Umkreis von %2$d km</item>
     </plurals>
+    <string name="fuel_nearest_first">Tankstellen nach Entfernung</string>
+    <string name="fuel_nearest_first_detail">Die Spritpreis-Kachel ordnet die Tankstellen nach Entfernung statt nach Preis</string>
 </resources>

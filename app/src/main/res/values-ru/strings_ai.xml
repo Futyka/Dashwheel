@@ -111,4 +111,17 @@
     <string name="ai_live_failed">Gemini не отвечает. Проверьте подключение.</string>
     <string name="ai_live_own">Gemini, который знает автомобиль</string>
     <string name="ai_live_own_detail">Использует ваш ключ Gemini: видит автомобиль, поездку и панель и может управлять ими. Выкл.: приложение Gemini от Google</string>
+
+    <!-- Settings dialog: other providers (AiClient) -->
+    <string name="ai_provider">Отвечает</string>
+    <string name="ai_provider_detail">Коды ошибок, данные машины, фото и датчики идут в этот сервис. Голосовые вопросы и живой ассистент всегда используют ключ Gemini.</string>
+    <string name="ai_claude_key">API-ключ Claude</string>
+    <string name="ai_claude_key_hint">На platform.claude.com → API keys</string>
+    <string name="ai_openai_url">Адрес сервера</string>
+    <string name="ai_openai_model">Модель</string>
+    <string name="ai_openai_model_hint">напр. gpt-4o-mini, mistral-small-latest, llama3.2</string>
+    <string name="ai_openai_key">API-ключ (пусто для локального сервера)</string>
+    <string name="ai_test_ok_provider">%1$s работает: %2$s</string>
+    <string name="ai_github_token">Токен GitHub для сообщений о проблемах</string>
+    <string name="ai_github_token_detail">Если ни один ПК не заберёт сообщение за 10 минут, твои слова уйдут на GitHub как issue (журналы никогда). Детальный токен с Issues: запись в Dashwheel.</string>
 </resources>

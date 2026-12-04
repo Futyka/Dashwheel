@@ -211,4 +211,14 @@ class UnitsTest {
         assertEquals(Economy.L_PER_100KM, kept.economy)
         assertEquals(true, kept.clock24)
     }
+
+    @Test
+    fun aFreshInstallIsWrittenDownAsAuto() {
+        // Written at the first start, so the second one (the setup saved by then) is not taken for an update.
+        assertEquals(UnitChoices(), Units.firstChoices(upgrading = false))
+        assertEquals(Units.UPGRADE_CHOICES, Units.firstChoices(upgrading = true))
+        val us = Units.resolve(Units.firstChoices(upgrading = false), "US", system24 = false)
+        assertEquals(true, us.imperial)
+        assertEquals(false, us.clock24)
+    }
 }

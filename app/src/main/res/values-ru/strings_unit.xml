@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The head unit firmware family and what it lets Dashwheel do (UnitPlatform, Settings, System, Head unit). -->
 <resources>
-    <string name="unit_fyt_keys_note">Нужна оболочка; приложения магнитолы на это время теряют кнопки руля</string>
+    <string name="unit_fyt_keys_note">Нужна оболочка. Некоторые магнитолы оставляют себе громкость и отключение звука и отдают только голосовую кнопку</string>
     <string name="unit_mtc_whitelist_title">Не усыплять Dashwheel</string>
     <string name="unit_mtc_whitelist_detail">Добавьте Dashwheel в белый список сна магнитолы (её приложение BootControl или настройки модифицированной прошивки). Иначе прошивка остановит его при выключении зажигания.</string>
     <string name="unit_reglink_duraspeed_title">Выключить DuraSpeed</string>
@@ -10,4 +10,6 @@
     <string name="unit_reglink_quickboot_detail">В заводских настройках магнитолы. Тогда она загружается обычно, а не убивает приложения перед быстрым сном.</string>
     <string name="unit_reglink_whitelist_title">Внести Dashwheel в белый список</string>
     <string name="unit_reglink_whitelist_detail">Прошивка хранит три списка приложений, которым можно запускаться, работать в фоне и переживать сон. Dashwheel добавляет себя в них с root.</string>
+    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_save_failed">Не удалось сохранить выбор головного устройства. Повторите попытку.</string>
 </resources>

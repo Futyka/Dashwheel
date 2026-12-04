@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
@@ -13,6 +14,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
+import com.openauto.dash.unit.TopwayMedia
+import com.openauto.dash.unit.TopwayRadio
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,16 +68,48 @@ class CarMediaController(private val context: Context) {
     private var pendingPlayPackage: String? = null
     private var pendingPlayUntil = 0L
 
-    private val controllerCallback = object : MediaController.Callback() {
-        // The callback is registered on every session, so re-pick the active one
-        // whenever any of them changes state (e.g. YouTube Music starts playing).
-        override fun onPlaybackStateChanged(state: PlaybackState?) = selectActive()
-        override fun onMetadataChanged(metadata: MediaMetadata?) = selectActive()
+    /**
+     * What one bound session last said, and its callback. Every read of a
+     * session's metadata is a binder call that brings its cover along, and
+     * [selectActive] wanted it several times per callback: it is read once at
+     * binding, then kept from what the callbacks hand over.
+     */
+    private inner class Heard(controller: MediaController) : MediaController.Callback() {
+        var metadata: MediaMetadata? = null
+        var playback: PlaybackState? = null
+
+        init { read(controller) }
+
+        fun read(controller: MediaController) {
+            metadata = runCatching { controller.metadata }.getOrNull()
+            playback = runCatching { controller.playbackState }.getOrNull()
+        }
+
+        // Registered on every session, so re-pick the active one whenever any
+        // of them changes state (e.g. YouTube Music starts playing).
+        override fun onPlaybackStateChanged(state: PlaybackState?) { playback = state; selectActive() }
+        override fun onMetadataChanged(metadata: MediaMetadata?) { this.metadata = metadata; selectActive() }
         override fun onSessionDestroyed() = selectActive()
+    }
+
+    private val heard = HashMap<MediaSession.Token, Heard>()
+
+    private fun MediaController.heardMetadata(): MediaMetadata? =
+        heard[sessionToken].let { if (it != null) it.metadata else runCatching { metadata }.getOrNull() }
+
+    private fun MediaController.heardPlayback(): PlaybackState? =
+        heard[sessionToken].let { if (it != null) it.playback else runCatching { playbackState }.getOrNull() }
+
+    private fun unbindAll() {
+        boundControllers.forEach { c -> heard[c.sessionToken]?.let { runCatching { c.unregisterCallback(it) } } }
+        heard.clear()
     }
 
     private val sessionsChangedListener =
         MediaSessionManager.OnActiveSessionsChangedListener { controllers -> bind(controllers) }
+
+    /** Which session the tile follows ([SessionPick]), and when each last played. */
+    private val pick = SessionPick { SystemClock.elapsedRealtime() }
 
     /**
      * Starts observing active media sessions. Safe (and idempotent) to call
@@ -91,6 +126,7 @@ class CarMediaController(private val context: Context) {
             sessionManager.addOnActiveSessionsChangedListener(sessionsChangedListener, listenerComponent)
             bind(sessionManager.getActiveSessions(listenerComponent))
             started = true
+            main.postDelayed(rescanTick, RESCAN_MS)
         } catch (e: SecurityException) {
             // Notification access not granted yet; UI prompts the user to enable it.
             _mediaState.value = MediaState()
@@ -120,30 +156,100 @@ class CarMediaController(private val context: Context) {
         HeadUnitMedia.removeListener(stockChanged)
         PlayerNotifications.removeListener(playerNotified)
         main.removeCallbacks(stockTick)
+        main.removeCallbacks(rescanTick)
+        main.removeCallbacks(emptyRecheck)
+        emptySince = 0L
         // Or the next start finds "already shown" and never ticks again: the radio's tile then stood still.
         stockShown = null
         runCatching { sessionManager.removeOnActiveSessionsChangedListener(sessionsChangedListener) }
-        boundControllers.forEach { runCatching { it.unregisterCallback(controllerCallback) } }
+        unbindAll()
         boundControllers = emptyList()
         activeController = null
         started = false
     }
 
     private fun bind(controllers: List<MediaController>?) {
-        boundControllers.forEach { runCatching { it.unregisterCallback(controllerCallback) } }
-        boundControllers = controllers.orEmpty()
+        val listed = withNotifiedSessions(controllers.orEmpty())
+        unbindAll()
+        boundControllers = listed
         // Observe every session so we follow whichever one is actually playing.
-        boundControllers.forEach { runCatching { it.registerCallback(controllerCallback) } }
+        boundControllers.forEach { c -> heard.getOrPut(c.sessionToken) { Heard(c).also { runCatching { c.registerCallback(it) } } } }
         selectActive()
     }
 
-    /** Picks the session that is currently playing, falling back to the first. */
+    /**
+     * [listed] plus the sessions players' notifications name that the system
+     * didn't list. On some units (Topway, Android 13) YouTube Music's session
+     * only showed up once another player changed: the tile missed it until then.
+     */
+    private fun withNotifiedSessions(listed: List<MediaController>): List<MediaController> {
+        val known = listed.mapTo(HashSet()) { it.sessionToken }
+        val extra = PlayerNotifications.sessionTokens().values
+            .filter { it !in known }
+            .mapNotNull { token -> runCatching { MediaController(context, token) }.getOrNull() }
+            // A session already released still has its token in an old notification.
+            .filter { runCatching { it.packageName }.getOrNull() != null }
+        val extraPackages = extra.map { it.packageName }
+        if (extraPackages != lastExtraLogged) {
+            lastExtraLogged = extraPackages
+            if (extraPackages.isNotEmpty()) DebugLog.note(context, "media: sessions only a notification named: ${extraPackages.joinToString()}")
+        }
+        return listed + extra
+    }
+
+    private var lastExtraLogged: List<String?> = emptyList()
+
+    /**
+     * Lists the sessions again, and binds them when the set changed: the
+     * system's "sessions changed" call isn't always made on every unit.
+     */
+    private fun rescan() {
+        if (!started) return
+        val listed = runCatching { sessionManager.getActiveSessions(listenerComponent) }.getOrNull() ?: return
+        val now = withNotifiedSessions(listed)
+        if (now.map { it.sessionToken } != boundControllers.map { it.sessionToken }) return bind(listed)
+        // One read a session every [RESCAN_MS], for a unit whose player changes without a callback.
+        boundControllers.forEach { heard[it.sessionToken]?.read(it) }
+        selectActive()
+    }
+
+    private val rescanTick = object : Runnable {
+        override fun run() {
+            rescan()
+            if (started) main.postDelayed(this, RESCAN_MS)
+        }
+    }
+
+    /** Picks the session to follow ([SessionPick]): playing first, then paused, never one stale. */
     private fun selectActive() {
-        activeController = boundControllers.firstOrNull {
-            it.playbackState?.state == PlaybackState.STATE_PLAYING
-        } ?: boundControllers.firstOrNull()
+        val views = boundControllers.map { it.view() }
+        pick.observe(views)
+        val chosen = pick.pick(views, activeController?.sessionToken, rememberedPackage ?: getLastMediaPackage(context))
+        val next = chosen?.let { v -> boundControllers.firstOrNull { it.sessionToken == v.key } }
+        if (next?.sessionToken != activeController?.sessionToken) {
+            DebugLog.note(context, "media pick: ${next?.packageName ?: "none"} of " +
+                views.joinToString { "${it.pkg} ${it.mood}${if (it.hasMetadata) "" else " (empty)"}" })
+        }
+        activeController = next
         playIfPending()
         publish(activeController)
+    }
+
+    private fun MediaController.view(): SessionView {
+        val pkg = runCatching { packageName }.getOrNull()
+        val metadata = heardMetadata()
+        val named = !isPlaceholderTitle(metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)) ||
+            !isPlaceholderTitle(metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)) ||
+            PlayerNotifications.of(pkg) != null
+        return SessionView(
+            key = sessionToken,
+            pkg = pkg,
+            mood = SessionMood.of(heardPlayback()?.state),
+            hasMetadata = named,
+            stock = HeadUnitMedia.isStock(pkg),
+            track = (metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE))
+                ?.takeUnless(::isPlaceholderTitle)
+        )
     }
 
     /**
@@ -159,7 +265,7 @@ class CarMediaController(private val context: Context) {
         }
         val session = boundControllers.firstOrNull { wanted == ANY_PLAYER || it.packageName == wanted } ?: return
         pendingPlayPackage = null
-        if (session.playbackState?.state != PlaybackState.STATE_PLAYING) {
+        if (session.heardPlayback()?.state != PlaybackState.STATE_PLAYING) {
             runCatching { session.transportControls.play() }
         }
         activeController = session
@@ -173,7 +279,7 @@ class CarMediaController(private val context: Context) {
     private fun publish(controller: MediaController?) {
         if (publishStock(controller)) return
         if (controller == null) {
-            _mediaState.value = MediaState()
+            showMedia(MediaState())
             return
         }
         // Remember which app owns this session so the split-screen cockpit can
@@ -184,8 +290,8 @@ class CarMediaController(private val context: Context) {
                 rememberLastMediaPackage(context, pkg)
             }
         }
-        val metadata = controller.metadata
-        val playback = controller.playbackState
+        val metadata = controller.heardMetadata()
+        val playback = controller.heardPlayback()
         val playing = playback?.state == PlaybackState.STATE_PLAYING
         // What to play again at the next start, if the car is switched off now (MediaResume).
         MediaResume.note(controller.packageName, playing)
@@ -232,7 +338,13 @@ class CarMediaController(private val context: Context) {
     // least, their name is shown instead, and the unit log says which player
     // it was and what it gave, once each, so it can be read properly later.
 
-    private val playerNotified: (String) -> Unit = { pkg -> if (pkg == activeController?.packageName) selectActive() }
+    private val playerNotified: (String) -> Unit = { pkg ->
+        when {
+            pkg == activeController?.packageName -> selectActive()
+            // A player we hold no session of put up its notification: its session may be new.
+            boundControllers.none { it.packageName == pkg } && pkg in PlayerNotifications.sessionTokens() -> rescan()
+        }
+    }
     private val appNames = HashMap<String, String?>()
     private var lastUntitledLogged: List<String?>? = null
 
@@ -263,7 +375,29 @@ class CarMediaController(private val context: Context) {
     private val stations = RadioStations()
     private var lastLiveLogged: List<String?>? = null
 
+    /**
+     * Between two songs a player can drop its metadata for a moment (YouTube
+     * Music does, when it skips): the tile vanished and came back. Going from
+     * a song to nothing waits [EMPTY_GRACE_MS] first; anything with media
+     * shows at once.
+     */
+    private var emptySince = 0L
+    private val emptyRecheck = Runnable { selectActive() }
+
     private fun showMedia(state: MediaState) {
+        if (!state.hasMedia && _mediaState.value.hasMedia) {
+            val now = SystemClock.elapsedRealtime()
+            if (emptySince == 0L) {
+                emptySince = now
+                main.postDelayed(emptyRecheck, EMPTY_GRACE_MS)
+                return
+            }
+            if (now - emptySince < EMPTY_GRACE_MS) return
+        }
+        if (emptySince != 0L) {
+            emptySince = 0L
+            main.removeCallbacks(emptyRecheck)
+        }
         _mediaState.value = withStation(state)
     }
 
@@ -282,27 +416,52 @@ class CarMediaController(private val context: Context) {
     private val stockTick = object : Runnable {
         override fun run() {
             selectActive()
-            if (stockShown != null) main.postDelayed(this, STOCK_TICK_MS)
+            if (stockTicks(stockShown)) main.postDelayed(this, STOCK_TICK_MS)
         }
     }
 
     private fun publishStock(controller: MediaController?): Boolean {
-        val pkg = when {
+        val unit = when {
+            // A Topway unit's radio has no session: it shows while it is the unit's source and no app plays.
+            // Its Bluetooth app's sessions say they play for hours: with the radio the source, they don't.
+            TopwayRadio.isSource.value && (controller?.heardPlayback()?.state != PlaybackState.STATE_PLAYING ||
+                TopwayMedia.steers(controller?.packageName)) -> HeadUnitMedia.TOPWAY_RADIO
             controller != null -> controller.packageName?.takeIf {
-                HeadUnitMedia.isStock(it) && controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()
+                // The firmware's music player always: its session drops every command, whatever it shows.
+                HeadUnitMedia.isStock(it) && (it == HeadUnitMedia.MUSIC_PACKAGE ||
+                    controller.heardMetadata()?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank())
             }
             else -> HeadUnitMedia.source()?.takeIf(HeadUnitMedia::isStock)
         }
-        val state = pkg?.let(HeadUnitMedia::state)
+        val unitState = unit?.let(HeadUnitMedia::state)
+        // The unit's own player says nothing: the linked phone's (Spotify over a Bluetooth app we can't read).
+        val pkg = if (unitState != null) unit else HeadUnitMedia.PHONE.takeIf { phoneShown(controller) }
+        val state = unitState ?: pkg?.let(HeadUnitMedia::state)
         val was = stockShown
         stockShown = if (state != null) pkg else null
-        if (stockShown != null && was == null) main.postDelayed(stockTick, STOCK_TICK_MS)
-        if (stockShown == null) {
-            if (was != null) main.removeCallbacks(stockTick)
-            return false
+        // Only a player whose state nothing announces is read again each second: the phone and Topway's radio tell their changes.
+        if (stockTicks(stockShown) != stockTicks(was)) {
+            main.removeCallbacks(stockTick)
+            if (stockTicks(stockShown)) main.postDelayed(stockTick, STOCK_TICK_MS)
         }
+        if (stockShown == null) return false
+        emptySince = 0L
+        main.removeCallbacks(emptyRecheck)
         _mediaState.value = state!!
         return true
+    }
+
+    /**
+     * The phone's track wins while it plays over a session that doesn't (or names nothing,
+     * like most units' Bluetooth app), and when nothing else plays; an untitled factory player
+     * playing keeps the tile.
+     */
+    private fun phoneShown(controller: MediaController?): Boolean {
+        val p = HeadUnitMedia.phone ?: return false
+        if (controller == null) return true
+        val titled = !controller.heardMetadata()?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()
+        val playing = controller.heardPlayback()?.state == PlaybackState.STATE_PLAYING
+        return if (p.playing) !titled || !playing else !titled && !playing
     }
 
     /** The package whose name is saved as the last media app, so it's written only when it changes. */
@@ -361,7 +520,7 @@ class CarMediaController(private val context: Context) {
     fun positionMs(): Long {
         if (DemoMode.isOn) return DemoMode.positionMs()
         stockShown?.let { return HeadUnitMedia.positionMs(it) ?: 0L }
-        val state = activeController?.playbackState ?: return 0L
+        val state = activeController?.heardPlayback() ?: return 0L
         val base = state.position
         return if (state.state == PlaybackState.STATE_PLAYING) {
             val elapsed = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
@@ -380,9 +539,52 @@ class CarMediaController(private val context: Context) {
      */
     fun playPause() {
         if (DemoMode.isOn) return DemoMode.playPause()
-        stockShown?.let { return HeadUnitMedia.playPause(context, it) }
+        (stockShown ?: phoneRelayed())?.let { return HeadUnitMedia.playPause(context, it) }
+        if (topway(if (_mediaState.value.isPlaying) TopwayMedia.Command.PAUSE else TopwayMedia.Command.PLAY)) return
         val controls = activeController?.transportControls ?: return startLastPlayer()
         if (_mediaState.value.isPlaying) controls.pause() else controls.play()
+    }
+
+    /**
+     * The session shown is the linked phone's own track, relayed by the unit's Bluetooth app.
+     * Such apps often ignore a session's commands; the phone itself never does.
+     */
+    private fun phoneRelayed(): String? = HeadUnitMedia.PHONE.takeIf {
+        sameTrack(HeadUnitMedia.phone?.title, activeController?.heardMetadata()?.getString(MediaMetadata.METADATA_KEY_TITLE))
+    }
+
+    /**
+     * A Topway unit's Bluetooth app ignores its session's commands: they go through the
+     * firmware's command service instead ([TopwayMedia]). False when that's not the player shown.
+     */
+    private fun topway(command: TopwayMedia.Command): Boolean =
+        TopwayMedia.steers(activeController?.packageName) && TopwayMedia.send(context, command)
+
+    /**
+     * Whether there is a player to steer directly: a session, or the head
+     * unit's own player shown. Without one (no notification access, nothing
+     * played yet) the wheel falls back to a media key.
+     */
+    val steering: Boolean get() = DemoMode.isOn || stockShown != null || activeController != null
+
+    /** Plays whatever is current, and does nothing when it already plays: a wheel's "unmute" never pauses (#148). */
+    fun play() = playOrPause(play = true)
+
+    /** Pauses whatever is current, and does nothing when it is already paused: "mute" never starts the music (#148). */
+    fun pause() = playOrPause(play = false)
+
+    private fun playOrPause(play: Boolean) {
+        if (DemoMode.isOn) {
+            if (_mediaState.value.isPlaying != play) DemoMode.playPause()
+            return
+        }
+        (stockShown ?: phoneRelayed())?.let {
+            if (_mediaState.value.isPlaying != play) HeadUnitMedia.playPause(context, it)
+            return
+        }
+        if (topway(if (play) TopwayMedia.Command.PLAY else TopwayMedia.Command.PAUSE)) return
+        val controls = activeController?.transportControls ?: return
+        runCatching { if (play) controls.play() else controls.pause() }
     }
 
     /**
@@ -393,7 +595,7 @@ class CarMediaController(private val context: Context) {
      */
     fun openPlayer(): Boolean {
         if (DemoMode.isOn) return false
-        val pkg = (stockShown ?: activeController?.packageName ?: getLastMediaPackage(context))?.takeIf { it != context.packageName }
+        val pkg = (stockShown?.takeIf { it != HeadUnitMedia.PHONE } ?: activeController?.packageName ?: getLastMediaPackage(context))?.takeIf { it != context.packageName }
         if (pkg != null && AppLauncher.launch(context, pkg)) return true
         return context.launchSafely(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC))
     }
@@ -423,13 +625,15 @@ class CarMediaController(private val context: Context) {
 
     fun next() {
         if (DemoMode.isOn) return DemoMode.next()
-        stockShown?.let { return HeadUnitMedia.next(context, it, activeController) }
+        (stockShown ?: phoneRelayed())?.let { return HeadUnitMedia.next(context, it, activeController) }
+        if (topway(TopwayMedia.Command.NEXT)) return
         activeController?.transportControls?.skipToNext()
     }
 
     fun previous() {
         if (DemoMode.isOn) return DemoMode.previous()
-        stockShown?.let { return HeadUnitMedia.previous(context, it, activeController) }
+        (stockShown ?: phoneRelayed())?.let { return HeadUnitMedia.previous(context, it, activeController) }
+        if (topway(TopwayMedia.Command.PREVIOUS)) return
         activeController?.transportControls?.skipToPrevious()
     }
 
@@ -447,6 +651,12 @@ class CarMediaController(private val context: Context) {
 
         /** How often the head unit player's play state and position are read again while it's shown. */
         private const val STOCK_TICK_MS = 1_000L
+
+        /** How often the sessions are listed again, in case the system didn't say they changed. */
+        private const val RESCAN_MS = 5_000L
+
+        /** How long a song shown stays while its player says nothing for a moment ([showMedia]). */
+        private const val EMPTY_GRACE_MS = 2_500L
 
         /** How long a player opened by [playPause] has to publish its session. */
         private const val PENDING_PLAY_MS = 15_000L
@@ -502,6 +712,14 @@ class CarMediaController(private val context: Context) {
  * The artist line of a tile that gives the station its own line above the song: without the
  * station again. On a radio's own text the artist field is the station, and the line stays empty.
  */
+/** Whether the head unit player [shown] has to be read again every second: its play state is a property nothing announces. */
+internal fun stockTicks(shown: String?): Boolean =
+    shown != null && shown != HeadUnitMedia.PHONE && shown != HeadUnitMedia.TOPWAY_RADIO
+
+/** Whether the unit's session names the track the linked phone plays. */
+internal fun sameTrack(phoneTitle: String?, sessionTitle: String?): Boolean =
+    !phoneTitle.isNullOrBlank() && phoneTitle.trim().equals(sessionTitle?.trim(), ignoreCase = true)
+
 internal fun artistBesideStation(state: MediaState): String =
     state.artist.removeSuffix(" · " + state.station).takeUnless { it == state.station }.orEmpty()
 

@@ -4,12 +4,21 @@
     <string name="phone_from_phone">Depuis votre téléphone</string>
     <string name="phone_status_connected">Connecté à %1$s</string>
     <string name="phone_status_connected_detail">Ses notifications et messages s\'affichent dans le widget Notifications.</string>
-    <string name="phone_status_searching">Recherche du téléphone sur le Wi-Fi</string>
-    <string name="phone_status_searching_detail">Activez le partage de connexion du téléphone et connectez-y l\'autoradio ; Dashwheel Compagnon fait le reste.</string>
+    <string name="phone_status_searching">Recherche du téléphone</string>
+    <string name="phone_status_searching_detail">Associez le téléphone à cet autoradio en Bluetooth, ou connectez l\'autoradio à son partage de connexion ; Dashwheel Compagnon fait le reste.</string>
+    <string name="phone_status_searching_bluetooth_detail">Associez le téléphone à cet autoradio en Bluetooth ; Dashwheel Compagnon fait le reste.</string>
+    <string name="phone_status_searching_wifi_detail">Activez le partage de connexion du téléphone et connectez-y l\'autoradio ; Dashwheel Compagnon fait le reste.</string>
     <string name="phone_status_unpaired">Aucun téléphone associé</string>
     <string name="phone_status_unpaired_detail">Associez votre téléphone pour voir ses messages ici et y répondre.</string>
     <string name="phone_pair">Associer un téléphone</string>
     <string name="phone_pair_detail">Affiche le code à scanner avec Dashwheel Compagnon</string>
+    <string name="phone_carrier">Connexion par</string>
+    <string name="phone_carrier_auto">Automatique</string>
+    <string name="phone_carrier_bluetooth">Bluetooth</string>
+    <string name="phone_carrier_wifi">Partage de connexion</string>
+    <string name="phone_carrier_auto_detail">Bluetooth d\'abord, le partage de connexion si le Bluetooth ne trouve personne</string>
+    <string name="phone_carrier_bluetooth_detail">Pas besoin de partage de connexion, mais les gros envois comme l\'image de la voiture sont plus lents</string>
+    <string name="phone_carrier_wifi_detail">Plus rapide, mais le partage de connexion du téléphone doit être activé</string>
     <string name="phone_gps">Utiliser le GPS du téléphone</string>
     <string name="phone_gps_detail">Quand le téléphone est relié, son GPS remplace celui de l\'unité : plus de satellites, une position en quelques secondes</string>
     <string name="phone_unit_notifs">Notifications de l’unité</string>
@@ -25,7 +34,9 @@
     <string name="phone_forget_body">Ses messages et ses appels ne s\'afficheront plus ici. Il faudra un nouveau code pour l\'associer à nouveau.</string>
     <string name="phone_pair_title">Associer un téléphone</string>
     <string name="phone_pair_step1">1. Installez Dashwheel Compagnon sur le téléphone : scannez ce code avec son appareil photo.</string>
-    <string name="phone_pair_step2">2. Activez le partage de connexion Wi-Fi du téléphone et connectez-y cet autoradio.</string>
+    <string name="phone_pair_step2">2. Associez le téléphone à cet autoradio en Bluetooth, ou connectez cet autoradio au partage de connexion Wi-Fi du téléphone.</string>
+    <string name="phone_pair_step2_bluetooth">2. Associez le téléphone à cet autoradio en Bluetooth.</string>
+    <string name="phone_pair_step2_wifi">2. Activez le partage de connexion Wi-Fi du téléphone et connectez-y cet autoradio.</string>
     <string name="phone_pair_step3">3. Dans l\'appli, touchez Associer une voiture et scannez ce code.</string>
     <string name="phone_pair_waiting">En attente du téléphone…</string>
     <string name="phone_pair_done">Associé à %1$s</string>
@@ -76,4 +87,5 @@
     <string name="phone_keypad_call">Appeler</string>
     <string name="phone_keypad_delete">Effacer le dernier chiffre</string>
     <string name="phone_unit_app">Appli téléphone de l\'autoradio</string>
+    <string name="phone_pair_typed">Pas de caméra ? Tapez ce code dans l\'appli</string>
 </resources>

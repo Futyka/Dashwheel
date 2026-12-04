@@ -37,6 +37,8 @@
     <string name="wheel_action_toggle_split">Padalytas ekranas įj. / išj.</string>
     <string name="wheel_action_screenshot">Ekrano kopija</string>
     <string name="wheel_action_play_pause">Groti / pristabdyti</string>
+    <string name="wheel_action_play">Groti</string>
+    <string name="wheel_action_pause">Pristabdyti</string>
     <string name="wheel_action_next">Kitas takelis</string>
     <string name="wheel_action_previous">Ankstesnis takelis</string>
     <string name="wheel_action_volume_up">Garsiau</string>
@@ -133,4 +135,12 @@
     <string name="wheel_monitor_no_root">Be root čia rodomi tik Android klavišai ir pačios magnetolos mygtukai. Neapdorotai įvesčiai ir žurnalui reikia root.</string>
     <string name="wheel_log_match_label">Žurnalo eilutėje yra</string>
     <string name="wheel_log_hint">Veikia kaskart, kai magnetolos žurnale pasirodo eilutė su šiuo tekstu. Sutrumpinkite jį iki dalies, kuri įvardija mygtuką.</string>
+    <string name="wheel_unit_muted">Nutildyta</string>
+    <string name="wheel_unit_unmuted">Garsas grąžintas</string>
+    <string name="wheel_action_stop_audio">Sustabdyti muziką / radiją</string>
+    <string name="wheel_action_fast_forward">Prasukti pirmyn</string>
+    <string name="wheel_action_rewind">Prasukti atgal</string>
+    <string name="wheel_action_screen_off">Išjungti ekraną</string>
+    <string name="wheel_action_brightness_up">Šviesesnis ekranas</string>
+    <string name="wheel_action_brightness_down">Tamsesnis ekranas</string>
 </resources>

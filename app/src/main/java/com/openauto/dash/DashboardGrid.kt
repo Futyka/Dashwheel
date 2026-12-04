@@ -97,6 +97,7 @@ import androidx.compose.runtime.key
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -504,7 +505,7 @@ internal fun GridTile(
                         selected -> Modifier
                             .onGloballyPositioned { onSelectedBounds(it.boundsInRoot()) }
                             .border(2.dp, DashColors.Accent, frameShape)
-                        editing && DashColors.Bare -> Modifier.border(1.dp, DashColors.TextSecondary.copy(alpha = 0.35f), DashShape.Large)
+                        editing && (DashColors.Bare || item.frame.bare) -> Modifier.border(1.dp, DashColors.TextSecondary.copy(alpha = 0.35f), DashShape.Large)
                         else -> Modifier
                     }
                 )
@@ -513,7 +514,10 @@ internal fun GridTile(
                 // Dimmed while arranging: the tile is the thing being moved, not
                 // read. Not the one whose panel is open: its new design shows as is.
                 .graphicsLayer { alpha = if (editing && !selected) 0.7f else 1f }
-        ) { content() }
+        ) {
+            // Without its background (TileFrame.bare): the cards and panels inside leave theirs out.
+            CompositionLocalProvider(LocalTileBare provides item.frame.bare) { content() }
+        }
 
         if (editing) {
             // Transparent scrim over the content captures the long-press drag so
@@ -716,16 +720,32 @@ internal fun TileContent(
     /** Grid only: grow this tile to at least the given pixel size (a docked window's minimum). */
     onFitToWindow: ((Int, Int) -> Unit)? = null
 ) {
-    val env = remember(editing, appsByPackage, media, mediaController, hasMediaAccess, context, obdConnection, onConnectObd, onPickDevice, onLaunchApp, onEditLaunchBar) {
+    // The callbacks the dashboard hands down are new objects at every root recomposition (once a
+    // minute, every swipe), which made this env new for every tile on every composed page. Built
+    // over holders that follow the latest callbacks, it stays the same object while nothing a tile
+    // reads has changed, so the tiles can skip.
+    val latestConnect = rememberUpdatedState(onConnectObd)
+    val latestPick = rememberUpdatedState(onPickDevice)
+    val latestLaunch = rememberUpdatedState(onLaunchApp)
+    val latestEditBar = rememberUpdatedState(onEditLaunchBar)
+    val env = remember(editing, appsByPackage, media, mediaController, hasMediaAccess, context, obdConnection) {
         SkinTileEnv(
             editing, appsByPackage, media, mediaController, hasMediaAccess, context,
-            obdConnection, onConnectObd, onPickDevice, onLaunchApp, onEditLaunchBar
+            obdConnection, { latestConnect.value() }, { latestPick.value() }, { latestLaunch.value(it) }, { latestEditBar.value() }
         )
+    }
+    // Heads-up's one face of its own: the music as a disc (HeadsUpSkin.kt), in place of Open's.
+    if (item is DashboardItem.BuiltinWidget && item.kind == BuiltinKind.MEDIA && item.design == WidgetDesign.STANDARD && headsUpLook()) {
+        HeadsUpMedia(env)
+        return
     }
     // A tile's own design beats the skin; its standard look is this same
     // routing with the design cleared (the skin's tile under a skin).
-    if (item is DashboardItem.BuiltinWidget && item.design != WidgetDesign.STANDARD) {
-        DesignedTile(item, env) {
+    // The Open look wears its design on every widget that has a face (framed ones and the bar have none, so no loop back here).
+    val open = item is DashboardItem.BuiltinWidget && item.design == WidgetDesign.STANDARD && DashColors.Open &&
+        item.kind !in FRAMED_KINDS && item.kind != BuiltinKind.DASH_BAR
+    if (item is DashboardItem.BuiltinWidget && (open || item.design != WidgetDesign.STANDARD)) {
+        DesignedTile(if (open) item.copy(design = WidgetDesign.OPEN) else item, env) {
             TileContent(
                 item.copy(design = WidgetDesign.STANDARD), editing, appsByPackage, media, mediaController, hasMediaAccess,
                 context, obdConnection, onConnectObd, onPickDevice, onLaunchApp, onLaunchSplitPair, onEditLaunchBar,
@@ -779,9 +799,9 @@ internal fun TileContent(
         is DashboardItem.BuiltinWidget -> SkinFallback(item.kind) { when (item.kind) {
             BuiltinKind.NAVMAP -> if (editing) {
                 EditPlaceholder(icon = Icons.Filled.Navigation, label = BuiltinKind.NAVMAP.label)
-            } else if (isEmulator) {
+            } else if (!gpuOk) {
                 // MapLibre's native renderer segfaults on the emulator's software GL.
-                EditPlaceholder(icon = Icons.Filled.Navigation, label = stringResource(R.string.dash_map_needs_gpu), hint = stringResource(R.string.dash_not_on_emulator))
+                EditPlaceholder(icon = Icons.Filled.Navigation, label = stringResource(R.string.dash_map_needs_gpu), hint = if (isEmulator) stringResource(R.string.dash_not_on_emulator) else "")
             } else Box(
                 modifier = Modifier.fillMaxSize().background(DashColors.Card)
             ) {
@@ -859,6 +879,7 @@ internal fun TileContent(
             BuiltinKind.COMMUTE -> CommuteCard(modifier = Modifier.fillMaxSize())
             BuiltinKind.DRIVE_HISTORY -> DriveHistoryCard(modifier = Modifier.fillMaxSize())
             BuiltinKind.NOW -> NowCard(modifier = Modifier.fillMaxSize())
+            BuiltinKind.DRAWN_ROAD -> DrawnRoadTile(modifier = Modifier.fillMaxSize())
             BuiltinKind.LPG_TANK -> LpgTankCard(modifier = Modifier.fillMaxSize())
             BuiltinKind.MY_READINGS -> MyReadingsCard(modifier = Modifier.fillMaxSize())
             BuiltinKind.FILTER_CARE -> FilterCareCard(modifier = Modifier.fillMaxSize())
@@ -872,6 +893,15 @@ internal fun TileContent(
             BuiltinKind.FUEL_PRICES -> FuelPricesCard(modifier = Modifier.fillMaxSize())
             BuiltinKind.CAR_STATUS -> CarStatusCard(modifier = Modifier.fillMaxSize())
             BuiltinKind.TYRES -> TyresCard(modifier = Modifier.fillMaxSize())
+            // The 3D view waits while the tiles are arranged, like the map.
+            BuiltinKind.CAR_3D -> if (editing) {
+                EditPlaceholder(icon = Icons.Filled.ViewInAr, label = BuiltinKind.CAR_3D.label)
+            } else Car3DStatusCard(
+                connection = obdConnection.value,
+                onConnect = onConnectObd,
+                onPickDevice = onPickDevice,
+                modifier = Modifier.fillMaxSize()
+            )
         } }
 
         is DashboardItem.SystemWidget -> if (editing) {
@@ -891,7 +921,7 @@ internal fun TileContent(
  */
 @Composable
 private fun SkinFallback(kind: BuiltinKind, content: @Composable () -> Unit) {
-    if (DashColors.Skin == DashSkin.STANDARD || !DashColors.Bare || kind in FRAMED_KINDS || kind == BuiltinKind.DASH_BAR || kind in SKINNED_KINDS) {
+    if (LocalTileBare.current || DashColors.Skin == DashSkin.STANDARD || !DashColors.Bare || kind in FRAMED_KINDS || kind == BuiltinKind.DASH_BAR || kind in SKINNED_KINDS) {
         content()
         return
     }

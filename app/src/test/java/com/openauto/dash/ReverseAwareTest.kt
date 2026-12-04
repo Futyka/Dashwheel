@@ -63,6 +63,18 @@ class ReverseAwareTest {
     }
 
     @Test
+    fun aFlagDashwheelHoldsOffEndsNothingHoweverLong() {
+        // The car app took 5 s to let go of the camera on the K706 (2026-11-30): the flag read off three times in a row.
+        var reads = ReverseReads(seenOn = true)
+        repeat(5) { reads = reads.next(on = false, heldOff = true) }
+        assertFalse(reads.over)
+        // Let go of and still off: the car's own word, counted from there.
+        reads = reads.next(on = false).next(on = false)
+        assertFalse(reads.over)
+        assertTrue(reads.next(on = false).over)
+    }
+
+    @Test
     fun aUnitThatNeverSetsTheFlagEndsNothing() {
         var reads = ReverseReads()
         repeat(10) { reads = reads.next(on = false) }

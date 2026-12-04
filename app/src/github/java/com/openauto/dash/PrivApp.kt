@@ -59,13 +59,27 @@ object PrivApp {
      */
     fun installAsSystemApp(context: Context): Result<Unit> = runCatching {
         check(Edition.full) { SystemInstaller.NO_ROOT_PLAY }
-        val apk = context.applicationInfo.sourceDir
+        val res = RootShell.su(installScript(context.applicationInfo.sourceDir), INSTALL_TIMEOUT_S)
+        if (!res.out.contains("OKINSTALL")) {
+            error((res.err.ifBlank { res.out }).trim().ifBlank { context.getString(R.string.sys_install_su_failed) })
+        }
+        compileInBackground { cmd -> RootShell.su(cmd, COMPILE_TIMEOUT_MS / 1000L).all }
+    }
+
+    /** The root script of [installAsSystemApp] for the APK at [apk]. Pure, for the tests. */
+    internal fun installScript(apk: String): String {
         val mod = "/data/adb/modules/openautodash"
-        val script = """
+        return """
             if [ -d /data/adb/modules ]; then
+              A=$mod/system/priv-app/OpenAutoDash/OpenAutoDash.apk
               mkdir -p $mod/system/priv-app/OpenAutoDash $mod/system/etc/permissions || exit 21
-              cp '$apk' $mod/system/priv-app/OpenAutoDash/OpenAutoDash.apk || exit 22
-              chmod 644 $mod/system/priv-app/OpenAutoDash/OpenAutoDash.apk
+              # Written beside and moved over, as SystemUpkeep does: a full /data leaves no cut-off APK
+              # for the next start to mount, and a copy mounted now is not changed under the system.
+              CTX=${'$'}(ls -Z "${'$'}A" 2>/dev/null | cut -d' ' -f1)
+              cp '$apk' "${'$'}A.new" || { rm -f "${'$'}A.new"; exit 22; }
+              chmod 644 "${'$'}A.new"
+              [ -n "${'$'}CTX" ] && chcon "${'$'}CTX" "${'$'}A.new" 2>/dev/null
+              mv -f "${'$'}A.new" "${'$'}A" || { rm -f "${'$'}A.new"; exit 22; }
               cat > $mod/module.prop <<'P'
             id=openautodash
             name=OpenAuto Dash (priv-app)
@@ -77,20 +91,22 @@ object PrivApp {
               echo '$PRIVAPP_XML' > $mod/system/etc/permissions/$PRIVAPP_XML_NAME || exit 23
               echo OKINSTALL:magisk
             else
+              # Every way out puts /system back read-only: two failures left it writable until a reboot.
+              bye() { sync; mount -o remount,ro /system 2>/dev/null; mount -o remount,ro / 2>/dev/null; exit "$1"; }
               mount -o remount,rw / 2>/dev/null
               mount -o remount,rw /system 2>/dev/null
-              mkdir -p /system/priv-app/OpenAutoDash || exit 31
+              mkdir -p /system/priv-app/OpenAutoDash || bye 31
               # A full /system stops the copy half-way: no cut-off APK is left where the
               # system would find it at the next start, nor /system writable.
               cp '$apk' /system/priv-app/OpenAutoDash/OpenAutoDash.apk || {
-                rm -rf /system/priv-app/OpenAutoDash; sync; mount -o remount,ro /system 2>/dev/null; exit 32
+                rm -rf /system/priv-app/OpenAutoDash; bye 32
               }
               chmod 644 /system/priv-app/OpenAutoDash/OpenAutoDash.apk
               chcon u:object_r:system_file:s0 /system/priv-app/OpenAutoDash/OpenAutoDash.apk 2>/dev/null
               mkdir -p /system/etc/permissions
               # Fatal only where the ROM enforces the whitelist (see AdbInstaller).
               echo '$PRIVAPP_XML' > /system/etc/permissions/$PRIVAPP_XML_NAME || {
-                if [ "$(getprop ro.control_privapp_permissions)" = enforce ]; then rm -rf /system/priv-app/OpenAutoDash; exit 33; fi
+                if [ "$(getprop ro.control_privapp_permissions)" = enforce ]; then rm -rf /system/priv-app/OpenAutoDash; bye 33; fi
               }
               chmod 644 /system/etc/permissions/$PRIVAPP_XML_NAME
               chcon u:object_r:system_file:s0 /system/etc/permissions/$PRIVAPP_XML_NAME 2>/dev/null
@@ -100,12 +116,6 @@ object PrivApp {
               echo OKINSTALL:system
             fi
         """.trimIndent()
-
-        val res = RootShell.su(script, INSTALL_TIMEOUT_S)
-        if (!res.out.contains("OKINSTALL")) {
-            error((res.err.ifBlank { res.out }).trim().ifBlank { context.getString(R.string.sys_install_su_failed) })
-        }
-        compileInBackground { cmd -> RootShell.su(cmd, COMPILE_TIMEOUT_MS / 1000L).all }
     }
 
     /** Reboots the device via root so the system-app install takes effect. */
@@ -125,7 +135,8 @@ object PrivApp {
     fun install(context: Context): Result<Unit> {
         val viaSu = installAsSystemApp(context)
         if (viaSu.isSuccess) return viaSu
-        val viaAdb = AdbInstaller.installViaAdb(context)
+        // The port that answers (the probe offered the install on it), not only the K706's.
+        val viaAdb = AdbInstaller.installViaAdb(context, AdbInstaller.listeningPort() ?: AdbInstaller.DEFAULT_PORT)
         return if (viaAdb.isSuccess) viaAdb else viaAdb.recoverCatching {
             error("su: ${viaSu.exceptionOrNull()?.message}; ADB: ${it.message}")
         }
@@ -133,7 +144,7 @@ object PrivApp {
 
     /** Reboots via su, falling back to the root ADB socket. */
     fun rebootDevice(context: Context): Result<Unit> =
-        reboot().recoverCatching { AdbInstaller.rebootViaAdb(context).getOrThrow() }
+        reboot().recoverCatching { AdbInstaller.rebootViaAdb(context, AdbInstaller.listeningPort() ?: AdbInstaller.DEFAULT_PORT).getOrThrow() }
 
     /** A full AOT compile of a Compose app on this CPU takes minutes. */
     internal const val COMPILE_TIMEOUT_MS = 600_000

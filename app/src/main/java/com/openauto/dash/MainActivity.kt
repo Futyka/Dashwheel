@@ -26,6 +26,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.doOnPreDraw
@@ -148,6 +149,8 @@ open class MainActivity : ComponentActivity() {
         // A unit that floated the dashboard has the not-resizable one as its home screen.
         if (FloatingHome.redirect(this)) return
         if (!onlyOne()) return
+        // Counted until it has held a while: two starts that did not are safe mode at the third.
+        SafeMode.dashboardStarting(this)
         MainScreenCover.attach(this)
         StartSplash.load(this)
         // The tile displays' owner (the system user, through root): started first,
@@ -205,7 +208,11 @@ open class MainActivity : ComponentActivity() {
                     { WazeWake.start(this) },
                     // The unit's own keys (wheel and panel), straight from its firmware's key service, and
                     // what else it tells: headlights, the phone, CarPlay / Android Auto.
-                    { UnitPlatform.adapter.keys?.let { src -> src.start(this) { press -> SteeringWheelStore.onUnitKey(this, press, src) } } },
+                    // Some firmwares (FYT, MTC) hand a key over on a thread of their own: the wheel map and its actions are the main thread's.
+                    { UnitPlatform.adapter.keys?.let { src ->
+                        val main = android.os.Handler(mainLooper)
+                        src.start(this) { press -> main.post { SteeringWheelStore.onUnitKey(this, press, src) } }
+                    } },
                     { UnitSignals.start(this) },
                     // Everything the car's bus says through the firmware (the CAN box stream, the car
                     // app's shared data, RDS, voltage), into the dashboard's flows.
@@ -221,6 +228,8 @@ open class MainActivity : ComponentActivity() {
                     // The tyres from the TPMS sensors, and their warnings.
                     { Tyres.start(this) },
                     { TyreAlertOverlay.start(this) },
+                    // A USB CAN adapter of the driver's own (CANable), listened to for My readings.
+                    { UsbCan.start(this) },
                     // The seat belt reminder, and no system bars over docked app windows.
                     { BeltAlertOverlay.start(this) },
                     // Road watch's warnings, from the camera of the phone behind the windscreen.
@@ -283,6 +292,7 @@ open class MainActivity : ComponentActivity() {
                     // and its edit limits on a full screen. Only a pane that really is narrow counts.
                     Box(Modifier.fillMaxSize()) {
                         AutomotiveDashboard(inSplitMode = inMultiWindow.value && isNarrowPane(config.screenWidthDp, config.screenHeightDp))
+                        SafeModeBanner(Modifier.align(Alignment.TopCenter))
                         // The steering wheel's dashboard buttons move this screen, with a second one to switch to.
                         ScreenFocusMark(screen = 1)
                     }
@@ -298,7 +308,11 @@ open class MainActivity : ComponentActivity() {
         val main = window.decorView
         fun run(i: Int) {
             if (i >= starts.size || isDestroyed) return
-            starts[i]()
+            // One feature's start throwing (a vendor call on a unit never seen) must not take Home down with it.
+            runCatching { starts[i]() }.onFailure {
+                android.util.Log.e("MainActivity", "start step $i failed", it)
+                DebugLog.note(applicationContext, "start step $i failed: $it")
+            }
             main.post { run(i + 1) }
         }
         run(0)
@@ -365,6 +379,8 @@ open class MainActivity : ComponentActivity() {
         inMultiWindow.value = isInMultiWindowMode
         ZoneWatch.check()
         StuckSplit.check(this)
+        // A unit that never says "ignition on": the dashboard back in front is the car back on.
+        CarPower.wokeUp()
         FreeformBar.dashboardInFront = true
         MainScreenCover.onResumed(true)
         // Dashwheel's first start: the driver's start-up animation while everything is built.
@@ -395,6 +411,8 @@ open class MainActivity : ComponentActivity() {
         if (EmbeddedApp.dashboardActivity().let { it == null || it === this }) {
             EmbeddedApp.dashboardShown(null)
             started.value = false
+            // Left the screen in one piece: a kill that follows (the unit's sleep) is not a crash.
+            SafeMode.dashboardStopped(this)
         }
         super.onStop()
     }

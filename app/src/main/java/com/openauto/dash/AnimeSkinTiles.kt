@@ -172,6 +172,8 @@ private class AnimeChipSpec(val value: String, val caption: String, val fill: Co
 @Composable
 private fun AnimeChipGrid(chips: List<AnimeChipSpec>, modifier: Modifier) {
     BoxWithConstraints(modifier) {
+        // No chip to lay out (the adapter linked, nothing answered yet): the sizing below needs one.
+        if (chips.isEmpty()) return@BoxWithConstraints
         val n = chips.size.coerceAtLeast(1)
         val gap = 12f
         var cols = 1
@@ -857,7 +859,7 @@ private fun AnimeClock(env: SkinTileEnv) {
     val units = LocalUnits.current
     val timeFmt = rememberDateFormat(units.digitsPattern())
     val dateFmt = rememberDateFormat("EEEdMMM", best = true)
-    val weather by WeatherRepo.weather.collectAsState()
+    val weather = withCarTemp(WeatherRepo.weather.collectAsState().value)
     val context = env.context
     BoxWithConstraints(
         Modifier

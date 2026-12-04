@@ -172,6 +172,12 @@
     <string name="widgets_switch_bluetooth_detail">Active ou coupe le Bluetooth</string>
     <string name="widgets_switch_mobile_data_detail">Active ou coupe les données de la carte SIM</string>
     <string name="widgets_switch_screen_off_detail">Éteint l\'écran comme la touche du poste</string>
+    <string name="widgets_switch_report">Signaler un souci</string>
+    <string name="widgets_switch_report_detail">Enregistre le journal et des captures des écrans et du Pi, dans Download, Dashwheel</string>
+    <string name="widgets_switch_report_listening">Dis ce qui ne va pas…</string>
     <string name="widgets_consumption">Consommation</string>
     <string name="widgets_consumption_blurb">Ce que la voiture consomme maintenant, depuis le dernier plein et en moyenne</string>
+    <string name="widgets_drawn">Route dessinée</string>
+    <string name="widgets_drawn_blurb">La route devant vous telle que la voit Vigie route sur le téléphone : véhicules, piétons, feux, bâtiments. Expérimental</string>
+    <string name="widgets_drawn_idle">Lancez Vigie route sur le téléphone pour voir la route ici</string>
 </resources>

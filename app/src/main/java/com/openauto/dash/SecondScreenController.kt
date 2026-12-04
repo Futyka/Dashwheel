@@ -95,6 +95,9 @@ internal object SecondScreenController {
     private val applying = Mutex()
 
     private var stream: StreamDisplay? = null
+
+    /** The streamed display's id while there is one, for the driver's problem report to capture it. */
+    val streamDisplayId: Int? get() = stream?.displayId
     /** What the encoder is set to now: the configured rate, or less while the Wi-Fi struggles, and the rate that last failed. */
     private var bitrate = SecondScreenRules.BitrateState(0)
     private var streamShape: List<Int>? = null
