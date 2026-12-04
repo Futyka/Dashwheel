@@ -10,6 +10,7 @@ import com.openauto.dash.Cap
 import com.openauto.dash.UnitPlatform
 import com.openauto.dash.UnitSignals
 import com.openauto.dash.VehicleBusSource
+import com.openauto.dash.unitBusRpm
 import com.openauto.dash.unitBusSpeed
 import com.openauto.dash.unitBusOutsideTemp
 import com.openauto.dash.vehicle.Publisher
@@ -31,6 +32,7 @@ internal object AinaviBus : VehicleBusSource {
     internal const val DOORS = "com.szchoiceway.eventcenter.EventUtils.ACCORD_DOOR_INFO"
     internal const val RADAR = "com.szchoiceway.eventcenter.EventUtils.MCU_CAR_CAN_RADAR_INFO"
     internal const val DATA = "EventUtils.CAR_CAN_DATA"
+    internal const val RAW_DATA = "EventUtils.CAR_AIR_DATA"
     internal const val DOOR_DATA = "EventUtils.CAR_DOOR_DATA"
     internal const val TEMP_DATA = "com.choiceway.eventcenter.CanUtils.CAN_CAR_OUT_SIDE_TEMP_EVT_EXTRA_STR"
     val ACTIONS = setOf(DIGEST, RAW, TEMP, DOORS, RADAR)
@@ -72,13 +74,48 @@ internal object AinaviBus : VehicleBusSource {
     internal fun speedOf(bytes: ByteArray): Float? =
         if (bytes.size == 3) (bytes[0].toInt() and 0xff).takeIf { it <= 250 }?.toFloat() else null
 
+    internal fun rpmOf(bytes: ByteArray): Int? =
+        if (bytes.size == 3) ((u(bytes[1]) shl 8) or u(bytes[2])).takeIf { it <= 10000 } else null
+
+    private fun u(b: Byte): Int = b.toInt() and 0xff
+
+    // A Choiceway broadcast can contain several 2E frames, with or without A5.
+    // Publish individual numeric fields to Signal Finder, not guessed vehicle values.
+    internal fun rawFields(bytes: ByteArray): Map<String, String> {
+        val fields = linkedMapOf<String, String>()
+        var i = 0
+        while (i + 3 < bytes.size) {
+            if (u(bytes[i]) != 0x2e) { i++; continue }
+            val type = u(bytes[i + 1])
+            val size = u(bytes[i + 2])
+            val end = i + 3 + size
+            if (size == 0 || end >= bytes.size ||
+                ((i + 1..end).sumOf { u(bytes[it]) } and 0xff) != 0xff) {
+                i++
+                continue
+            }
+            val payload = bytes.copyOfRange(i + 3, end)
+            val prefix = "ainavi:frame:%02X:%02X:%02X".format(type, size, u(payload[0]))
+            fields[prefix] = payload.joinToString(" ") { "%02X".format(u(it)) }
+            for (j in payload.indices) {
+                fields["$prefix:b$j"] = u(payload[j]).toString()
+                if (j + 1 < payload.size) {
+                    fields["$prefix:w$j"] = ((u(payload[j]) shl 8) or u(payload[j + 1])).toString()
+                }
+            }
+            i = end + 1
+        }
+        return fields
+    }
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val publisher = out ?: return
             runCatching {
                 when (intent.action) {
                     DIGEST, RAW, RADAR -> {
-                        val data = intent.getByteArrayExtra(DATA) ?: return
+                        val data = (if (intent.action == RAW) intent.getByteArrayExtra(RAW_DATA) ?: intent.getByteArrayExtra(DATA)
+                            else intent.getByteArrayExtra(DATA)) ?: return
                         if (data.isEmpty() || data.size > 256) return
                         val kind = when (intent.action) {
                             DIGEST -> "digest"
@@ -89,9 +126,11 @@ internal object AinaviBus : VehicleBusSource {
                         UnitPlatform.markUsed(Cap.VEHICLE_BUS)
                         if (intent.action == DIGEST) {
                             speedOf(data)?.let { unitBusSpeed(publisher, it) }
-                            capture?.invoke("ainavi:digest:rpm_candidate", if (data.size == 3)
-                                (((data[1].toInt() and 0xff) shl 8) or (data[2].toInt() and 0xff)).toString()
-                                else "unknown")
+                            val rpm = rpmOf(data)
+                            capture?.invoke("ainavi:digest:rpm_candidate", rpm?.toString() ?: "unknown")
+                            if (rpm != null) unitBusRpm(publisher, rpm)
+                        } else if (intent.action == RAW) {
+                            rawFields(data).forEach { (key, value) -> capture?.invoke(key, value) }
                         }
                     }
                     DOORS -> {
