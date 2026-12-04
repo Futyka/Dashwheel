@@ -216,7 +216,7 @@ object SpeedVolume {
     private fun nudge(app: Context, up: Boolean): Int {
         val audio = MediaVolume.audio(app)
         val before = MediaVolume.level(audio)
-        if (up) MediaVolume.raise(app) else MediaVolume.lower(app)
+        if (up) MediaVolume.raise(app, remember = false) else MediaVolume.lower(app, remember = false)
         // Pressed as a key (all along, or just found to be needed): the level can't be read, count the press.
         if (MediaVolume.byKeys.value) return 1
         val moved = MediaVolume.level(audio) - before
