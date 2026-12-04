@@ -367,6 +367,7 @@ fun MapLibrePanel(modifier: Modifier = Modifier, wallpaper: Boolean = false) {
         map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
             add3dBuildings(style, lightMap)
             if (dusk) duskCity(style)
+            else if (styleUrl == MapServers.DEFAULT_STYLE_DARK) clearerRoads(style)
             if (navRoute == null) {
                 navRoute = NavigationMapRoute(mapView, map)
                 // A destination is set by a long press, not a tap: a tap while
@@ -829,6 +830,23 @@ private fun duskCity(style: Style) {
             )
         }
     }.onFailure { Log.w("MapLibrePanel", "dusk look not applied: ${it.message}") }
+}
+
+/**
+ * Issue 190: OpenFreeMap's dark style draws the streets near black (#181818)
+ * on black, too faint to read at a glance. Its road layers, by id, in greys
+ * that stand out; a style of the driver's own is left as it is.
+ */
+private fun clearerRoads(style: Style) {
+    val greys = mapOf(
+        "highway_path" to "#34373C", "highway_minor" to "#44474D",
+        "highway_major_inner" to "#5A5E66", "highway_major_subtle" to "#5A5E66", "highway_major_casing" to "#2A2C30",
+        "highway_motorway_inner" to "#767B84", "highway_motorway_subtle" to "#767B84", "highway_motorway_casing" to "#2A2C30"
+    )
+    runCatching {
+        for ((id, hex) in greys) style.getLayerAs<LineLayer>(id)
+            ?.setProperties(PropertyFactory.lineColor(android.graphics.Color.parseColor(hex)))
+    }.onFailure { Log.w("MapLibrePanel", "clearer roads not applied: ${it.message}") }
 }
 
 private fun hasLocationPerm(context: Context): Boolean =
