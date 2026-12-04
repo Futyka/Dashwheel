@@ -130,12 +130,14 @@ object UnitPlatform {
     }
 
     /** Names the family for the next start (null: back to the detector's). */
-    fun setOverride(context: Context, family: UnitFamily?) {
+    fun setOverride(context: Context, family: UnitFamily?): Boolean {
         val value = family?.takeIf { it != UnitFamily.UNKNOWN }
-        _override.value = value
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
             if (value == null) remove(KEY_OVERRIDE) else putString(KEY_OVERRIDE, value.name)
-        }.apply()
+        }.commit()
+        if (saved) _override.value = value
+        else Log.e(TAG, "Could not persist firmware family override")
+        return saved
     }
 
     /** Starts the launcher over, so a new override takes effect: the process ends and Android starts Home again. */

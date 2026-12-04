@@ -8,4 +8,5 @@
     <string name="language_title">Language</string>
     <string name="language_system">System (%1$s)</string>
     <string name="language_close">Close</string>
+    <string name="unit_save_failed">Could not save the head unit selection. Please try again.</string>
 </resources>

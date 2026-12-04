@@ -1,5 +1,6 @@
 package com.openauto.dash
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -87,8 +88,11 @@ internal fun HeadUnitSheet(onDismiss: () -> Unit) {
         actions = {
             if (changed) {
                 SheetButton(stringResource(R.string.unit_restart)) {
-                    UnitPlatform.setOverride(context, pending)
-                    UnitPlatform.restart(context)
+                    if (UnitPlatform.setOverride(context, pending)) {
+                        UnitPlatform.restart(context)
+                    } else {
+                        Toast.makeText(context, R.string.unit_save_failed, Toast.LENGTH_LONG).show()
+                    }
                 }
             }
             SheetButton(stringResource(R.string.ai_done), primary = !changed, onClick = onDismiss)
