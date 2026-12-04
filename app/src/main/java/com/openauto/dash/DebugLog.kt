@@ -12,6 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -228,6 +230,19 @@ object DebugLog {
      * Download, Dashwheel under one name. The report's name, or null when it could not be written.
      */
     suspend fun reportProblem(context: Context, onListening: () -> Unit = {}): String? {
+        if (!_reporting.compareAndSet(false, true)) return null
+        try {
+            return reportNow(context, onListening)
+        } finally {
+            _reporting.value = false
+        }
+    }
+
+    private val _reporting = MutableStateFlow(false)
+    /** A report under way: the button shows it, and a second tap does not start a second report. */
+    val reporting: StateFlow<Boolean> = _reporting
+
+    private suspend fun reportNow(context: Context, onListening: () -> Unit): String? {
         val stamp = SimpleDateFormat("yyyy-MM-dd-HH-mm-ss", Locale.US).format(Date())
         val base = "Problem-$stamp"
         withContext(Dispatchers.IO) { noteNow(context, "Driver reported a problem here: $base") }

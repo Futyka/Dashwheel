@@ -208,6 +208,7 @@ internal fun quickSwitchUis(): List<QuickSwitchUi> {
     var look by remember { mutableStateOf(DashThemeStore.loadAppearance(context)) }
     LaunchedEffect(Unit) { DashThemeStore.appearanceAsked.collect { look = it } }
     var dnd by rememberDoNotDisturb(context)
+    val reporting by DebugLog.reporting.collectAsState()
     val data = rememberMobileData(context, QuickSwitch.MOBILE_DATA in shown)
     // The signal strengths only for the switches that draw them.
     val signals = QuickSwitch.WIFI in shown || QuickSwitch.MOBILE_DATA in shown
@@ -271,7 +272,7 @@ internal fun quickSwitchUis(): List<QuickSwitchUi> {
                 QuickSwitch.SCREEN_OFF -> QuickSwitchUi(Icons.Filled.DesktopAccessDisabled, stringResource(s.label), on = false, line = null) {
                     scope.launch { screenOff(context) }
                 }
-                QuickSwitch.REPORT -> QuickSwitchUi(Icons.Filled.BugReport, stringResource(s.label), on = false, line = null) {
+                QuickSwitch.REPORT -> QuickSwitchUi(Icons.Filled.BugReport, stringResource(s.label), on = reporting, line = null) {
                     scope.launch { reportProblem(context) }
                 }
         }
@@ -297,6 +298,8 @@ private fun lookIcon(look: DashAppearance): ImageVector = when (look) {
 
 /** The driver's problem report ([DebugLog.reportProblem]), said done with where it went. */
 private suspend fun reportProblem(context: Context) {
+    // Already under way: lit on the button, its own toast still to come.
+    if (DebugLog.reporting.value) return
     val name = DebugLog.reportProblem(context) {
         Toast.makeText(context, R.string.widgets_switch_report_listening, Toast.LENGTH_LONG).show()
     }
@@ -353,6 +356,7 @@ internal fun quickSwitchesFace(): WidgetFace {
     var look by remember { mutableStateOf(DashThemeStore.loadAppearance(context)) }
     LaunchedEffect(Unit) { DashThemeStore.appearanceAsked.collect { look = it } }
     var dnd by rememberDoNotDisturb(context)
+    val reporting by DebugLog.reporting.collectAsState()
     // Each radio's state in a word, as the tile itself says it: a tinted button alone said nothing.
     val onWord = stringResource(R.string.apps_radio_on)
     val offWord = stringResource(R.string.apps_radio_off)
@@ -372,7 +376,7 @@ internal fun quickSwitchesFace(): WidgetFace {
             QuickSwitch.BLUETOOTH -> FaceAction(if (bt.on) Icons.Filled.Bluetooth else Icons.Filled.BluetoothDisabled, label, onClick = { RadioSwitches.toggleBluetooth(context) }, primary = bt.on)
             QuickSwitch.MOBILE_DATA -> FaceAction(dataIcon(data), label, onClick = { scope.launch { setMobileData(context, !data) } }, primary = data)
             QuickSwitch.SCREEN_OFF -> FaceAction(Icons.Filled.DesktopAccessDisabled, label, onClick = { scope.launch { screenOff(context) } })
-            QuickSwitch.REPORT -> FaceAction(Icons.Filled.BugReport, label, onClick = { scope.launch { reportProblem(context) } })
+            QuickSwitch.REPORT -> FaceAction(Icons.Filled.BugReport, label, onClick = { scope.launch { reportProblem(context) } }, primary = reporting)
             QuickSwitch.DND -> FaceAction(
                 if (dnd) Icons.Filled.DoNotDisturbOn else Icons.Filled.NotificationsActive, label,
                 onClick = {
