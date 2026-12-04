@@ -31,4 +31,11 @@
     <string name="start_greet_morning">Labas rytas</string>
     <string name="start_greet_afternoon">Laba diena</string>
     <string name="start_greet_evening">Labas vakaras</string>
+    <!-- Settings, Look: the driver's own photo behind the dashboard (Wallpaper.kt) -->
+    <string name="wallpaper_title">Fono paveikslėlis</string>
+    <string name="wallpaper_detail">Jūsų nuotrauka už prietaisų skydelio, patamsinta, kad rodmenys liktų įskaitomi. Canvas ir Liquid palieka savo paveikslėlį.</string>
+    <string name="wallpaper_choose">Pasirinkti nuotrauką</string>
+    <string name="wallpaper_remove">Pašalinti</string>
+    <string name="wallpaper_failed">Nepavyko nuskaityti paveikslėlio</string>
+    <string name="wallpaper_no_picker">Šiame įrenginyje nėra failų parinkiklio</string>
 </resources>

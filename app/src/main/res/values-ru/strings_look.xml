@@ -30,4 +30,11 @@
     <string name="start_greet_morning">Доброе утро</string>
     <string name="start_greet_afternoon">Добрый день</string>
     <string name="start_greet_evening">Добрый вечер</string>
+    <!-- Settings, Look: the driver's own photo behind the dashboard (Wallpaper.kt) -->
+    <string name="wallpaper_title">Обои</string>
+    <string name="wallpaper_detail">Ваше фото за приборной панелью, затемнённое, чтобы показания оставались читаемыми. Canvas и Liquid сохраняют свою картинку.</string>
+    <string name="wallpaper_choose">Выбрать фото</string>
+    <string name="wallpaper_remove">Убрать</string>
+    <string name="wallpaper_failed">Не удалось прочитать изображение</string>
+    <string name="wallpaper_no_picker">На этом устройстве нет выбора файлов</string>
 </resources>
