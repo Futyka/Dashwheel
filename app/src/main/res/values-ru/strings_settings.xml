@@ -401,4 +401,10 @@
     <string name="alerts_group_road">В дороге</string>
     <string name="alerts_group_start">При старте</string>
     <string name="settings_system_app_on">Установлено. Виджеты Android добавляются без запроса.</string>
+    <string name="map_colours_title">Цвета карты</string>
+    <string name="map_colours_detail">Как тёмная карта рисует улицы</string>
+    <string name="map_colours_original">Исходные</string>
+    <string name="map_colours_clear">Чёткие улицы</string>
+    <string name="map_colours_bright">Яркие улицы</string>
+    <string name="map_colours_dusk">Сумерки</string>
 </resources>

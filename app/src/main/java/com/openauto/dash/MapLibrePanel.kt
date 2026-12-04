@@ -360,14 +360,15 @@ fun MapLibrePanel(modifier: Modifier = Modifier, wallpaper: Boolean = false) {
     MapServers.load(context)
     val servers by MapServers.current.collectAsState()
     val styleUrl = if (lightMap) servers.styleLight else servers.styleDark
-    // Experimental (Settings, Lab): the dark map as a city at dusk.
-    val dusk = Experiments.active() && !lightMap
-    LaunchedEffect(mapRef, styleUrl, dusk) {
+    // The dark map's colours (Settings, Driving); dusk is also what Lab's experiments show.
+    val colours by MapServers.colours.collectAsState()
+    val dusk = (colours == MapColours.DUSK || Experiments.active()) && !lightMap
+    LaunchedEffect(mapRef, styleUrl, dusk, colours) {
         val map = mapRef ?: return@LaunchedEffect
         map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
             add3dBuildings(style, lightMap)
             if (dusk) duskCity(style)
-            else if (styleUrl == MapServers.DEFAULT_STYLE_DARK) clearerRoads(style)
+            else if (!lightMap && colours != MapColours.ORIGINAL) clearerRoads(style, bright = colours == MapColours.BRIGHT)
             if (navRoute == null) {
                 navRoute = NavigationMapRoute(mapView, map)
                 // A destination is set by a long press, not a tap: a tap while
@@ -835,13 +836,17 @@ private fun duskCity(style: Style) {
 /**
  * Issue 190: OpenFreeMap's dark style draws the streets near black (#181818)
  * on black, too faint to read at a glance. Its road layers, by id, in greys
- * that stand out; a style of the driver's own is left as it is.
+ * that stand out, [bright] ones nearly white; a style of the driver's own,
+ * with other layer ids, is left as it is.
  */
-private fun clearerRoads(style: Style) {
+private fun clearerRoads(style: Style, bright: Boolean) {
+    val (path, minor, major, motorway) =
+        if (bright) listOf("#5A5E64", "#7C8189", "#A9AEB6", "#D2D6DC") else listOf("#34373C", "#44474D", "#5A5E66", "#767B84")
+    val casing = if (bright) "#3A3D42" else "#2A2C30"
     val greys = mapOf(
-        "highway_path" to "#34373C", "highway_minor" to "#44474D",
-        "highway_major_inner" to "#5A5E66", "highway_major_subtle" to "#5A5E66", "highway_major_casing" to "#2A2C30",
-        "highway_motorway_inner" to "#767B84", "highway_motorway_subtle" to "#767B84", "highway_motorway_casing" to "#2A2C30"
+        "highway_path" to path, "highway_minor" to minor,
+        "highway_major_inner" to major, "highway_major_subtle" to major, "highway_major_casing" to casing,
+        "highway_motorway_inner" to motorway, "highway_motorway_subtle" to motorway, "highway_motorway_casing" to casing
     )
     runCatching {
         for ((id, hex) in greys) style.getLayerAs<LineLayer>(id)

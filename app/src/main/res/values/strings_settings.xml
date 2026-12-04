@@ -396,4 +396,10 @@
     <string name="alerts_group_road">On the road</string>
     <string name="alerts_group_start">Start of a drive</string>
     <string name="settings_system_app_on">Installed. Android widgets can be added without being asked.</string>
+    <string name="map_colours_title">Map colours</string>
+    <string name="map_colours_detail">How the dark map draws its streets</string>
+    <string name="map_colours_original">Original</string>
+    <string name="map_colours_clear">Clear streets</string>
+    <string name="map_colours_bright">Bright streets</string>
+    <string name="map_colours_dusk">Dusk</string>
 </resources>

@@ -392,4 +392,10 @@
     <string name="alerts_group_road">Onderweg</string>
     <string name="alerts_group_start">Bij vertrek</string>
     <string name="settings_system_app_on">Geïnstalleerd. Android-widgets worden toegevoegd zonder te vragen.</string>
+    <string name="map_colours_title">Kaartkleuren</string>
+    <string name="map_colours_detail">Hoe de donkere kaart de straten tekent</string>
+    <string name="map_colours_original">Origineel</string>
+    <string name="map_colours_clear">Duidelijke straten</string>
+    <string name="map_colours_bright">Heldere straten</string>
+    <string name="map_colours_dusk">Schemering</string>
 </resources>

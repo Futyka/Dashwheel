@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -120,6 +121,8 @@ import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1124,6 +1127,7 @@ private fun DrivingPane(m: TopBarModel, open: (Deep) -> Unit) {
     KeptLimitsRow { open(Deep.KEPT_LIMITS) }
     FuelOrderSetting()
     WazeWakeSetting()
+    MapColoursSetting()
     val servers by MapServers.current.collectAsState()
     SettingsRow(
         Icons.Filled.Dns, stringResource(R.string.map_servers_title),
@@ -1162,6 +1166,41 @@ private fun FuelOrderSetting() {
         Icons.Filled.LocalGasStation, stringResource(R.string.fuel_nearest_first),
         stringResource(R.string.fuel_nearest_first_detail), nearest
     ) { FuelPriceRepo.setNearestFirst(context, it) }
+}
+
+/** The dark map's colour set (issue 190), one chip each; the map changes at once. */
+@Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+private fun MapColoursSetting() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { MapServers.load(context) }
+    val chosen by MapServers.colours.collectAsState()
+    val title = stringResource(R.string.map_colours_title)
+    Column(Modifier.searchTarget(title).fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Palette, contentDescription = null, tint = DashColors.TextSecondary, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(title, color = DashColors.TextPrimary, style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.map_colours_detail), color = DashColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        FlowRow(Modifier.padding(start = 38.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MapColours.entries.forEach { c ->
+                FilterChip(
+                    selected = c == chosen,
+                    onClick = { MapServers.saveColours(context, c) },
+                    label = { Text(stringResource(c.label)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = DashColors.Accent.copy(alpha = 0.3f),
+                        labelColor = DashColors.TextSecondary,
+                        selectedLabelColor = DashColors.TextPrimary
+                    )
+                )
+            }
+        }
+    }
+    HorizontalDivider(color = DashColors.Line, modifier = Modifier.padding(horizontal = 12.dp))
 }
 
 /**

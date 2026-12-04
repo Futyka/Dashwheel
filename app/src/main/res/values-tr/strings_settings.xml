@@ -396,4 +396,10 @@
     <string name="alerts_group_road">Yolda</string>
     <string name="alerts_group_start">Sürüş başlangıcı</string>
     <string name="settings_system_app_on">Kuruldu. Android widget\'ları sormadan eklenir.</string>
+    <string name="map_colours_title">Harita renkleri</string>
+    <string name="map_colours_detail">Koyu haritanın sokakları nasıl çizdiği</string>
+    <string name="map_colours_original">Orijinal</string>
+    <string name="map_colours_clear">Belirgin sokaklar</string>
+    <string name="map_colours_bright">Parlak sokaklar</string>
+    <string name="map_colours_dusk">Alacakaranlık</string>
 </resources>
