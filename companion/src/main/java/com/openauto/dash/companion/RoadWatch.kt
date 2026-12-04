@@ -121,6 +121,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     private var masks: RoadMasks? = null
     private var seenRoad: com.openauto.dash.roadwatch.SeenRoad? = null
     private var outliner: VehicleOutlines? = null
+    private var facer: VehicleFacing? = null
     private var outlines: List<com.openauto.dash.roadwatch.Outline> = emptyList()
     /**
      * The frame stands taller than wide: the phone upright in its holder.
@@ -304,6 +305,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         signs.close()
         masks?.close()
         outliner?.close()
+        facer?.close()
     }
 
     override fun analyze(image: ImageProxy) {
@@ -551,14 +553,20 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                 lanesCell = cell
                 RoadLanes.of(cell)?.let { laneLearner.known(it.first, it.second) }
             }
+            // Which end each vehicle shows, by the facing network (none while it will not load: the lamps' word then).
+            val faces = runCatching { (facer ?: VehicleFacing(app).also { facer = it }).read(buffer, w, h, rowStride, rotation, found.orEmpty()) }.getOrNull()
             val drawn = composer.compose(
                 found.orEmpty(), placed, seen, band, lane, lanes.carX, hfov, aspect, across,
-                (speed ?: 0f) / 3.6f, ownMps, mapNow, around, offRoad, warning, travelledM, now, sighting.leftSupport, sighting.rightSupport
-            ) { fx, fy ->
-                // The frame's colour there, for each vehicle's own.
-                val i = Upright.index((fx * uprightW).toInt().coerceIn(0, uprightW - 1), (fy * uprightH).toInt().coerceIn(0, uprightH - 1), w, h, rowStride, rotation)
-                ((buffer.get(i).toInt() and 255) shl 16) or ((buffer.get(i + 1).toInt() and 255) shl 8) or (buffer.get(i + 2).toInt() and 255)
-            }
+                (speed ?: 0f) / 3.6f, ownMps, mapNow, around, offRoad, warning, travelledM, now, sighting.leftSupport, sighting.rightSupport,
+                rgb = { fx, fy ->
+                    // The frame's colour there, for each vehicle's own.
+                    val i = Upright.index((fx * uprightW).toInt().coerceIn(0, uprightW - 1), (fy * uprightH).toInt().coerceIn(0, uprightH - 1), w, h, rowStride, rotation)
+                    ((buffer.get(i).toInt() and 255) shl 16) or ((buffer.get(i + 1).toInt() and 255) shl 8) or (buffer.get(i + 2).toInt() and 255)
+                },
+                // The frame's brightness (its green) at a pixel, for how each vehicle's picture grows.
+                grey = { x, y -> buffer.get(Upright.index(x, y, w, h, rowStride, rotation) + 1).toInt() and 255 }, greyW = uprightW, greyH = uprightH,
+                faces = faces?.let { f -> { id -> f[id] } }
+            )
             if (cell != null) RoadLanes.learned(cell, laneLearner.lanes(-1), laneLearner.lanes(1))
             drawn
         }
