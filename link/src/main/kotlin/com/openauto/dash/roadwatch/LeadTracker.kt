@@ -63,8 +63,11 @@ data class Box(val left: Float, val top: Float, val right: Float, val bottom: Fl
     }
 }
 
-/** [id]: the same vehicle from frame to frame ([VehicleTracker]); 0 when not followed. */
-data class Detection(val box: Box, val kind: VehicleKind, val score: Float, val id: Int = 0)
+/**
+ * [id]: the same vehicle from frame to frame ([VehicleTracker]); 0 when not followed. [fresh]: seen on this frame, not
+ * carried on from where it was last seen.
+ */
+data class Detection(val box: Box, val kind: VehicleKind, val score: Float, val id: Int = 0, val fresh: Boolean = true)
 
 /**
  * The vehicle ahead in the car's lane: about [distanceM] away, coming

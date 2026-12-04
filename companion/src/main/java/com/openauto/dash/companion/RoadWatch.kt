@@ -598,7 +598,10 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         if (desk) return null
         val at = fix ?: return null
         val age = now - speedAt
-        if (age > FIX_FRESH_MS) return null
+        // Standing still, the phone's GPS may give no new place for a while: at the lights the map went 4 s after the car
+        // stopped, and the town was drawn as open country (20261204-133829). The car is where it was, unless it says it moves.
+        val stood = at.speed < MOVING_MPS && (RoadTelemetry.fresh(now)?.speedKmh ?: 0) < MOVING_MPS * 3.6f
+        if (age > (if (stood) STOOD_FIX_MS else FIX_FRESH_MS)) return null
         var lat = at.latitude
         var lon = at.longitude
         val heading = bearing
@@ -667,13 +670,18 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val TEST_HFOV = 115f
         /** A place older than this is no place to draw a map around. */
         const val FIX_FRESH_MS = 5_000L
+        /** And standing still, this much older. */
+        const val STOOD_FIX_MS = 180_000L
         /** Off the road: this much further from its middle than the road is wide and the GPS unsure, slower than this, for this long. */
         const val OFF_ROAD_M = 8f
         const val OFF_ROAD_KMH = 20f
         const val OFF_ROAD_AFTER_MS = 2_000L
         const val MOVING_MPS = 2f
-        /** The drawing goes to the car this often: enough to look alive, light on the link. */
-        const val SKETCH_EVERY_MS = 200L
+        /**
+         * The drawing goes to the car this often: every frame the phone reads (10 to 16 a second). At 5 a second the car's
+         * drawing came in steps and up to 0.2 s late; the car moves it on between them ([com.openauto.dash.roadwatch.RoadMotion]).
+         */
+        const val SKETCH_EVERY_MS = 60L
         /** A building's colour is taken while it is this far ahead: large in the picture, not yet beside the car. */
         /** A wall's photo is taken while the GPS says it is no further off than this. */
         const val PHOTO_ACCURACY_M = 10f

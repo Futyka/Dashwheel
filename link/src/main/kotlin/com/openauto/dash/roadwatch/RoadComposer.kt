@@ -1,6 +1,7 @@
 package com.openauto.dash.roadwatch
 
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The 3D road's picture from what one frame showed: each vehicle put on the
@@ -27,6 +28,10 @@ class RoadComposer {
     private val lamps = HashMap<Int, Int>()
     /** The vehicles drawn facing the car for standing in a two-way road's left lane. */
     private val faced = HashSet<Int>()
+    /** Each vehicle's place across the road as last drawn: a lane (0 the car's, negative on its left) or [KERB]. */
+    private val slots = HashMap<Int, Int>()
+    /** When the map last showed the other way's carriageway close on the left of a road it says is driven one way. */
+    private var splitAt = Long.MIN_VALUE / 2
 
     /**
      * Which end vehicle [id] shows by its lamps, once they have said so on [LAMP_FRAMES] frames more than not: above 0
@@ -35,9 +40,9 @@ class RoadComposer {
      * Sooner than its distance can say: one that comes is a few pixels wide and gone in two seconds, and was drawn tail
      * first until it was 24 m off (22 clips, 2026-12-02).
      */
-    private fun facing(id: Int, box: Box, cut: Boolean, big: Boolean, rgb: ((Float, Float) -> Int)?): Int {
+    private fun facing(id: Int, box: Box, cut: Boolean, big: Boolean, rgb: ((Float, Float) -> Int)?, before: List<Box> = emptyList()): Int {
         // (Cut by the picture's side too: half a car still shows a lamp.)
-        if (rgb != null && box.width >= LAMP_FROM) {
+        if (rgb != null && box.width >= LAMP_FROM && !hidden(box, before)) {
             val lum = IntArray(45)
             val px = IntArray(45)
             for (j in 0 until 5) for (i in 0 until 9) {
@@ -74,8 +79,8 @@ class RoadComposer {
      * one of each of red, green and blue over the band: its lamps, its plate and a gleam on it are the fewer. Not read
      * off a box too small to have a band, or one [cut] by the detector's side (half of it is road).
      */
-    private fun colourOf(id: Int, box: Box, cut: Boolean, rgb: ((Float, Float) -> Int)?): Int {
-        if (rgb != null && !cut && box.width >= COLOUR_FROM) {
+    private fun colourOf(id: Int, box: Box, cut: Boolean, rgb: ((Float, Float) -> Int)?, before: List<Box> = emptyList()): Int {
+        if (rgb != null && !cut && box.width >= COLOUR_FROM && !hidden(box, before)) {
             val parts = Array(3) { IntArray(15) }
             for (j in 0 until 3) for (i in 0 until 5) {
                 val c = rgb(box.left + box.width * (0.26f + 0.12f * i), box.top + box.height * (0.5f + 0.1f * j))
@@ -92,6 +97,15 @@ class RoadComposer {
         return ((held[0].toInt() shl 16) or (held[1].toInt() shl 8) or held[2].toInt()).coerceAtLeast(1)
     }
 
+    /**
+     * Whether a vehicle nearer the car ([before]: their boxes) stands in front of part of [box], over the rows its lamps
+     * and colour are read in: what is read there is the nearer one's. (A car pulling out beside the car ahead read the
+     * car ahead's red lamp as its own tail, and was drawn turned away.)
+     */
+    private fun hidden(box: Box, before: List<Box>): Boolean = before.any { b ->
+        b !== box && b.bottom > box.bottom && b.right > box.left && b.left < box.right && b.bottom > box.top + box.height * 0.3f && b.top < box.bottom
+    }
+
     fun reset() {
         things.reset()
         steady.reset()
@@ -104,6 +118,8 @@ class RoadComposer {
         colours.clear()
         lamps.clear()
         faced.clear()
+        slots.clear()
+        splitAt = Long.MIN_VALUE / 2
         solidAt = Long.MIN_VALUE / 2
     }
 
@@ -161,11 +177,24 @@ class RoadComposer {
         rgb: ((Float, Float) -> Int)? = null
     ): RoadPicture {
         val boxes = found.associateBy { it.id }
+        val road = around ?: map
+        // A street split round an island or a median is mapped as two roads driven one way, side by side: the other way's
+        // a few metres on the left. Driven both ways all the same (parked cars were drawn in a second lane of the car's way).
+        if (road?.oneWay == true && road.splitLeft()) splitAt = now
+        val oneWay = road?.oneWay == true && now - splitAt > SPLIT_HOLD_MS
         // A road the map has, not driven one way and no motorway: a lane each way, the other way's on the left.
-        val two = (around ?: map)?.let { !it.oneWay && !it.offRoad && it.halfWidth > 0f && it.halfWidth <= TWO_WAY_HALF_M } == true
+        val two = road?.let { !oneWay && !it.offRoad && it.halfWidth > 0f && it.halfWidth <= TWO_WAY_HALF_M } == true
         colours.keys.retainAll(boxes.keys)
         lamps.keys.retainAll(boxes.keys)
         faced.retainAll(boxes.keys)
+        slots.keys.retainAll(boxes.keys)
+        // Carried on by the tracker though the detector sees it no more, at the side of the picture or beside the car: it
+        // went out of the picture. Not drawn on for a second (a car passed stood beside the car's own after it had gone).
+        val gone = placed.filter { p ->
+            boxes[p.id]?.let { !it.fresh && (DrawnRoad.cut(it.box, across) || (p.aheadM < SteadyVehicles.PASSED_WITHIN_M && abs(p.sideM) > RoadPicture.LANE_M * 0.6f)) } == true
+        }.mapTo(HashSet()) { it.id }
+        // Every vehicle's box, for what stands in front of what.
+        val nearer = found.filter { it.score >= VehicleTracker.HIGH }.map { it.box }
         val comes = HashSet<Int>()
         // The lane's lines only where they are a lane's; one line alone, while two were a moment ago.
         val lane = GroundPlace.trusted(band, seenLane, aspect)
@@ -176,7 +205,7 @@ class RoadComposer {
             s.plausible(aspect) && (s.kind != ThingKind.PERSON || found.none { v -> s.box.centerX in v.box.left..v.box.right && (s.box.top + s.box.bottom) / 2 in v.box.top..v.box.bottom })
         }
         val drawn = RoadPicture(
-            steady.update(placed.map { p ->
+            steady.update(placed.filter { it.id !in gone }.map { p ->
                 // Aside by the lane's own lines where they are seen: the bearing times the distance puts a car a lane off
                 // as soon as the camera is turned a little. The vehicle the warnings follow is in the lane by definition.
                 val lined = boxes[p.id]?.let { GroundPlace.aside(it.box, band, lane) }
@@ -202,17 +231,20 @@ class RoadComposer {
                 // Off the road, in a car park, nothing is traffic: none comes, none is the vehicle ahead.
                 val nears = oncoming.update(p.id, ahead, aside, if (leads) speedMps * 1.5f else ownMps, now, boxes[p.id]?.box?.height ?: 0f, boxes[p.id]?.let { DrawnRoad.cut(it.box, across) } == true) && !offRoad
                 // By its lamps too, and sooner: white ones are its front, red ones its tail whatever its shaking distance says.
-                val lamp = boxes[p.id]?.let { facing(p.id, it.box, DrawnRoad.cut(it.box, across), p.kind == VehicleKind.TRUCK || p.kind == VehicleKind.BUS, rgb) } ?: 0
-                // (A front only on the left, where the other way's traffic is: ahead and on the right a far tail lamp burnt
-                // white in the dark read as one.)
-                val coming = lamp >= 0 && (nears || (lamp > 0 && !leads && !offRoad && aside < -RoadPicture.LANE_M / 3))
+                val lamp = boxes[p.id]?.let { facing(p.id, it.box, DrawnRoad.cut(it.box, across), p.kind == VehicleKind.TRUCK || p.kind == VehicleKind.BUS, rgb, nearer) } ?: 0
+                // Its front alone says which way it faces, not that it drives: one parked facing the car shows its lamps too,
+                // and was drawn coming down the other way's lane. It comes when it nears faster than a standing thing would,
+                // or while the car is too slow to tell. (A front only on the left, where the other way's traffic is: ahead
+                // and on the right a far tail lamp burnt white in the dark read as one.)
+                val fronted = lamp > 0 && !leads && !offRoad && aside < -RoadPicture.LANE_M / 3
+                val coming = lamp >= 0 && (nears || (fronted && !oncoming.stands(p.id, ownMps)))
                 // On a two-way road what stands or drives in the left lane faces the car, coming or parked there (one
                 // parks facing the way one drove): drawn so from the first, unless it is seen to drive the car's way (one
                 // overtaking) or shows red lamps. Over 25 clips a coming car was drawn tail first until 24 m off.
                 // Once so, it stays so until it is seen to be otherwise: it does not turn about as its place aside shakes.
                 val may = two && lamp >= 0 && !leads && !offRoad && !oncoming.drives(p.id, ownMps)
                 if (!may) faced -= p.id else if (aside < -RoadPicture.LANE_M / 2 && abs(turn) < 0.5f) faced += p.id
-                val towards = coming || p.id in faced
+                val towards = coming || fronted || p.id in faced
                 if (coming) comes += p.id
                 val high = boxes[p.id]?.let { oncoming.tall(p.id, it.box.height / it.box.width * aspect, DrawnRoad.cut(it.box, across)) } == true
                 // A "lorry" about as high as wide is the detector's word for a pickup or a tall car seen tail on (a lorry's
@@ -222,8 +254,8 @@ class RoadComposer {
                 // (Not one seen side-on: it crosses the road where it is.)
                 val other = coming && abs(turn) < 0.5f
                 Thing(if (van) ThingKind.VAN else kind, if (other) minOf(aside, -RoadPicture.LANE_M) else aside, ahead, lead = leads && !towards && !offRoad, oncoming = towards, turn = turn, id = p.id,
-                    colour = boxes[p.id]?.let { colourOf(p.id, it.box, DrawnRoad.cut(it.box, across), rgb) } ?: 0)
-            }, now) + things.update(
+                    colour = boxes[p.id]?.let { colourOf(p.id, it.box, DrawnRoad.cut(it.box, across), rgb, nearer) } ?: 0)
+            }, now, gone) + things.update(
                 // A person whose height and feet give different distances is not one to draw on the road.
                 seen.map { it to GroundPlace.of(it.box, it.kind, band, lane, carX, hfov, aspect).let { at -> if (lane.lines == 2) at else at.copy(x = at.x - (around?.bendAt(at.z) ?: 0f)) } }
                     .filter { (s, at) -> s.kind != ThingKind.PERSON || at.sure },
@@ -248,14 +280,14 @@ class RoadComposer {
         val beyond = read && solidL < DASHED && solidR > SOLID
         // On a road the map says is driven one way (a carriageway of two), the same on the right: its edge is a solid
         // line or a long-dashed one, and dashes are another lane's.
-        val beyondRight = read && (around ?: map)?.oneWay == true && solidR < DASHED && solidL > SOLID
+        val beyondRight = read && oneWay && solidR < DASHED && solidL > SOLID
         // And a solid line is the road's edge: on the right of any road, on the left of one driven one way (on another it
         // is the middle line, the other way's lane beyond it). The car changed lanes, and the lane it left is not on both
         // sides of it.
         // Not while a vehicle drives there: what is seen driving in a lane outweighs a line misread.
         fun empty(side: Int) = drawn.things.none { it.kind.vehicle && it.x * side > RoadPicture.LANE_M * 0.6f && it.z < 60f }
         if (read && solidR > SOLID && empty(1)) laneLearner.none(1)
-        if (read && (around ?: map)?.oneWay == true && solidL > SOLID && empty(-1)) laneLearner.none(-1)
+        if (read && oneWay && solidL > SOLID && empty(-1)) laneLearner.none(-1)
         // The road's lanes, with or without lines on it: where vehicles were seen to drive.
         laneLearner.update(
             (if (offRoad) emptyList() else drawn.things.filter { it.kind.vehicle && (it.id in comes || oncoming.drives(it.id, ownMps)) }) +
@@ -267,10 +299,79 @@ class RoadComposer {
         // No more lanes than the map's road has: a road up to a main road's width, not driven one way, is one lane each
         // way, with at most a second on a side (a climbing lane, a turning lane). Vehicles' places aside shake, and far
         // ones on a slip road or a car park drew a country road five lanes wide.
-        return drawn.copy(lanesLeft = laneLearner.lanes(-1).let { if (two) minOf(it, 1) else it }, lanesRight = laneLearner.lanes(1).let { if (two) minOf(it, 1) else it }, lanesLearned = true, leftSolid = read && solidL > SOLID, rightSolid = read && solidR > SOLID)
+        // On a two-way road the other way's lane is there whether or not anything was seen in it yet.
+        val left = laneLearner.lanes(-1).let { if (two) 1 else it }
+        val right = laneLearner.lanes(1).let { if (two) minOf(it, 1) else it }
+        return drawn.copy(
+            things = drawn.things.map { inLane(it, left, right, two, oneWay, comes, ownMps, offRoad) },
+            lanesLeft = left, lanesRight = right, lanesLearned = true, leftSolid = read && solidL > SOLID, rightSolid = read && solidR > SOLID
+        )
+    }
+
+    /**
+     * Vehicle [t] put where vehicles are on this road: in the middle of one of its lanes ([left] and [right] of the car's
+     * own, and on a road driven both ways ([two]) the other way's lane on the left), or, standing beyond the outermost,
+     * at the kerb. Its place aside as read shakes by a metre and more: parked cars were drawn in the other way's lane and
+     * in a lane the road does not have, and driving ones astride the lines (clip 20261204-133829). Not one turned across
+     * the road (it crosses it where it is), nor one further aside than the kerb (in a drive, a car park, a side road).
+     */
+    private fun inLane(t: Thing, left: Int, right: Int, two: Boolean, oneWay: Boolean, comes: Set<Int>, ownMps: Float, offRoad: Boolean): Thing {
+        if (!t.kind.vehicle || offRoad || t.id == 0 || abs(t.turn) >= 0.5f) return t
+        // The vehicle ahead is in the car's lane: in its middle, not stepping aside as the lines under it shake. Near and
+        // well aside (parked at the kerb, taken up by the warnings) it is drawn where it stands.
+        // Kept in the car's lane after: the warnings let go of it a frame now and then, and it went to the kerb and back.
+        if (t.lead) return if (abs(t.x) < RoadPicture.LANE_M * LANE_HOLD && (t.z > LEAD_ASIDE_WITHIN_M || abs(t.x) < LEAD_ASIDE_M)) { slots[t.id] = 0; t.copy(x = 0f) } else t
+        // On a carriageway driven one way, one that comes drives the other carriageway, which the map draws.
+        if (oneWay && t.oncoming) return t
+        val lane = RoadPicture.LANE_M
+        val side = if (t.x < 0) -1 else 1
+        // The lanes a driving vehicle may be in: those learned, the other way's on a two-way road, and before any is
+        // learned on a road driven one way (or with no map) as many as a carriageway has.
+        val most = if (side < 0) maxOf(left, if (two) 1 else MAX_LANES) else maxOf(right, if (two) 0 else MAX_LANES)
+        val outer = if (side < 0) left else right
+        val kerb = side * (lane * (outer + 0.5f) + KERB_M)
+        if (abs(t.x) > lane * (maxOf(most, outer) + 0.5f) + KERB_M + OFF_KERB_M) { slots.remove(t.id); return t }
+        val k = t.x / lane
+        val driving = t.id in comes || oncoming.drives(t.id, ownMps)
+        val standing = !driving && oncoming.stands(t.id, ownMps)
+        val was = slots[t.id]
+        // Beyond the outermost lane's middle (out of the car's own on a side with none), standing: parked at the kerb.
+        val beyond = when {
+            driving -> abs(k) > most + 0.5f
+            standing -> abs(k) > maxOf(outer.toFloat(), 0.6f)
+            else -> abs(k) > outer + 0.3f && abs(k) > 0.6f
+        }
+        // Whether it drives or stands is told afresh each frame and wavers: one drawn at the kerb leaves it only once it
+        // drives or is well into a lane, one in a lane goes to the kerb only once well out of it (it went back and forth).
+        val parked = when (was) {
+            null -> beyond
+            KERB -> if (driving) beyond else abs(k) > maxOf(outer - 0.4f, 0.3f)
+            else -> beyond && abs(k - was) >= LANE_HOLD
+        }
+        val at = if (parked) KERB else {
+            // A lane is left only once well into the next: a place aside shaking about a line does not hop.
+            val near = k.roundToInt().coerceIn(-maxOf(most, if (side < 0) outer else 0), maxOf(most, if (side > 0) outer else 0))
+            if (was != null && was != KERB && abs(k - was) < LANE_HOLD) was else near
+        }
+        slots[t.id] = at
+        // Only the other way's side faces the car: in the car's lane or on its right one is drawn tail on unless it comes
+        // (the car ahead, a moment not taken for it, stood at its lane's left line and was drawn facing the car).
+        val faces = t.oncoming && (t.id in comes || (side < 0 && at != 0))
+        return t.copy(x = if (at == KERB) kerb else at * lane, oncoming = faces)
     }
 
     companion object {
+        /** [slots]' word for a vehicle parked at the kerb. */
+        private const val KERB = Int.MIN_VALUE
+        /** A parked car's middle this far beyond the outermost lane's edge; further aside than this again, it is off the road. */
+        const val KERB_M = 1.2f
+        const val OFF_KERB_M = 2.5f
+        /** A vehicle drawn in a lane stays in it until its place aside is this many lanes from that lane's middle. */
+        const val LANE_HOLD = 0.9f
+        /** At most this many lanes on a side of a carriageway before any is learned. */
+        const val MAX_LANES = 2
+        /** The map's island or median holds the road two-way for this long after it was last seen. */
+        const val SPLIT_HOLD_MS = 10_000L
         /** A map's road up to this half width (all but a motorway) that is not driven one way is two-way, a lane each way. */
         const val TWO_WAY_HALF_M = 5f
         /** A "lorry" whose outline is this high over its width is a pickup or a tall car. */

@@ -75,6 +75,11 @@ object RoadPainter {
     private const val POST_EVERY = 25f
     /** A vehicle in the next lane nearer than this is close alongside. */
     private const val BESIDE_WITHIN_M = 7f
+    /** A vehicle this far beyond the outermost lane is parked along the road (further, off it); its half width and a little. */
+    private const val PARKED_M = RoadComposer.KERB_M + RoadComposer.OFF_KERB_M
+    private const val PARKED_HALF_M = 1.1f
+    /** A camera colour whose channels spread less than this share of the brightest is a grey. */
+    private const val GREY_SPREAD = 0.3f
     private const val DASH_EVERY = 9f
     private const val DASH = 3.2f
     /** A lorry's load, and its cab, in metres of its length and height. */
@@ -173,6 +178,8 @@ object RoadPainter {
         val g = rgb shr 8 and 255
         val b = rgb and 255
         val mean = (r + g + b) / 3f
+        // Little hue in it: a grey or silver car with the sky's or a wall's cast on it, drawn grey (silver cars were beige).
+        if (maxOf(r, g, b) - minOf(r, g, b) < GREY_SPREAD * maxOf(r, g, b)) return BLACK or (mean.toInt() * 0x010101)
         fun ch(v: Int) = (mean + (v - mean) * 1.5f).toInt().coerceIn(0, 255)
         return BLACK or (ch(r) shl 16) or (ch(g) shl 8) or ch(b)
     }
@@ -654,8 +661,12 @@ object RoadPainter {
             // As wide as the map has its road: a two-way road with no lines and no traffic yet is tarmac on the car's left too,
             // not one lane with the car in its middle. (Wider roads are one carriageway of two: the car may be in any lane.)
             val mapped = p.around?.halfWidth?.takeIf { onRoad && it > 0f && it <= TWO_WAY_HALF_M }?.let { LANE / 2 - 2 * it } ?: 0f
-            val xl = minOf(-LANE * (left + 0.5f), mapped)
-            val xr = LANE * (right + 0.5f)
+            // And wide enough for the cars parked along it, beyond its lanes (RoadComposer puts them at the kerb).
+            val laneL = -LANE * (left + 0.5f)
+            val laneR = LANE * (maxOf(right, 0) + 0.5f)
+            val parked = p.things.filter { it.kind.vehicle && (it.x < laneL || it.x > laneR) && abs(it.x) < abs(if (it.x < 0) laneL else laneR) + PARKED_M }
+            val xl = minOf(laneL, mapped, parked.filter { it.x < 0 }.minOfOrNull { it.x - PARKED_HALF_M } ?: 0f)
+            val xr = maxOf(LANE * (right + 0.5f), parked.filter { it.x > 0 }.maxOfOrNull { it.x + PARKED_HALF_M } ?: 0f)
             if (onRoad) {
                 // A shoulder either side, between the road's tone and the ground's.
                 strip((xl + xr) / 2, (xr - xl) / 2 + SHOULDER, near, FAR, mix(c.road, c.ground, 0.55f))
@@ -741,7 +752,8 @@ object RoadPainter {
                         val own = if (t.colour == 0) c.vehicle else mix(vivid(t.colour), c.vehicle, if (c.lit) 0.45f else 0.3f)
                         // Colour for what it means: red the one a warning is about, a blue cast on the vehicle ahead, an
                         // amber one on a vehicle close alongside.
-                        val beside = !t.lead && !t.oncoming && t.z < BESIDE_WITHIN_M && abs(t.x) in LANE * 0.5f..LANE * 1.5f
+                        // (Not one parked beyond the lanes.)
+                        val beside = !t.lead && !t.oncoming && t.z < BESIDE_WITHIN_M && abs(t.x) in LANE * 0.5f..LANE * 1.5f && t.x in laneL..laneR
                         val col = if (t.lead && danger) c.crit else if (t.lead) mix(own, c.path, 0.3f) else if (beside) mix(own, c.warn, 0.4f) else own
                         vehicle(t.kind, t.x, z, col, fog, t.oncoming, if (t.oncoming) -t.turn else t.turn)
                     }

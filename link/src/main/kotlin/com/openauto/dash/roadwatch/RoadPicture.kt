@@ -416,6 +416,15 @@ class Oncoming {
     }
 
     /**
+     * Whether vehicle [id] stands (parked, or stopped in a queue): followed long enough, the car driving fast enough to
+     * tell, and it nears as fast as a standing thing would.
+     */
+    fun stands(id: Int, ownMps: Float): Boolean {
+        val s = seen[id] ?: return false
+        return !s.towards && ownMps >= TELLING_MPS && s.steps >= MIN_STEPS && !drives(id, ownMps)
+    }
+
+    /**
      * Whether vehicle [id] drives rather than stands (parked, or stopped in a queue): it comes towards the car, or it
      * nears the car slower than a standing thing would. Not told while the car itself is slow: then all look alike.
      */
