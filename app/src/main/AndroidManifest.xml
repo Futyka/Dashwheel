@@ -92,6 +92,8 @@
     <!-- Package visibility (Android 11+): lets the app drawer enumerate every
          launchable app and resolve their launch intents. -->
     <queries>
+        <package android:name="com.szchoiceway.eventcenter" />
+        <package android:name="com.szchoiceway.canbus2" />
         <!-- The QF firmware's own apps (ROCO K706): its Bluetooth phone and car apps (calls and pop-ups, see
              HeadUnitPhone / RomPopups), its camera app, its framework (the volume bar), its radio, the TPMS app
              and the CarPlay app; UnitPlatform checks which are there. -->

@@ -51,7 +51,7 @@ internal object PlainAdapters {
 
     /** Every vendor package any adapter talks to: declared in the manifest's queries (QueriesCoverageTest). */
     val ALL_VENDOR_PACKAGES: Set<String>
-        get() = TOPWAY_PACKAGES + REGLINK_PACKAGES + HcnProtocol.PACKAGES + FytProtocol.PACKAGES + MtcProtocol.PACKAGES +
+        get() = AinaviBus.PACKAGES + TOPWAY_PACKAGES + REGLINK_PACKAGES + HcnProtocol.PACKAGES + FytProtocol.PACKAGES + MtcProtocol.PACKAGES +
             setOf(QfAdapter.VEHICLE_PACKAGE, QfAdapter.BT_PACKAGE, QfAdapter.RADIO_PACKAGE, "com.qf.backcar", "com.qf.framework", "com.syt.tmps")
 
     /** Every family's broadcasts: what the Signal Finder's sniffer hears whatever the unit was taken for. */
@@ -65,6 +65,12 @@ internal object PlainAdapters {
         val app = context.applicationContext
         val emulator = runCatching { isEmulator }.getOrDefault(false)
         return when (family) {
+            UnitFamily.AINAVI -> GenericAdapter(
+                family, emulator, AccBroadcastIgnition, KeyBroadcastSource,
+                bus = AinaviBus, busCaps = setOf(Cap.SPEED_RPM, Cap.OUTSIDE_TEMP),
+                catalogue = plainCatalogue.copy(broadcasts = plainCatalogue.broadcasts + AinaviBus.ACTIONS, propPrefixes = setOf("sys.zxw.")),
+                vendorPackages = AinaviBus.PACKAGES
+            )
             UnitFamily.REGLINK -> GenericAdapter(
                 family, emulator, AccBroadcastIgnition, KeyBroadcastSource, survival = ReglinkSurvival(app),
                 catalogue = plainCatalogue.copy(propPrefixes = setOf("persist.duraspeed.", "ro.mtk_bg", "sys.ipo")),
