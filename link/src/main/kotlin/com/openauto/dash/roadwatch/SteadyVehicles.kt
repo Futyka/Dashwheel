@@ -21,8 +21,11 @@ class SteadyVehicles {
 
     private val tracks = HashMap<Int, Track>()
 
-    /** [seen]: the frame's vehicles as placed, at [now] (ms). Those to draw, the furthest first. */
-    fun update(seen: List<Thing>, now: Long): List<Thing> {
+    /**
+     * [seen]: the frame's vehicles as placed, at [now] (ms). Those to draw, the furthest first. [left]: those that went
+     * out of the picture by its side: gone at once, not carried on (a car passed was drawn beside the car a second on).
+     */
+    fun update(seen: List<Thing>, now: Long, left: Set<Int> = emptySet()): List<Thing> {
         val ids = seen.mapTo(HashSet()) { it.id }
         for (t in seen) {
             var k = tracks[t.id]
@@ -56,7 +59,9 @@ class SteadyVehicles {
             val dt = (now - k.at) / 1000f
             k.z += k.pace.coerceIn(-MAX_PACE_MPS, MAX_PACE_MPS) * dt
             k.at = now
-            if (now - k.seenAt > HOLD_MS || k.z < DrawnRoad.NEAR_M || k.z > DrawnRoad.FAR_M) gone += id
+            // One near and beside the car's lane that the camera lost is being passed: it is out of the picture, not hidden.
+            val passed = k.z < PASSED_WITHIN_M && abs(k.x) > RoadPicture.LANE_M * 0.6f
+            if (id in left || passed || now - k.seenAt > HOLD_MS || k.z < DrawnRoad.NEAR_M || k.z > DrawnRoad.FAR_M) gone += id
         }
         gone.forEach(tracks::remove)
         // Not on its first sighting alone: what the detector invents for a frame or two is not drawn.
@@ -78,7 +83,9 @@ class SteadyVehicles {
         /** Kept this long unseen, and drawn once seen this often over this long. */
         const val HOLD_MS = 700L
         const val CONFIRM_HITS = 2
-        const val CONFIRM_MS = 200L
+        const val CONFIRM_MS = 100L
+        /** Lost this near and beside the car's lane, a vehicle has been passed. */
+        const val PASSED_WITHIN_M = 12f
         /** One found within this of where another was lost is the same vehicle. */
         const val SAME_Z = 0.2f
         const val SAME_X_M = 1.5f

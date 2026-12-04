@@ -85,6 +85,8 @@ object RoadWatch {
     private val _sketch = MutableStateFlow<RoadPicture?>(null)
     /** The road as the phone draws it, for the Drawn road tile; null while the phone doesn't watch. */
     val sketch: StateFlow<RoadPicture?> = _sketch
+    /** The same moved on between the phone's drawings, for the tile to draw at its own pace ([RoadMotion.at]). */
+    val motion = com.openauto.dash.roadwatch.RoadMotion()
     /** The phone is watching the road and sending what it sees. */
     val live: StateFlow<Boolean> = _live
 
@@ -145,6 +147,7 @@ object RoadWatch {
     /** The phone's drawing of the road; its scenes, which come with it, say when it stops. */
     fun feed(sketch: RoadSketch) {
         sketchAt = SystemClock.elapsedRealtime()
+        synchronized(motion) { motion.feed(sketch.picture, SystemClock.uptimeMillis()) }
         _sketch.value = sketch.picture
     }
 
