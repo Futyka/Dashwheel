@@ -42,6 +42,27 @@ class RoadPlacesTest {
     }
 
     @Test
+    fun nothingComesOnTheRightOfTheCarsLane() {
+        // A box nearing as fast as one that comes, 3.9 m on the right (it slid along a row of parked cars): at the kerb
+        // still, tail on, not coming down the car's own lane.
+        val right = drawn(3.9f, paceMps = 12f)!!
+        assertEquals(RoadPicture.LANE_M * 0.5f + RoadComposer.KERB_M, right.x, 0.01f)
+        assertFalse(right.oncoming)
+    }
+
+    @Test
+    fun aCarDrivingTheCarsWayOnATwoWayRoadIsInTheCarsLane() {
+        // The car ahead round a bend, keeping its distance, its bearing 4 m right of the road as mapped: in the car's
+        // lane, not at the kerb nor in a lane of its own on the right. Well left, it overtakes in the other way's lane.
+        // (The helper's box is a little wide for a tail: read a half further off and aside than given.)
+        assertEquals(0f, drawn(2.7f, paceMps = -10f, startM = 25f)!!.x, 0.01f)
+        assertEquals(0f, drawn(-1.3f, paceMps = -10f, startM = 25f)!!.x, 0.01f)
+        val overtaking = drawn(-3.6f, paceMps = -10f, startM = 25f)!!
+        assertEquals(-RoadPicture.LANE_M, overtaking.x, 0.01f)
+        assertFalse(overtaking.oncoming)
+    }
+
+    @Test
     fun aStreetSplitRoundAnIslandIsTwoWay() {
         val path = listOf(0f, 0f, 0f, 200f)
         fun beside(x: Float) = SideRoad(listOf(x, -10f, x, 80f), 4.5f)
