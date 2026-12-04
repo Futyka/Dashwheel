@@ -1,0 +1,31 @@
+name: Ainavi test APK
+on:
+  push:
+    branches: [feature/ainavi-h6]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ainavi-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    if: github.ref == 'refs/heads/feature/ainavi-h6'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+      - name: Check and build GitHub debug APK
+        run: ./gradlew :app:lintGithubDebug :app:testGithubDebugUnitTest :unitproto:test :app:assembleGithubDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dashwheel-ainavi-debug
+          path: app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: error
