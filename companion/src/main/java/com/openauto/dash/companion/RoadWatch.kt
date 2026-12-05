@@ -190,6 +190,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     /** Where the GPS last put the car, for the map under the 3D road, and the way it was last heading. */
     @Volatile private var fix: Location? = null
     @Volatile private var bearing: Float? = null
+    /** How far the gyroscope had turned ([PhoneHeading.radians]) when the GPS last gave [bearing]. */
+    @Volatile private var bearingTurn: Float? = null
     /** What the detector saw beside the vehicles in the last frame, and those things followed from frame to frame. */
     private val beside = ArrayList<Seen>()
     private val composer = com.openauto.dash.roadwatch.RoadComposer()
@@ -212,7 +214,10 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             speedKmh = if (location.hasSpeed()) location.speed * 3.6f else null
             speedAt = SystemClock.elapsedRealtime()
             // The heading only while the car moves: standing still, the GPS's is noise.
-            if (location.hasBearing() && location.speed > MOVING_MPS) bearing = location.bearing
+            if (location.hasBearing() && location.speed > MOVING_MPS) {
+                bearing = location.bearing
+                bearingTurn = PhoneHeading.radians
+            }
             fix = location
             recorder?.location(location)
         }
@@ -637,7 +642,9 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         if (age > (if (stood) STOOD_FIX_MS else FIX_FRESH_MS)) return null
         var lat = at.latitude
         var lon = at.longitude
-        val heading = bearing
+        // The 3D map turns as the phone does: the GPS's last heading, turned on by the gyroscope since; the compass before any.
+        val turn = PhoneHeading.radians?.let { r -> bearingTurn?.let { Math.toDegrees((r - it).toDouble()).toFloat() } } ?: 0f
+        val heading = bearing?.let { (it + turn + 360f) % 360f } ?: PhoneHeading.compassDeg
         if (heading != null && speedKmh != null) {
             val moved = speedKmh / 3.6 * (age.coerceAtMost(2_000L) / 1000.0)
             val rad = Math.toRadians(heading.toDouble())
