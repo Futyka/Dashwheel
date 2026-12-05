@@ -4,7 +4,7 @@
     <string name="road_experimental">Experimental</string>
     <string name="rec_title">Record the road</string>
     <string name="rec_detail">While Road watch runs, the last two minutes of the road are kept on this phone. A knock, a hard brake, a warning, the hazard lights or a tap keep a one-minute clip, with the time, the place and the car’s speed written into the picture.</string>
-    <string name="rec_legal">Allowed in most countries, restricted in a few (Austria, Portugal). Clips stay on this phone, nothing is sent anywhere, and no sound is recorded.</string>
+    <string name="rec_legal">Allowed in most countries, restricted in a few (Austria, Portugal). Clips stay on this phone, are sent nowhere unless you set up your own server below, and no sound is recorded.</string>
     <string name="rec_clips_title">Clips</string>
     <string name="rec_no_clips">No clips yet. One is kept when something happens, or when you tap Keep clip.</string>
     <string name="rec_keep">Keep clip</string>
@@ -27,4 +27,12 @@
     <string name="rec_fetch_title">Let my computer fetch clips</string>
     <string name="rec_fetch_detail">Over Tailscale only, for your own computer. Give it this address, which holds the key.</string>
     <string name="rec_fetch_no_tailscale">Turn on Tailscale on this phone to get the address.</string>
+    <string name="rec_upload_title">Send clips to my server</string>
+    <string name="rec_upload_detail">Each kept clip goes to your own WebDAV server (Nextcloud, a NAS, rclone) as soon as it is ready, over Wi-Fi or mobile data, about 40 MB a clip. It stays on this phone too.</string>
+    <string name="rec_upload_url">Server address (WebDAV folder)</string>
+    <string name="rec_upload_user">User name</string>
+    <string name="rec_upload_password">Password</string>
+    <string name="rec_upload_bad_url">Use https://, or http:// to a Tailscale name (….ts.net).</string>
+    <string name="rec_upload_failed">Last upload failed: %1$s. Tried again at the next clip.</string>
+    <string name="rec_uploaded">Uploaded</string>
 </resources>

@@ -63,7 +63,8 @@ import kotlin.math.max
  * locks the minute around it as a clip: one MP4 with the time, the place,
  * the car's own speed and its indicators written into the picture, and a
  * notes file beside it with the same data second by second. Clips stay on
- * the phone until shared or deleted; nothing is uploaded anywhere.
+ * the phone until shared or deleted; they are sent nowhere but to the
+ * driver's own server, and only once the driver set one up ([ClipUpload]).
  *
  * No sound is recorded: it isn't needed for what happened on the road, and
  * it would record the people in the car.
@@ -98,7 +99,9 @@ data class ClipInfo(
     val at: Long,
     val trigger: String,
     val durationMs: Long,
-    val bytes: Long
+    val bytes: Long,
+    /** On the driver's server ([ClipUpload]). */
+    val uploaded: Boolean = false
 ) {
     val video: File get() = File(dir, "clip.mp4")
     val notes: File get() = File(dir, "clip.json")
@@ -157,7 +160,8 @@ object RoadClips {
             at = notes?.optLong("at", video.lastModified()) ?: video.lastModified(),
             trigger = notes?.optString("trigger", "button") ?: "button",
             durationMs = notes?.optLong("durationMs") ?: 0L,
-            bytes = video.length()
+            bytes = video.length(),
+            uploaded = File(dir, ClipUpload.MARKER).exists()
         )
     }
 }
@@ -290,6 +294,8 @@ class RoadRecorder(context: Context) {
         sensors?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensors.registerListener(shock, it, SensorManager.SENSOR_DELAY_GAME) }
         sensors?.getDefaultSensor(Sensor.TYPE_GRAVITY)?.let { sensors.registerListener(shock, it, SensorManager.SENSOR_DELAY_UI) }
         runCatching { power?.addThermalStatusListener(heat) }
+        // Clips a last drive could not send (no signal at the time) go now.
+        ClipUpload.kick(app)
         handler.post {
             // After a stop whose work left the sampling running (see stop): one loop, not two.
             handler.removeCallbacks(sampleTick)
@@ -571,6 +577,7 @@ class RoadRecorder(context: Context) {
                 check(part.renameTo(video)) { "could not rename ${part.name}" }
                 trim()
                 RoadClips.refresh(app)
+                ClipUpload.kick(app)
             } catch (e: Exception) {
                 Log.w(TAG, "could not build the clip", e)
             } finally {

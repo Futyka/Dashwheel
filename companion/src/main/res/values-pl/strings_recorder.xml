@@ -3,7 +3,7 @@
     <string name="road_experimental">Eksperymentalne</string>
     <string name="rec_title">Nagrywaj drogę</string>
     <string name="rec_detail">Gdy Strażnik drogi działa, ostatnie dwie minuty drogi zostają w tym telefonie. Uderzenie, gwałtowne hamowanie, ostrzeżenie, światła awaryjne lub dotknięcie zachowują minutowy klip z godziną, miejscem i prędkością auta wpisanymi w obraz.</string>
-    <string name="rec_legal">Dozwolone w większości krajów, ograniczone w kilku (Austria, Portugalia). Klipy zostają w tym telefonie, nic nie jest nigdzie wysyłane i nie nagrywa się dźwięku.</string>
+    <string name="rec_legal">Dozwolone w większości krajów, ograniczone w kilku (Austria, Portugalia). Klipy zostają na tym telefonie, nie są nigdzie wysyłane, chyba że skonfigurujesz poniżej własny serwer, a dźwięk nie jest nagrywany.</string>
     <string name="rec_clips_title">Klipy</string>
     <string name="rec_no_clips">Brak klipów. Klip jest zachowywany, gdy coś się dzieje, albo gdy dotkniesz Zachowaj klip.</string>
     <string name="rec_keep">Zachowaj klip</string>
@@ -26,4 +26,12 @@
     <string name="rec_fetch_title">Mój komputer pobiera klipy</string>
     <string name="rec_fetch_detail">Tylko przez Tailscale, dla Twojego komputera. Podaj mu ten adres, zawiera klucz.</string>
     <string name="rec_fetch_no_tailscale">Włącz Tailscale na tym telefonie, aby dostać adres.</string>
+    <string name="rec_upload_title">Wysyłaj klipy na mój serwer</string>
+    <string name="rec_upload_detail">Każdy zachowany klip trafia na Twój własny serwer WebDAV (Nextcloud, NAS, rclone), gdy tylko jest gotowy, przez Wi-Fi lub dane komórkowe, około 40 MB na klip. Zostaje też na tym telefonie.</string>
+    <string name="rec_upload_url">Adres serwera (folder WebDAV)</string>
+    <string name="rec_upload_user">Nazwa użytkownika</string>
+    <string name="rec_upload_password">Hasło</string>
+    <string name="rec_upload_bad_url">Użyj https:// albo http:// do nazwy Tailscale (….ts.net).</string>
+    <string name="rec_upload_failed">Ostatnie wysyłanie nie powiodło się: %1$s. Ponowna próba przy następnym klipie.</string>
+    <string name="rec_uploaded">Wysłano</string>
 </resources>

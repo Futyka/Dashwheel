@@ -3,7 +3,7 @@
     <string name="road_experimental">Kísérleti</string>
     <string name="rec_title">Az út rögzítése</string>
     <string name="rec_detail">Amíg az Útfigyelő fut, az út utolsó két perce ezen a telefonon marad. Egy ütés, egy vészfékezés, egy figyelmeztetés, a vészvillogó vagy egy koppintás egyperces klipet őriz meg, a képbe írt idővel, hellyel és az autó sebességével.</string>
-    <string name="rec_legal">A legtöbb országban megengedett, néhányban korlátozott (Ausztria, Portugália). A klipek ezen a telefonon maradnak, semmi sem kerül elküldésre, és hang nem rögzül.</string>
+    <string name="rec_legal">A legtöbb országban engedélyezett, néhányban korlátozott (Ausztria, Portugália). A klipek ezen a telefonon maradnak, sehova nem kerülnek, hacsak lent be nem állítja saját szerverét, és hang nem kerül rögzítésre.</string>
     <string name="rec_clips_title">Klipek</string>
     <string name="rec_no_clips">Még nincs klip. Akkor marad meg egy, ha történik valami, vagy ha a Klip megtartása gombra koppint.</string>
     <string name="rec_keep">Klip megtartása</string>
@@ -26,4 +26,12 @@
     <string name="rec_fetch_title">A számítógépem letölti a klipeket</string>
     <string name="rec_fetch_detail">Csak Tailscale-en, a saját számítógépének. Adja meg neki ezt a címet, ez tartalmazza a kulcsot.</string>
     <string name="rec_fetch_no_tailscale">Kapcsolja be a Tailscale-t ezen a telefonon a címhez.</string>
+    <string name="rec_upload_title">Klipek küldése a saját szerveremre</string>
+    <string name="rec_upload_detail">Minden megtartott klip a saját WebDAV-szerverére kerül (Nextcloud, NAS, rclone), amint elkészül, Wi-Fin vagy mobiladaton, klipenként kb. 40 MB. A telefonon is megmarad.</string>
+    <string name="rec_upload_url">Szervercím (WebDAV-mappa)</string>
+    <string name="rec_upload_user">Felhasználónév</string>
+    <string name="rec_upload_password">Jelszó</string>
+    <string name="rec_upload_bad_url">Használjon https://-t, vagy http://-t egy Tailscale-névhez (….ts.net).</string>
+    <string name="rec_upload_failed">Az utolsó feltöltés nem sikerült: %1$s. Újrapróbálás a következő klipnél.</string>
+    <string name="rec_uploaded">Feltöltve</string>
 </resources>

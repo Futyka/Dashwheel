@@ -25,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +87,8 @@ internal fun RoadWatchCard(connected: Boolean) {
     val model by RoadModel.state.collectAsState()
     val recording by RoadClips.enabled.collectAsState()
     val fetching by ClipServer.on.collectAsState()
+    val upload by ClipUpload.server.collectAsState()
+    val uploadError by ClipUpload.error.collectAsState()
     // Road watch tried on a video file, at a desk: the same screen, the video in place of the camera.
     val pickVideo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) RoadWatchActivity.open(context, uri)
@@ -95,6 +99,7 @@ internal fun RoadWatchCard(connected: Boolean) {
         withContext(Dispatchers.IO) { RoadClips.load(context) }
         RoadModel.upgrade(context)
         ClipServer.load(context)
+        ClipUpload.load(context)
     }
     Panel {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -166,6 +171,35 @@ internal fun RoadWatchCard(connected: Boolean) {
                     }
                 }
             }
+
+            // Each kept clip sent to the driver's own WebDAV server, like a security camera ([ClipUpload]).
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.rec_upload_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.rec_upload_detail), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = upload.on, onCheckedChange = { ClipUpload.save(context, upload.copy(on = it)) })
+            }
+            if (upload.on) {
+                OutlinedTextField(
+                    value = upload.url, onValueChange = { ClipUpload.save(context, upload.copy(url = it)) },
+                    label = { Text(stringResource(R.string.rec_upload_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                if (upload.url.isNotBlank() && !ClipUpload.allowed(upload.url)) {
+                    Text(stringResource(R.string.rec_upload_bad_url), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Amber)
+                }
+                OutlinedTextField(
+                    value = upload.user, onValueChange = { ClipUpload.save(context, upload.copy(user = it)) },
+                    label = { Text(stringResource(R.string.rec_upload_user)) }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = upload.password, onValueChange = { ClipUpload.save(context, upload.copy(password = it)) },
+                    label = { Text(stringResource(R.string.rec_upload_password)) }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth()
+                )
+                uploadError?.let { Text(stringResource(R.string.rec_upload_failed, it), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Amber) }
+            }
         }
     }
 }
@@ -210,7 +244,8 @@ internal fun ClipsCard() {
                             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            stringResource(triggerLabel(clip.trigger)) + " · " + stringResource(R.string.rec_length, (clip.durationMs / 1000).toInt(), (clip.bytes / (1024 * 1024)).toInt()),
+                            stringResource(triggerLabel(clip.trigger)) + " · " + stringResource(R.string.rec_length, (clip.durationMs / 1000).toInt(), (clip.bytes / (1024 * 1024)).toInt()) +
+                                (if (clip.uploaded) " · " + stringResource(R.string.rec_uploaded) else ""),
                             style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted
                         )
                     }

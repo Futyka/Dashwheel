@@ -3,7 +3,7 @@
     <string name="road_experimental">Experimentell</string>
     <string name="rec_title">Straße aufzeichnen</string>
     <string name="rec_detail">Während der Straßenwächter läuft, bleiben die letzten zwei Minuten Straße auf diesem Handy. Ein Stoß, eine Vollbremsung, eine Warnung, die Warnblinker oder ein Tipp behalten einen Clip von einer Minute, mit Uhrzeit, Ort und der Geschwindigkeit des Autos im Bild.</string>
-    <string name="rec_legal">In den meisten Ländern erlaubt, in einigen eingeschränkt (Österreich, Portugal). Clips bleiben auf diesem Handy, nichts wird irgendwohin gesendet, und es wird kein Ton aufgenommen.</string>
+    <string name="rec_legal">In den meisten Ländern erlaubt, in einigen eingeschränkt (Österreich, Portugal). Clips bleiben auf diesem Telefon, werden nirgendwohin gesendet, außer Sie richten unten Ihren eigenen Server ein, und es wird kein Ton aufgenommen.</string>
     <string name="rec_clips_title">Clips</string>
     <string name="rec_no_clips">Noch keine Clips. Einer wird behalten, wenn etwas passiert oder wenn Sie auf Clip behalten tippen.</string>
     <string name="rec_keep">Clip behalten</string>
@@ -26,4 +26,12 @@
     <string name="rec_fetch_title">Mein Computer holt die Clips</string>
     <string name="rec_fetch_detail">Nur über Tailscale, für Ihren eigenen Computer. Geben Sie ihm diese Adresse, sie enthält den Schlüssel.</string>
     <string name="rec_fetch_no_tailscale">Schalten Sie Tailscale auf diesem Handy ein, um die Adresse zu erhalten.</string>
+    <string name="rec_upload_title">Clips an meinen Server senden</string>
+    <string name="rec_upload_detail">Jeder gesicherte Clip geht, sobald er fertig ist, an Ihren eigenen WebDAV-Server (Nextcloud, ein NAS, rclone), über WLAN oder mobile Daten, etwa 40 MB pro Clip. Er bleibt auch auf diesem Telefon.</string>
+    <string name="rec_upload_url">Serveradresse (WebDAV-Ordner)</string>
+    <string name="rec_upload_user">Benutzername</string>
+    <string name="rec_upload_password">Passwort</string>
+    <string name="rec_upload_bad_url">Verwenden Sie https:// oder http:// zu einem Tailscale-Namen (….ts.net).</string>
+    <string name="rec_upload_failed">Letzter Upload fehlgeschlagen: %1$s. Neuer Versuch beim nächsten Clip.</string>
+    <string name="rec_uploaded">Hochgeladen</string>
 </resources>

@@ -3,7 +3,7 @@
     <string name="road_experimental">Eksperimentinė</string>
     <string name="rec_title">Įrašyti kelią</string>
     <string name="rec_detail">Kol veikia Kelio sargas, paskutinės dvi kelio minutės lieka šiame telefone. Smūgis, staigus stabdymas, įspėjimas, avariniai žibintai ar bakstelėjimas išsaugo minutės klipą su laiku, vieta ir automobilio greičiu, įrašytais į vaizdą.</string>
-    <string name="rec_legal">Leidžiama daugumoje šalių, ribojama keliose (Austrija, Portugalija). Klipai lieka šiame telefone, niekas niekur nesiunčiama, garsas neįrašomas.</string>
+    <string name="rec_legal">Leidžiama daugumoje šalių, ribojama keliose (Austrija, Portugalija). Klipai lieka šiame telefone, niekur nesiunčiami, nebent žemiau nustatysite savo serverį, o garsas neįrašomas.</string>
     <string name="rec_clips_title">Klipai</string>
     <string name="rec_no_clips">Klipų dar nėra. Klipas išsaugomas, kai kas nors nutinka, arba paspaudus Išsaugoti klipą.</string>
     <string name="rec_keep">Išsaugoti klipą</string>
@@ -26,4 +26,12 @@
     <string name="rec_fetch_title">Mano kompiuteris parsisiunčia klipus</string>
     <string name="rec_fetch_detail">Tik per Tailscale, jūsų kompiuteriui. Duokite jam šį adresą, jame yra raktas.</string>
     <string name="rec_fetch_no_tailscale">Įjunkite Tailscale šiame telefone, kad gautumėte adresą.</string>
+    <string name="rec_upload_title">Siųsti klipus į mano serverį</string>
+    <string name="rec_upload_detail">Kiekvienas išsaugotas klipas, vos paruoštas, siunčiamas į jūsų WebDAV serverį (Nextcloud, NAS, rclone) per Wi-Fi arba mobiliuosius duomenis, apie 40 MB klipui. Jis lieka ir šiame telefone.</string>
+    <string name="rec_upload_url">Serverio adresas (WebDAV aplankas)</string>
+    <string name="rec_upload_user">Naudotojo vardas</string>
+    <string name="rec_upload_password">Slaptažodis</string>
+    <string name="rec_upload_bad_url">Naudokite https:// arba http:// į Tailscale vardą (….ts.net).</string>
+    <string name="rec_upload_failed">Paskutinis siuntimas nepavyko: %1$s. Bus bandoma su kitu klipu.</string>
+    <string name="rec_uploaded">Išsiųsta</string>
 </resources>

@@ -3,7 +3,7 @@
     <string name="road_experimental">Experimenteel</string>
     <string name="rec_title">De weg opnemen</string>
     <string name="rec_detail">Terwijl Wegwachter draait, blijven de laatste twee minuten weg op deze telefoon. Een klap, hard remmen, een waarschuwing, de alarmlichten of een tik bewaren een clip van een minuut, met de tijd, de plaats en de snelheid van de auto in het beeld.</string>
-    <string name="rec_legal">Toegestaan in de meeste landen, beperkt in enkele (Oostenrijk, Portugal). Clips blijven op deze telefoon, er wordt niets verstuurd en er wordt geen geluid opgenomen.</string>
+    <string name="rec_legal">Toegestaan in de meeste landen, beperkt in enkele (Oostenrijk, Portugal). Clips blijven op deze telefoon, worden nergens heen gestuurd tenzij u hieronder uw eigen server instelt, en er wordt geen geluid opgenomen.</string>
     <string name="rec_clips_title">Clips</string>
     <string name="rec_no_clips">Nog geen clips. Er wordt er een bewaard als er iets gebeurt, of als je op Clip bewaren tikt.</string>
     <string name="rec_keep">Clip bewaren</string>
@@ -26,4 +26,12 @@
     <string name="rec_fetch_title">Mijn computer haalt de clips op</string>
     <string name="rec_fetch_detail">Alleen via Tailscale, voor je eigen computer. Geef hem dit adres, met de sleutel erin.</string>
     <string name="rec_fetch_no_tailscale">Zet Tailscale aan op deze telefoon om het adres te krijgen.</string>
+    <string name="rec_upload_title">Clips naar mijn server sturen</string>
+    <string name="rec_upload_detail">Elke bewaarde clip gaat naar uw eigen WebDAV-server (Nextcloud, een NAS, rclone) zodra hij klaar is, via wifi of mobiele data, ongeveer 40 MB per clip. Hij blijft ook op deze telefoon.</string>
+    <string name="rec_upload_url">Serveradres (WebDAV-map)</string>
+    <string name="rec_upload_user">Gebruikersnaam</string>
+    <string name="rec_upload_password">Wachtwoord</string>
+    <string name="rec_upload_bad_url">Gebruik https://, of http:// naar een Tailscale-naam (….ts.net).</string>
+    <string name="rec_upload_failed">Laatste upload mislukt: %1$s. Nieuwe poging bij de volgende clip.</string>
+    <string name="rec_uploaded">Geüpload</string>
 </resources>

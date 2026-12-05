@@ -3,7 +3,7 @@
     <string name="road_experimental">Expérimental</string>
     <string name="rec_title">Enregistrer la route</string>
     <string name="rec_detail">Pendant que Vigie route tourne, les deux dernières minutes de route sont gardées sur ce téléphone. Un choc, un freinage brusque, une alerte, les feux de détresse ou un appui gardent un clip d’une minute, avec l’heure, le lieu et la vitesse de la voiture inscrits dans l’image.</string>
-    <string name="rec_legal">Autorisé dans la plupart des pays, restreint dans quelques-uns (Autriche, Portugal). Les clips restent sur ce téléphone, rien n’est envoyé nulle part, et aucun son n’est enregistré.</string>
+    <string name="rec_legal">Autorisé dans la plupart des pays, restreint dans quelques-uns (Autriche, Portugal). Les clips restent sur ce téléphone, ne sont envoyés nulle part sauf si vous configurez votre propre serveur ci-dessous, et aucun son n’est enregistré.</string>
     <string name="rec_clips_title">Clips</string>
     <string name="rec_no_clips">Pas encore de clip. Un clip est gardé quand quelque chose arrive, ou quand vous appuyez sur Garder un clip.</string>
     <string name="rec_keep">Garder un clip</string>
@@ -26,4 +26,12 @@
     <string name="rec_fetch_title">Mon ordinateur récupère les clips</string>
     <string name="rec_fetch_detail">Par Tailscale uniquement, pour votre propre ordinateur. Donnez-lui cette adresse, qui contient la clé.</string>
     <string name="rec_fetch_no_tailscale">Activez Tailscale sur ce téléphone pour obtenir l’adresse.</string>
+    <string name="rec_upload_title">Envoyer les clips à mon serveur</string>
+    <string name="rec_upload_detail">Chaque clip gardé part vers votre propre serveur WebDAV (Nextcloud, un NAS, rclone) dès qu’il est prêt, en Wi-Fi ou en données mobiles, environ 40 Mo par clip. Il reste aussi sur ce téléphone.</string>
+    <string name="rec_upload_url">Adresse du serveur (dossier WebDAV)</string>
+    <string name="rec_upload_user">Nom d’utilisateur</string>
+    <string name="rec_upload_password">Mot de passe</string>
+    <string name="rec_upload_bad_url">Utilisez https://, ou http:// vers un nom Tailscale (….ts.net).</string>
+    <string name="rec_upload_failed">Dernier envoi échoué : %1$s. Nouvel essai au prochain clip.</string>
+    <string name="rec_uploaded">Envoyé</string>
 </resources>

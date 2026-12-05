@@ -3,7 +3,7 @@
     <string name="road_experimental">Deneysel</string>
     <string name="rec_title">Yolu kaydet</string>
     <string name="rec_detail">Yol izleme çalışırken yolun son iki dakikası bu telefonda tutulur. Bir darbe, sert fren, bir uyarı, dörtlüler ya da bir dokunuş; saat, yer ve aracın hızı görüntüye yazılmış bir dakikalık bir klip saklar.</string>
-    <string name="rec_legal">Çoğu ülkede serbest, birkaçında kısıtlı (Avusturya, Portekiz). Klipler bu telefonda kalır, hiçbir yere gönderilmez ve ses kaydedilmez.</string>
+    <string name="rec_legal">Çoğu ülkede izinli, birkaçında kısıtlı (Avusturya, Portekiz). Klipler bu telefonda kalır, aşağıda kendi sunucunuzu kurmadıkça hiçbir yere gönderilmez ve ses kaydedilmez.</string>
     <string name="rec_clips_title">Klipler</string>
     <string name="rec_no_clips">Henüz klip yok. Bir şey olduğunda ya da Klibi sakla\'ya dokunduğunuzda bir klip saklanır.</string>
     <string name="rec_keep">Klibi sakla</string>
@@ -26,4 +26,12 @@
     <string name="rec_fetch_title">Bilgisayarım klipleri alsın</string>
     <string name="rec_fetch_detail">Yalnızca Tailscale üzerinden, kendi bilgisayarınız için. Ona anahtarı içeren bu adresi verin.</string>
     <string name="rec_fetch_no_tailscale">Adresi almak için bu telefonda Tailscale\'i açın.</string>
+    <string name="rec_upload_title">Klipleri sunucuma gönder</string>
+    <string name="rec_upload_detail">Kaydedilen her klip hazır olur olmaz kendi WebDAV sunucunuza (Nextcloud, NAS, rclone) gider, Wi-Fi veya mobil veriyle, klip başına yaklaşık 40 MB. Bu telefonda da kalır.</string>
+    <string name="rec_upload_url">Sunucu adresi (WebDAV klasörü)</string>
+    <string name="rec_upload_user">Kullanıcı adı</string>
+    <string name="rec_upload_password">Parola</string>
+    <string name="rec_upload_bad_url">https:// kullanın veya bir Tailscale adına http:// (….ts.net).</string>
+    <string name="rec_upload_failed">Son yükleme başarısız: %1$s. Bir sonraki klipte yeniden denenecek.</string>
+    <string name="rec_uploaded">Yüklendi</string>
 </resources>
