@@ -10,6 +10,6 @@
     <string name="unit_reglink_quickboot_detail">В заводских настройках магнитолы. Тогда она загружается обычно, а не убивает приложения перед быстрым сном.</string>
     <string name="unit_reglink_whitelist_title">Внести Dashwheel в белый список</string>
     <string name="unit_reglink_whitelist_detail">Прошивка хранит три списка приложений, которым можно запускаться, работать в фоне и переживать сон. Dashwheel добавляет себя в них с root.</string>
-    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_family_ainavi">Choiceway (Ainavi H6)</string>
     <string name="unit_save_failed">Не удалось сохранить выбор головного устройства. Повторите попытку.</string>
 </resources>
