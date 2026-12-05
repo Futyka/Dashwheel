@@ -332,19 +332,31 @@ object CarCare {
      * time; nothing on a unit that doesn't report the lights.
      */
     private suspend fun watchLightsLeftOn() {
-        combine(Vehicle.bus.value(K.HEADLIGHTS), Vehicle.bus.value(K.DOORS), Vehicle.bus.value(K.ENGINE_RUNNING), ::lightsLeftOn)
+        var said = false
+        combine(
+            Vehicle.bus.value(K.HEADLIGHTS), Vehicle.bus.value(K.DOORS), Vehicle.bus.value(K.ENGINE_RUNNING), Vehicle.bus.value(K.BATTERY_VOLTS)
+        ) { lights, doors, running, volts ->
+            lightsLeftOn(lights, doors, running, volts) to (doors?.let { it.frontLeft || it.frontRight } == true)
+        }
             .distinctUntilChanged()
-            .collect { left ->
-                if (!left || DemoMode.isOn) return@collect
+            .collect { (left, frontOpen) ->
+                // Once per door opening: a flickering light or door signal must not repeat it.
+                if (!frontOpen) said = false
+                if (!left || said || DemoMode.isOn) return@collect
+                said = true
                 val context = appContext ?: return@collect
                 Toast.makeText(context, AppLanguage.wrap(context).getString(R.string.car_say_lights_on), Toast.LENGTH_LONG).show()
                 say(SpokenLine(R.string.car_say_lights_on, emptyList()))
             }
     }
 
-    /** Lights on, a front door open, and the engine not known to run. */
-    internal fun lightsLeftOn(lights: Boolean?, doors: McuReader.DoorState?, running: Boolean?): Boolean =
-        lights == true && running != true && doors != null && (doors.frontLeft || doors.frontRight)
+    /**
+     * Lights on, a front door open, and the engine not known to run: neither reported running nor the
+     * alternator charging (a unit without revs reports no engine state at all).
+     */
+    internal fun lightsLeftOn(lights: Boolean?, doors: McuReader.DoorState?, running: Boolean?, volts: Double? = null): Boolean =
+        lights == true && running != true && (volts ?: 0.0) < LiveWatch.CHARGE_CLEAR_V &&
+            doors != null && (doors.frontLeft || doors.frontRight)
 
     /** How often driving time is counted without the adapter's readings. */
     private const val REST_TICK_MS = 1_000L

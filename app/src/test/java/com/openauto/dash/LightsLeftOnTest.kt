@@ -20,4 +20,9 @@ class LightsLeftOnTest {
         assertFalse(CarCare.lightsLeftOn(true, McuReader.DoorState(rearLeft = true, tailgate = true), false))
         assertFalse(CarCare.lightsLeftOn(true, null, false))
     }
+
+    @Test fun chargingBatteryMeansTheEngineRunsWhenTheUnitHasNoEngineState() {
+        assertFalse(CarCare.lightsLeftOn(true, driver, null, 14.0))
+        assertTrue(CarCare.lightsLeftOn(true, driver, null, 12.4))
+    }
 }
