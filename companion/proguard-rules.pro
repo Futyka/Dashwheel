@@ -10,8 +10,8 @@
 # Android 11; issue #156).
 -keepclassmembers class * implements android.location.LocationListener { public <methods>; }
 
-# MapLibre (Road watch's 3D map, RoadMap3D): its native bridge, and the GeoJSON, Turf and Gson classes
-# left out of the build (as on the head unit) that only map features this app does not use refer to.
+# MapLibre (Road watch's 3D map, RoadMap3D): its native library finds its own, GeoJSON's and Gson's classes
+# by name when it loads, so none of them may be renamed or removed.
 -keep class org.maplibre.** { *; }
 -dontwarn org.maplibre.**
--dontwarn com.google.gson.**
+-keep class com.google.gson.** { *; }
