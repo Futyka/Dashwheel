@@ -10,6 +10,6 @@
     <string name="unit_reglink_quickboot_detail">W ustawieniach fabrycznych radia. Uruchamia się wtedy normalnie zamiast zabijać aplikacje przed szybkim uśpieniem.</string>
     <string name="unit_reglink_whitelist_title">Dodaj Dashwheel do białej listy</string>
     <string name="unit_reglink_whitelist_detail">Firmware prowadzi trzy listy aplikacji, które mogą się uruchamiać, działać w tle i przetrwać uśpienie. Dashwheel dopisuje się do nich z rootem.</string>
-    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_family_ainavi">Choiceway (Ainavi H6)</string>
     <string name="unit_save_failed">Nie udało się zapisać wyboru jednostki. Spróbuj ponownie.</string>
 </resources>
