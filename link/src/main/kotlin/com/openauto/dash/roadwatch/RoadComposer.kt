@@ -140,6 +140,11 @@ class RoadComposer {
         b !== box && b.bottom > box.bottom && b.right > box.left && b.left < box.right && b.bottom > box.top + box.height * 0.3f && b.top < box.bottom
     }
 
+    /** Whether a vehicle nearer the car ([before]) stands in front of a quarter or more of [box]'s width. */
+    private fun covered(box: Box, before: List<Box>): Boolean = before.any { b ->
+        b !== box && b.bottom > box.bottom && b.top < box.bottom && minOf(b.right, box.right) - maxOf(b.left, box.left) > box.width * 0.25f
+    }
+
     fun reset() {
         things.reset()
         steady.reset()
@@ -291,7 +296,9 @@ class RoadComposer {
                 // Aside by its bearing, it is that much further aside too: a bus side-on across a car park is not in the car's lane.
                 val aside = if (lined == null) side * wider else side
                 // Off the road, in a car park, nothing is traffic: none comes, none is the vehicle ahead.
-                val isCut = boxes[p.id]?.let { DrawnRoad.cut(it.box, across) } == true
+                // Nor is the pace told of one a nearer vehicle stands well in front of: what shows of it grows as the nearer
+                // one moves off it, not as it nears (the further of two cars parked on a pavement "drove", in the car's lane).
+                val isCut = boxes[p.id]?.let { DrawnRoad.cut(it.box, across) || covered(it.box, nearer) } == true
                 // How its picture has grown: over half a second far off, where a fifth of one shows too little.
                 val grown = if (grey == null || isCut || p.aheadM > GROWTH_WITHIN_M) null
                 else boxes[p.id]?.takeIf { it.fresh }?.let { growth.update(p.id, it.box, now, if (p.aheadM < GROWTH_NEAR_M) 200L else 500L, greyW, greyH, grey) }
