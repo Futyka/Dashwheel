@@ -516,6 +516,11 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             // taken for a parked one.
             val ownMps = (speed ?: 0f) / 3.6f * if (desk) 0.5f else 1f
             place = carried(speed, now)
+            // The 3D map's buildings: now and then, by day and on the move, the street ahead for the car's Gemini to describe.
+            place?.let { p ->
+                if (!desk && !dark && RoadTelemetry.experimental.value && (speed ?: 0f) >= LOOK_KMH && StreetLooks.also { it.load(app) }.due(p, now))
+                    StreetLooks.ask(app, buffer, w, h, rowStride, rotation, p)
+            }
             val mapNow = mapAround(speed, now)
             val around = mapNow?.let { map ->
                 val half = Math.tan(Math.toRadians(hfov / 2.0)).toFloat()
@@ -732,6 +737,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val OFF_ROAD_KMH = 20f
         const val OFF_ROAD_AFTER_MS = 2_000L
         const val MOVING_MPS = 2f
+        /** The street ahead is described only this fast: in a queue the picture is a lorry's back. */
+        private const val LOOK_KMH = 15f
         /**
          * The drawing goes to the car this often: every frame the phone reads (10 to 16 a second). At 5 a second the car's
          * drawing came in steps and up to 0.2 s late; the car moves it on between them ([com.openauto.dash.roadwatch.RoadMotion]).

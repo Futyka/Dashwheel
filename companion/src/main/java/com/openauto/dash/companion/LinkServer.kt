@@ -471,7 +471,7 @@ object LinkServer {
             }
             is PointerAccess -> CarTouchpad.answered(message)
             is RescueResult -> CarRescue.answered(message)
-            is PhotoAnswer -> PhotoQuestions.answered(message)
+            is PhotoAnswer -> if (message.kind == com.openauto.dash.link.PhotoQuestion.BUILDINGS) StreetLooks.answered(message) else PhotoQuestions.answered(message)
             ObdOpen -> ObdRelay.open(context)
             ObdClose -> ObdRelay.close()
             is ObdTx -> ObdRelay.write(message.data)

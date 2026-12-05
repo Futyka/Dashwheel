@@ -18,6 +18,8 @@ data class PhotoQuestion(val id: Long, val kind: String, val jpeg: String) : Lin
     companion object {
         const val LIGHT = "light"
         const val BOOKLET = "booklet"
+        /** Road watch's street ahead, while driving: what its buildings look like, for the 3D map ([BuildingLook]). */
+        const val BUILDINGS = "buildings"
 
         /** The photo's bytes at most, before base64: well inside a frame once a third bigger. */
         const val MAX_BYTES = 300 * 1024
@@ -42,12 +44,25 @@ data class PhotoAnswer(
     val text: String = "",
     val steps: List<String> = emptyList(),
     val services: List<ServiceEntry> = emptyList(),
+    val buildings: List<BuildingLook> = emptyList(),
     val error: String = ""
 ) : LinkMessage {
     companion object {
         const val SEVERITY_OK = "ok"
         const val SEVERITY_SOON = "soon"
         const val SEVERITY_STOP = "stop"
+    }
+}
+
+/**
+ * The buildings along one [side] of the street ahead ([SIDE_LEFT], [SIDE_RIGHT]), as Gemini saw them: the colour of
+ * their walls and of their roofs (#RRGGBB) and how many floors they have.
+ */
+@Serializable
+data class BuildingLook(val side: String, val facade: String, val roof: String, val floors: Int) {
+    companion object {
+        const val SIDE_LEFT = "left"
+        const val SIDE_RIGHT = "right"
     }
 }
 

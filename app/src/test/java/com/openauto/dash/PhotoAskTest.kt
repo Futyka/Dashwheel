@@ -16,6 +16,17 @@ class PhotoAskTest {
     private val today = LocalDate.of(2026, 10, 20)
 
     @Test
+    fun aStreetsBuildingsKeepOnlyWhatMakesSense() {
+        val looks = PhotoPrompt.parseBuildings(
+            """{"left":{"facade":"#e8dcc4","roof":"brown","floors":4},"right":{"facade":"#AABBCC","roof":"#112233","floors":0}}"""
+        )!!
+        // The right side's floors make no sense: left out. A roof that is no colour takes the walls'.
+        assertEquals(listOf(com.openauto.dash.link.BuildingLook("left", "#E8DCC4", "#E8DCC4", 4)), looks)
+        assertEquals(emptyList<Any>(), PhotoPrompt.parseBuildings("{}"))
+        assertNull(PhotoPrompt.parseBuildings("no json"))
+    }
+
+    @Test
     fun aLightIsReadWithItsSeverityAndSteps() {
         val text = """```json
             {"title":"Glow plug light flashing","severity":"SOON","meaning":"The engine computer found a fault.","steps":["Check the code"," ",""]}

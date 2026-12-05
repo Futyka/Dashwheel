@@ -1,6 +1,7 @@
 package com.openauto.dash
 
 import android.content.Context
+import com.openauto.dash.link.BuildingLook
 import com.openauto.dash.link.LinkMessage
 import com.openauto.dash.link.PhotoAnswer
 import com.openauto.dash.link.PhotoQuestion
@@ -108,6 +109,40 @@ internal object PhotoPrompt {
         }
     }
 
+    fun buildingsSchema(): JSONObject {
+        fun side() = JSONObject().put("type", "OBJECT").put(
+            "properties",
+            JSONObject()
+                .put("facade", JSONObject().put("type", "STRING"))
+                .put("roof", JSONObject().put("type", "STRING"))
+                .put("floors", JSONObject().put("type", "INTEGER"))
+        ).put("required", JSONArray(listOf("facade", "roof", "floors")))
+        return JSONObject().put("type", "OBJECT")
+            .put("properties", JSONObject().put(BuildingLook.SIDE_LEFT, side()).put(BuildingLook.SIDE_RIGHT, side()))
+    }
+
+    fun buildings(): String = buildString {
+        appendLine("This photo was taken through a car's windscreen, looking ahead along the street.")
+        appendLine("For the buildings along the left side of the street, and those along the right side, give:")
+        appendLine("- facade: the main colour of their walls, as #RRGGBB, as it would look in daylight (not the shadow's).")
+        appendLine("- roof: the colour of their roofs as #RRGGBB; a flat roof you cannot see: a slightly darker shade of the walls.")
+        appendLine("- floors: the usual number of floors, ground floor included.")
+        append("Leave a side out when it has no buildings (fields, trees, a wall, a car park), or when you cannot make them out.")
+    }
+
+    /** The street's two sides, colours and floors that make sense only; null when unusable. */
+    fun parseBuildings(text: String): List<BuildingLook>? {
+        val json = jsonIn(text) ?: return null
+        val colour = Regex("#[0-9A-Fa-f]{6}")
+        return listOf(BuildingLook.SIDE_LEFT, BuildingLook.SIDE_RIGHT).mapNotNull { side ->
+            val o = json.optJSONObject(side) ?: return@mapNotNull null
+            val facade = o.optString("facade").trim().takeIf { colour.matches(it) } ?: return@mapNotNull null
+            val roof = o.optString("roof").trim().takeIf { colour.matches(it) } ?: facade
+            val floors = o.optInt("floors", 0).takeIf { it in 1..60 } ?: return@mapNotNull null
+            BuildingLook(side, facade.uppercase(), roof.uppercase(), floors)
+        }
+    }
+
     private fun jsonIn(text: String): JSONObject? {
         val start = text.indexOf('{')
         val end = text.lastIndexOf('}')
@@ -165,6 +200,12 @@ internal object PhotoAsk {
             ?: return failed(res.getString(R.string.photo_error_picture))
         val config = AiSettings.load(app)
         if (!config.textReady) return failed(res.getString(R.string.ai_note_no_key))
+        if (q.kind == PhotoQuestion.BUILDINGS) {
+            val reply = AiClient.generate(config, PhotoPrompt.buildings(), PhotoPrompt.buildingsSchema(), budgetMs = BUDGET_MS, audio = jpeg, audioMime = "image/jpeg")
+                .getOrElse { return failed(AiMechanic.describe(app, it)) }
+            val looks = PhotoPrompt.parseBuildings(reply.text) ?: return failed(res.getString(R.string.ai_error_unreadable))
+            return PhotoAnswer(q.id, q.kind, ok = true, buildings = looks)
+        }
         val car = CarProfileStore.current.promptDescription()
         val light = q.kind != PhotoQuestion.BOOKLET
         val prompt = if (light) PhotoPrompt.light(car, config.language) else PhotoPrompt.booklet(car)
