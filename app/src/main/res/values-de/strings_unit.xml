@@ -10,6 +10,6 @@
     <string name="unit_reglink_quickboot_detail">In den Werkseinstellungen des Radios. Es startet dann normal, statt vor seinem Schnellschlaf Apps zu beenden.</string>
     <string name="unit_reglink_whitelist_title">Dashwheel auf dem Radio freigeben</string>
     <string name="unit_reglink_whitelist_detail">Die Firmware führt drei Listen von Apps, die starten, im Hintergrund laufen und den Schlaf überstehen dürfen. Dashwheel trägt sich mit Root dort ein.</string>
-    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_family_ainavi">Choiceway (Ainavi H6)</string>
     <string name="unit_save_failed">Auswahl des Autoradios konnte nicht gespeichert werden. Bitte erneut versuchen.</string>
 </resources>
