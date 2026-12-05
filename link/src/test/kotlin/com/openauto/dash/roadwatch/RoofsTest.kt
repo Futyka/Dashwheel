@@ -60,3 +60,20 @@ class BuildingAtTest {
         assertEquals(2.3522, lon, 1e-5)
     }
 }
+
+/** What a street's description rebuilds, and what it leaves as the map has it (rebuilt). */
+class RebuiltTest {
+    private val style = BuildingStyle(0x8A3B2E, 0x4A4E55, 3, BuildingStyle.MANSARD, BuildingStyle.BRICK)
+
+    @Test
+    fun aHouseIsRebuiltAShedIsNot() {
+        val house = Block(listOf(0f, 10f, 12f, 10f, 12f, 19f, 0f, 19f), 6f)
+        assertEquals(style, rebuilt(house, style).style)
+        assertEquals(style.heightM, rebuilt(house, style).height, 0f)
+        val shed = Block(listOf(0f, 10f, 4f, 10f, 4f, 14f, 0f, 14f), 3f)
+        assertEquals(shed, rebuilt(shed, style))
+        // Long but narrow: an outbuilding along a yard, not a tower.
+        val narrow = Block(listOf(0f, 10f, 3f, 10f, 3f, 30f, 0f, 30f), 4f)
+        assertEquals(narrow, rebuilt(narrow, style))
+    }
+}

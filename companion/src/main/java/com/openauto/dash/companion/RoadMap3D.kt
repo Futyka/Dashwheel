@@ -20,7 +20,9 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.openauto.dash.roadwatch.Block
 import com.openauto.dash.roadwatch.MapCamera
+import com.openauto.dash.roadwatch.rebuilt
 import org.maplibre.android.MapLibre
 import org.maplibre.android.WellKnownTileServer
 import org.maplibre.android.camera.CameraPosition
@@ -204,7 +206,19 @@ private fun refreshBuildings(style: Style, dark: Boolean): Int =
             // A building cut by two tiles comes twice: once is enough.
             if (!seen.add(geometry.toJson().hashCode().toString())) return@mapNotNull null
             fun num(vararg keys: String) = keys.firstNotNullOfOrNull { k -> f.getNumberProperty(k)?.toDouble() }
-            val look = StreetLooks.near(first.latitude(), first.longitude())
+            // The street's look on its buildings only, as the road's painter has it ([rebuilt]): a shed keeps the map's.
+            val look = StreetLooks.near(first.latitude(), first.longitude())?.takeIf { l ->
+                val outer = when (geometry) {
+                    is Polygon -> geometry.coordinates().firstOrNull()
+                    is MultiPolygon -> geometry.coordinates().firstOrNull()?.firstOrNull()
+                    else -> null
+                }.orEmpty()
+                val k = 111_320.0
+                val ring = outer.flatMap { p ->
+                    listOf(((p.longitude() - first.longitude()) * k * kotlin.math.cos(Math.toRadians(first.latitude()))).toFloat(), ((p.latitude() - first.latitude()) * k).toFloat())
+                }
+                StreetLooks.styleOf(l)?.let { st -> rebuilt(Block(ring, 0f), st).style } != null
+            }
             val base = num("render_min_height", "min_height") ?: 0.0
             // As tall as the road's painter draws it over the map ([BuildingStyle.heightM]).
             val height = look?.let { StreetLooks.styleOf(it) }?.let { base + it.heightM } ?: num("render_height", "height") ?: DEFAULT_HEIGHT_M

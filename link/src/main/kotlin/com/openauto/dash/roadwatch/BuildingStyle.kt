@@ -44,6 +44,28 @@ data class BuildingStyle(
 }
 
 /**
+ * [b] rebuilt as its street was described ([style]); itself when too small or too narrow to be one of the street's
+ * buildings (a shed, a garage, a kiosk): those keep the map's look. Given a street's floors and a mansard, a 3 m wide
+ * outbuilding seen end-on stood as a thin tower over the road.
+ */
+fun rebuilt(b: Block, style: BuildingStyle): Block {
+    val n = b.ring.size / 2
+    if (n < 3) return b
+    val xs = FloatArray(n) { b.ring[it * 2] }
+    val zs = FloatArray(n) { b.ring[it * 2 + 1] }
+    var area = 0f
+    for (i in 0 until n) {
+        val j = (i + 1) % n
+        area += xs[i] * zs[j] - xs[j] * zs[i]
+    }
+    if (abs(area) / 2 < MIN_AREA_M2 || Roofs.width(xs, zs) < MIN_WIDTH_M) return b
+    return b.copy(height = style.heightM, look = 0, photo = -1, style = style)
+}
+
+private const val MIN_AREA_M2 = 40f
+private const val MIN_WIDTH_M = 5f
+
+/**
  * A roof's faces over a building's outline, in the painter's space: each face its corners as x, y, z triples (y up).
  * A pitched roof's ridge runs along the outline's longest wall, through its middle: a gable ends it at the outline's
  * ends (its end faces stand upright, over the end walls), a hip short of them. Right for the oblong outlines most
@@ -57,6 +79,28 @@ object Roofs {
     private const val MANSARD_RISE_M = 2.6f
     private const val MANSARD_IN_M = 1.2f
 
+    /** How wide the outline [xs], [zs] is across its longest wall. */
+    fun width(xs: FloatArray, zs: FloatArray): Float {
+        val (u, v) = axes(xs, zs)
+        var lo = Float.MAX_VALUE
+        var hi = -Float.MAX_VALUE
+        for (i in xs.indices) { val d = xs[i] * v.first + zs[i] * v.second; lo = min(lo, d); hi = max(hi, d) }
+        return if (u.first.isNaN()) 0f else hi - lo
+    }
+
+    /** The way of the outline's longest wall, and across it. */
+    private fun axes(xs: FloatArray, zs: FloatArray): Pair<Pair<Float, Float>, Pair<Float, Float>> {
+        val n = xs.size
+        var best = -1f
+        var ux = 1f; var uz = 0f
+        for (i in 0 until n) {
+            val j = (i + 1) % n
+            val len = hypot(xs[j] - xs[i], zs[j] - zs[i])
+            if (len > best) { best = len; ux = (xs[j] - xs[i]) / len; uz = (zs[j] - zs[i]) / len }
+        }
+        return (ux to uz) to (-uz to ux)
+    }
+
     /** The faces of a [shape] roof on the outline [xs], [zs] (corners in order) whose walls stop at [top]. */
     fun faces(xs: FloatArray, zs: FloatArray, top: Float, shape: String): List<FloatArray> {
         val n = xs.size
@@ -65,14 +109,9 @@ object Roofs {
             for (i in ax.indices) { f[i * 3] = ax[i]; f[i * 3 + 1] = y; f[i * 3 + 2] = az[i] }
         })
         // The longest wall's way, and across it.
-        var best = -1f
-        var ux = 1f; var uz = 0f
-        for (i in 0 until n) {
-            val j = (i + 1) % n
-            val len = hypot(xs[j] - xs[i], zs[j] - zs[i])
-            if (len > best) { best = len; ux = (xs[j] - xs[i]) / len; uz = (zs[j] - zs[i]) / len }
-        }
-        val vx = -uz; val vz = ux
+        val (u, v) = axes(xs, zs)
+        val (ux, uz) = u
+        val (vx, vz) = v
         var u0 = Float.MAX_VALUE; var u1 = -Float.MAX_VALUE; var v0 = Float.MAX_VALUE; var v1 = -Float.MAX_VALUE
         for (i in 0 until n) {
             val u = xs[i] * ux + zs[i] * uz

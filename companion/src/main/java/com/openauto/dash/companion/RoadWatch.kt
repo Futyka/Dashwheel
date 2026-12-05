@@ -530,7 +530,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                 map.copy(buildings = map.buildings.map { b ->
                     // Rebuilt as Gemini described its street: no camera colour nor photo of it then.
                     val style = if (b.id == 0L) null else StreetLooks.styleFor(b.id)
-                    if (style != null) return@map b.copy(height = style.heightM, look = 0, photo = -1, style = style)
+                    if (style != null) com.openauto.dash.roadwatch.rebuilt(b, style).takeIf { it.style != null }?.let { return@map it }
                     if (clear && b.id != 0L) WallPhoto.best(b, view)?.let { p ->
                         // Wider than the one held, and no vehicle before the wall.
                         if (BuildingWalls.wanted(b.id, p.width) && found.orEmpty().none { it.box.right > p.left && it.box.left < p.right && it.box.bottom > p.top && it.box.top < p.bottom }) {

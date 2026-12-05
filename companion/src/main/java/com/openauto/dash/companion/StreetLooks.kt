@@ -169,8 +169,11 @@ internal object StreetLooks {
         return ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 75, it); small.recycle() }.toByteArray()
     }
 
-    /** At most one picture this often: a street is asked about once, and Gemini's free allowance lasts. */
-    private const val ASK_EVERY_MS = 20_000L
+    /**
+     * At most one picture this often: some 60 m apart in town, so each street's buildings are described ([NEAR_M] about
+     * each spot); at 20 s, two thirds of a town drive stayed undescribed. 10 a minute at most, inside Gemini's free 15.
+     */
+    private const val ASK_EVERY_MS = 6_000L
     private const val FAILED_WAIT_MS = 10 * 60_000L
     /** The spot looked at, ahead of the car, and its two sides. */
     private const val AHEAD_M = 25.0
