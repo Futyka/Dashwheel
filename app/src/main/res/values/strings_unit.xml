@@ -10,6 +10,6 @@
     <string name="unit_reglink_quickboot_detail">In the factory settings of the unit. The unit then starts normally instead of killing apps before its fast sleep.</string>
     <string name="unit_reglink_whitelist_title">Whitelist Dashwheel on the unit</string>
     <string name="unit_reglink_whitelist_detail">The firmware keeps three lists of apps allowed to start, run behind and survive the sleep. Dashwheel adds itself to them with root.</string>
-    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_family_ainavi">Choiceway (Ainavi H6)</string>
     <string name="unit_save_failed">Could not save the head unit selection. Please try again.</string>
 </resources>
