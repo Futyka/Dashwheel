@@ -10,6 +10,6 @@
     <string name="unit_reglink_quickboot_detail">Dans les réglages usine de l\'autoradio. Il démarre alors normalement au lieu de tuer les applis avant sa veille rapide.</string>
     <string name="unit_reglink_whitelist_title">Mettre Dashwheel en liste blanche</string>
     <string name="unit_reglink_whitelist_detail">Le firmware tient trois listes d\'applis autorisées à démarrer, tourner en arrière-plan et survivre à la veille. Dashwheel s\'y ajoute avec root.</string>
-    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_family_ainavi">Choiceway (Ainavi H6)</string>
     <string name="unit_save_failed">Impossible d’enregistrer le choix de l’autoradio. Réessayez.</string>
 </resources>
