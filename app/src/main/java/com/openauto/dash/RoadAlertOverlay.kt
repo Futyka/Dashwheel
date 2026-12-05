@@ -124,6 +124,8 @@ object RoadWatch {
                 if (on) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MyCarLook.backPng(app) }?.let {
                     PhoneLink.send(com.openauto.dash.link.OwnCarBack(java.util.Base64.getEncoder().encodeToString(it)))
                 }
+                // And the Mapbox token, for its 3D map.
+                if (on) ApiKeys.get(app, ApiService.MAPBOX).takeIf { it.isNotBlank() }?.let { PhoneLink.send(com.openauto.dash.link.MapboxToken(it)) }
             }
         }
         // The scenes stop coming when the phone stops: so do the warnings.

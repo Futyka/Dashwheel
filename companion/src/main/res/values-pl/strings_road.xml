@@ -42,6 +42,7 @@
     <string name="road_hud_left">Skręć w lewo</string>
     <string name="road_hud_right">Skręć w prawo</string>
     <string name="road_view_seat">Kokpit</string>
+    <string name="road_view_map">Mapa 3D</string>
     <string name="road_view_camera">Kamera</string>
     <string name="road_bright">Rozjaśnij</string>
     <string name="road_stop">Zatrzymaj</string>

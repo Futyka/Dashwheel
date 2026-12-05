@@ -43,6 +43,7 @@
     <string name="road_hud_left">Steer left</string>
     <string name="road_hud_right">Steer right</string>
     <string name="road_view_seat">Dashboard</string>
+    <string name="road_view_map">3D map</string>
     <string name="road_view_camera">Camera</string>
     <string name="road_bright">Brighten</string>
     <string name="road_stop">Stop</string>

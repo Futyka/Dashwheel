@@ -42,6 +42,7 @@
     <string name="road_hud_left">Sola kırın</string>
     <string name="road_hud_right">Sağa kırın</string>
     <string name="road_view_seat">Gösterge paneli</string>
+    <string name="road_view_map">3B harita</string>
     <string name="road_view_camera">Kamera</string>
     <string name="road_bright">Aydınlat</string>
     <string name="road_stop">Durdur</string>

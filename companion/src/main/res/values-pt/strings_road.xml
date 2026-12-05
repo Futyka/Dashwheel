@@ -42,6 +42,7 @@
     <string name="road_hud_left">Vire à esquerda</string>
     <string name="road_hud_right">Vire à direita</string>
     <string name="road_view_seat">Painel</string>
+    <string name="road_view_map">Mapa 3D</string>
     <string name="road_view_camera">Câmara</string>
     <string name="road_bright">Clarear</string>
     <string name="road_stop">Parar</string>

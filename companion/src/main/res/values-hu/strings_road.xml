@@ -42,6 +42,7 @@
     <string name="road_hud_left">Kormányozzon balra</string>
     <string name="road_hud_right">Kormányozzon jobbra</string>
     <string name="road_view_seat">Műszerfal</string>
+    <string name="road_view_map">3D térkép</string>
     <string name="road_view_camera">Kamera</string>
     <string name="road_bright">Világosítás</string>
     <string name="road_stop">Leállítás</string>

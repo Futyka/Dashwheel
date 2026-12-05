@@ -95,7 +95,9 @@ data class RoadView(
     val outlines: List<com.openauto.dash.roadwatch.Outline> = emptyList(),
     val carX: Float = 0.5f,
     /** The road as the 3D road draws it ([DrawnScene]), while the car's Experimental features are on. */
-    val picture: RoadPicture = RoadPicture()
+    val picture: RoadPicture = RoadPicture(),
+    /** Where the phone is and which way the car heads (latitude, longitude, degrees from north), for the 3D map; null while not known. */
+    val place: DoubleArray? = null
 )
 
 class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
@@ -508,6 +510,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             // At a desk the speed is a guess, and the video's car may well drive slower: half of it, so a car that comes is not
             // taken for a parked one.
             val ownMps = (speed ?: 0f) / 3.6f * if (desk) 0.5f else 1f
+            place = carried(speed, now)
             val mapNow = mapAround(speed, now)
             val around = mapNow?.let { map ->
                 val half = Math.tan(Math.toRadians(hfov / 2.0)).toFloat()
@@ -604,7 +607,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             pillar = pillar,
             dark = dark,
             placed = placed,
-            picture = picture
+            picture = picture,
+            place = place
         )
     }
 
@@ -621,12 +625,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         if (dark && lightSince >= 0 && now - lightSince >= NIGHT_FOR_MS) dark = false
     }
 
-    /**
-     * The map about the car, in its frame. The GPS says where once a second:
-     * between two fixes the car is carried on along its heading at its speed,
-     * so the buildings pass smoothly.
-     */
-    private fun mapAround(speedKmh: Float?, now: Long): Surroundings? {
+    /** Where the car is now, as [RoadView.place]: the last fix carried on along the heading; null at a desk or with no fresh fix. */
+    private fun carried(speedKmh: Float?, now: Long): DoubleArray? {
         // At a desk the map is not the video's road.
         if (desk) return null
         val at = fix ?: return null
@@ -644,6 +644,21 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             lat += moved * Math.cos(rad) / 110_574.0
             lon += moved * Math.sin(rad) / (111_320.0 * Math.cos(Math.toRadians(lat)))
         }
+        return doubleArrayOf(lat, lon, heading?.toDouble() ?: Double.NaN)
+    }
+
+    /** The car's place this frame ([carried]). */
+    private var place: DoubleArray? = null
+
+    /**
+     * The map about the car, in its frame. The GPS says where once a second:
+     * between two fixes the car is carried on along its heading at its speed,
+     * so the buildings pass smoothly.
+     */
+    private fun mapAround(speedKmh: Float?, now: Long): Surroundings? {
+        val (lat, lon) = place ?: return null
+        val heading = bearing
+        val at = fix ?: return null
         val map = RoadTiles.around(app, lat, lon) ?: return null
         val on = map.around(lat, lon, heading)
         // Off the road: slow, and further from any road than the GPS can be wrong, for a moment. Back on it as soon as the car is near one.

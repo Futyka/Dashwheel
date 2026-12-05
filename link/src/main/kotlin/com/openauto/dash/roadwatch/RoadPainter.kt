@@ -11,6 +11,18 @@ enum class RoadLook { DAY, NIGHT }
 /** The driver's own car on the 3D road: left out, drawn as any car, or the screen's own picture of it from behind. */
 enum class OwnCar { HIDDEN, DRAWN, PICTURE }
 
+/**
+ * A map drawn under the road ([RoadPainter.paint]'s `map`): its camera, as MapLibre's, looks [pitchDeg] down from
+ * straight down (MapLibre's tilt) at the ground [aheadM] metres ahead of the phone, from [distM] metres away, with
+ * MapLibre's field of view. Only what the camera sees is painted then, the map draws the ground, roads and buildings.
+ */
+data class MapCamera(val pitchDeg: Float = 60f, val distM: Float = 70f, val aheadM: Float = 20f) {
+    companion object {
+        /** MapLibre's camera is 1.5 screen heights from the point it looks at: its field of view, 36.87° tall. */
+        const val FOCAL_HEIGHTS = 1.5f
+    }
+}
+
 /** What a screen paints, in its own pixels, in the order given. Colours are ARGB. */
 sealed interface RoadShape {
     /** A filled outline, [points] as x, y pairs; shaded from [argb] at its top to [argbBelow] at its bottom. */
@@ -45,8 +57,8 @@ object RoadPainter {
      * [seat]: the road as the driver sees it over the dashboard, the car itself out of the picture.
      */
     /** [solid]: for a screen that paints in depth ([RoadRaster]): each shape with how far it is, rounded bodies left unlit with the way they face. */
-    fun paint(picture: RoadPicture, w: Float, h: Float, look: RoadLook, zoom: Float = 1f, own: OwnCar = OwnCar.DRAWN, seat: Boolean = false, solid: Boolean = false): List<RoadShape> =
-        Scene(picture, w, h, if (look == RoadLook.DAY) DAY else NIGHT, zoom.coerceIn(0.5f, 2f), if (seat) OwnCar.HIDDEN else own, seat, solid).shapes()
+    fun paint(picture: RoadPicture, w: Float, h: Float, look: RoadLook, zoom: Float = 1f, own: OwnCar = OwnCar.DRAWN, seat: Boolean = false, solid: Boolean = false, map: MapCamera? = null): List<RoadShape> =
+        Scene(picture, w, h, if (look == RoadLook.DAY) DAY else NIGHT, zoom.coerceIn(0.5f, 2f), if (seat) OwnCar.HIDDEN else own, seat && map == null, solid, map).shapes()
 
     private const val LANE = RoadPicture.LANE_M
     /** The car's tail this far from the eye, and the car this long: things [z] metres ahead stand at ZC + CAR + z. */
@@ -57,6 +69,8 @@ object RoadPainter {
      * a thing stands that much nearer the drawn car's nose, or every gap would show two metres too long.
      */
     private const val NOSE = 1.8f
+    /** Where the phone stands from the eye: a map's camera ([MapCamera]) is placed from it. */
+    private const val PHONE_Z = ZC + CAR - NOSE
 
     /** Where a thing the camera has [z] metres ahead stands, from the eye. */
     private fun ahead(z: Float): Float = ZC + CAR + maxOf(z - NOSE, 0.5f)
@@ -188,22 +202,27 @@ object RoadPainter {
 
     private fun shade(argb: Int, k: Float): Int = mix(argb, if (k > 0) WHITE else BLACK, abs(k))
 
-    private class Scene(val p: RoadPicture, val w: Float, val h: Float, val c: Colours, zoom: Float, val own: OwnCar, seat: Boolean, val solid: Boolean = false) {
+    private class Scene(val p: RoadPicture, val w: Float, val h: Float, val c: Colours, zoom: Float, val own: OwnCar, seat: Boolean, val solid: Boolean = false, val map: MapCamera? = null) {
         /** The next [shaded] shape's corners' facing and shine ([RoadShape.Poly.normals]), for a rounded body; taken once. */
         private var facing: FloatArray? = null
         private var gloss = 0f
+        /** The map camera's tilt from straight down: its sine is how far behind, its cosine how high, the eye is. */
+        private val sinP = map?.let { kotlin.math.sin(Math.toRadians(it.pitchDeg.toDouble())).toFloat() } ?: 0f
+        private val cosP = map?.let { kotlin.math.cos(Math.toRadians(it.pitchDeg.toDouble())).toFloat() } ?: 1f
+        /** The map camera's focal length, pixels. */
+        private val mapF = MapCamera.FOCAL_HEIGHTS * h
         private val out = ArrayList<RoadShape>()
         private val wide = w > h
         private val horizon = h * if (seat) (if (wide) 0.46f else 0.4f) else if (wide) 0.3f else 0.38f
         /** How far up the road the eye is: behind the car, or (from the seat) where the camera is in it. */
-        private val back = if (seat) ZC + CAR - NOSE else 0f
+        private val back = if (map != null) PHONE_Z + map.aheadM - map.distM * sinP else if (seat) ZC + CAR - NOSE else 0f
         private val near = back + if (seat) SEAT_NEAR else NEAR
         /** From the seat the eye is where the car is in its lane. */
         private val aside = if (seat) (p.offset ?: 0f) * LANE else 0f
         /** The focal length, pixels: the car's lane is a fifth of a wide screen at the car, half of a tall one. */
         private val f = if (seat) (if (wide) 0.7f else 1.1f) * w * zoom else (if (wide) 0.2f else 0.5f) * w * ZC / LANE * zoom
         /** The eye's height, set so the car's tail sits low on the screen. */
-        private val eye = if (seat) SEAT_M else (h * (if (wide) 0.8f else 0.82f) - horizon) * ZC / f
+        private val eye = if (map != null) map.distM * cosP else if (seat) SEAT_M else (h * (if (wide) 0.8f else 0.82f) - horizon) * ZC / f
 
         /** The middle of the car's road ahead from the map, as x, z pairs from the car; without it the road is straight. */
         private val path = p.around?.path?.takeIf { it.size >= 4 }
@@ -228,8 +247,14 @@ object RoadPainter {
             // Where the eye is in the turned vehicle's own frame.
             else x - px > yc * (aside - shift - px) - ys * (back - pz)
 
-        private fun sx(x: Float, z: Float) = w / 2 + f * (x + bend(z) + shift - aside) / (z - back)
-        private fun sy(y: Float, z: Float) = horizon + f * (eye - y) / (z - back)
+        private fun sx(x: Float, z: Float, y: Float = 0f) =
+            if (map != null) w / 2 + mapF * (x + bend(z) + shift - aside) / depth(y, z) else w / 2 + f * (x + bend(z) + shift - aside) / (z - back)
+        private fun sy(y: Float, z: Float) =
+            if (map != null) h / 2 - mapF * ((y - eye) * sinP + (z - back) * cosP) / depth(y, z) else horizon + f * (eye - y) / (z - back)
+        /** How far ahead of the eye, along the way it looks, a point is; level, its distance up the road. */
+        private fun depth(y: Float, z: Float) = if (map != null) (z - back) * sinP - (y - eye) * cosP else z - back
+        /** Pixels a metre measures [z] up the road. */
+        private fun scale(y: Float, z: Float) = (if (map != null) mapF else f) / depth(y, z)
 
         /** [xyz]: corners as x (right), y (up), z (from the eye), metres. */
         private fun poly(argb: Int, vararg xyz: Float) = shaded(argb, argb, *xyz)
@@ -268,13 +293,13 @@ object RoadPainter {
             }
             val pts = FloatArray(xyz.size / 3 * 2)
             for (i in 0 until xyz.size / 3) {
-                pts[i * 2] = sx(xyz[i * 3], xyz[i * 3 + 2])
+                pts[i * 2] = sx(xyz[i * 3], xyz[i * 3 + 2], xyz[i * 3 + 1])
                 pts[i * 2 + 1] = sy(xyz[i * 3 + 1], xyz[i * 3 + 2])
             }
             // (Cut behind the eye its corners are no longer those its facing was given for: lit flat.)
             val n = facing?.takeIf { it.size == xyz.size }
             facing = null
-            out += if (solid) RoadShape.Poly(pts, argb, below, FloatArray(xyz.size / 3) { xyz[it * 3 + 2] - back }, n, gloss) else RoadShape.Poly(pts, argb, below)
+            out += if (solid) RoadShape.Poly(pts, argb, below, FloatArray(xyz.size / 3) { depth(xyz[it * 3 + 1], xyz[it * 3 + 2]) }, n, gloss) else RoadShape.Poly(pts, argb, below)
         }
 
         private fun rect(x0: Float, y0: Float, x1: Float, y1: Float, argb: Int, below: Int = argb) {
@@ -382,7 +407,7 @@ object RoadPainter {
         private fun disc(x0: Float, y: Float, z0: Float, r: Float, argb: Int, ring: Int = 0, ringWidth: Float = 0f) {
             val x = if (ys == 0f) x0 else px + yc * (x0 - px) + ys * (z0 - pz)
             val z = if (ys == 0f) z0 else pz - ys * (x0 - px) + yc * (z0 - pz)
-            out += RoadShape.Disc(sx(x, z), sy(y, z), r * f / (z - back), argb, ring, ringWidth * f / (z - back), z - back)
+            out += RoadShape.Disc(sx(x, z, y), sy(y, z), r * scale(y, z), argb, ring, ringWidth * scale(y, z), depth(y, z))
         }
 
         /** The three faces the eye sees of a box: the side towards the middle, the top, the back. */
@@ -647,13 +672,16 @@ object RoadPainter {
 
         fun shapes(): List<RoadShape> {
             val danger = p.warning == RoadWarning.COLLISION || p.warning == RoadWarning.TOO_CLOSE
-            rect(0f, 0f, w, horizon, c.sky0, c.sky1)
-            rect(0f, horizon, w, h, c.ground)
-
-            // The map's roads under the car's own, so a junction reads as one.
-            bent = false
-            p.around?.roads?.forEach(::sideRoad)
-            bent = true
+            // Under a map the map is the ground, its roads and its buildings: only what the camera sees is painted.
+            val ground = map == null
+            if (ground) {
+                rect(0f, 0f, w, horizon, c.sky0, c.sky1)
+                rect(0f, horizon, w, h, c.ground)
+                // The map's roads under the car's own, so a junction reads as one.
+                bent = false
+                p.around?.roads?.forEach(::sideRoad)
+                bent = true
+            }
             // Off the road (a car park, a yard) there is no road under the car: open ground, and what stands on it.
             val onRoad = p.around?.offRoad != true
             val left = if (onRoad) p.lanesBeside(-1) else 0
@@ -667,7 +695,7 @@ object RoadPainter {
             val parked = p.things.filter { it.kind.vehicle && (it.x < laneL || it.x > laneR) && abs(it.x) < abs(if (it.x < 0) laneL else laneR) + PARKED_M }
             val xl = minOf(laneL, mapped, parked.filter { it.x < 0 }.minOfOrNull { it.x - PARKED_HALF_M } ?: 0f)
             val xr = maxOf(LANE * (right + 0.5f), parked.filter { it.x > 0 }.maxOfOrNull { it.x + PARKED_HALF_M } ?: 0f)
-            if (onRoad) {
+            if (onRoad && ground) {
                 // A shoulder either side, between the road's tone and the ground's.
                 strip((xl + xr) / 2, (xr - xl) / 2 + SHOULDER, near, FAR, mix(c.road, c.ground, 0.55f))
                 strip((xl + xr) / 2, (xr - xl) / 2, near, FAR, c.road)
@@ -675,7 +703,7 @@ object RoadPainter {
                 strip(xr, 0.1f, near, FAR, alpha(c.line, 0.6f))
             }
             val phase = p.travelledM % DASH_EVERY
-            for (i in (1 - left)..right) {
+            if (ground) for (i in (1 - left)..right) {
                 val x = (i - 0.5f) * LANE
                 val mine = i == 0 || i == 1
                 val warned = (i == 0 && p.warning == RoadWarning.LANE_LEFT) || (i == 1 && p.warning == RoadWarning.LANE_RIGHT)
@@ -712,17 +740,17 @@ object RoadPainter {
                 a = e
             }
             // At night the car lights its way.
-            if (c.lit && back == 0f) shaded(alpha(WHITE, 0f), alpha(WHITE, 0.2f), -0.9f, 0f, ZC + CAR, 0.9f, 0f, ZC + CAR, 3.4f, 0f, ZC + CAR + 30f, -3.4f, 0f, ZC + CAR + 30f)
-            rect(0f, horizon, w, horizon + h * 0.14f, c.fog, alpha(c.fog, 0f))
+            if (c.lit && back == 0f && ground) shaded(alpha(WHITE, 0f), alpha(WHITE, 0.2f), -0.9f, 0f, ZC + CAR, 0.9f, 0f, ZC + CAR, 3.4f, 0f, ZC + CAR + 30f, -3.4f, 0f, ZC + CAR + 30f)
+            if (ground) rect(0f, horizon, w, horizon + h * 0.14f, c.fog, alpha(c.fog, 0f))
 
             // Everything that stands, the farthest first: the map's buildings among what the camera sees.
             val standing = ArrayList<Pair<Float, () -> Unit>>()
-            for (b in p.around?.buildings.orEmpty()) {
+            if (ground) for (b in p.around?.buildings.orEmpty()) {
                 val depth = b.ring.filterIndexed { i, _ -> i % 2 == 1 }.average().toFloat()
                 standing += depth to { bent = false; block(b, (0.25f + depth / 160f).coerceIn(0.25f, 0.8f)); bent = true }
             }
             // In open country (no building on the map about the car), marker posts along the road's edges, passing by.
-            if (onRoad && back == 0f && p.around?.buildings.isNullOrEmpty()) {
+            if (onRoad && ground && back == 0f && p.around?.buildings.isNullOrEmpty()) {
                 var zp = POST_EVERY - p.travelledM % POST_EVERY
                 while (zp < 150f) {
                     val z = ahead(zp)
@@ -771,7 +799,7 @@ object RoadPainter {
                 }
                 OwnCar.PICTURE -> {
                     poly(alpha(c.shadow, 0.34f), x - 1.2f, 0f, ZC - 0.5f, x + 1.2f, 0f, ZC - 0.5f, x + 1.2f, 0f, ZC + CAR, x - 1.2f, 0f, ZC + CAR)
-                    out += RoadShape.Car(sx(x, ZC), sy(0f, ZC), 1.9f * f / ZC)
+                    out += RoadShape.Car(sx(x, ZC), sy(0f, ZC), 1.9f * scale(0f, ZC))
                 }
                 OwnCar.HIDDEN -> Unit
             }
@@ -779,7 +807,8 @@ object RoadPainter {
             if (lead != null && text != null) {
                 val b = body(lead.kind)
                 val z = ahead(lead.z)
-                out += RoadShape.Label(sx(lead.x, z), sy(maxOf(b.h, b.cabTop) + 0.6f, z), text, alpha(if (danger) c.crit else c.chip, 0.94f), if (danger) WHITE else c.chipText)
+                val top = maxOf(b.h, b.cabTop) + 0.6f
+            out += RoadShape.Label(sx(lead.x, z, top), sy(top, z), text, alpha(if (danger) c.crit else c.chip, 0.94f), if (danger) WHITE else c.chipText)
             }
             return out
         }
