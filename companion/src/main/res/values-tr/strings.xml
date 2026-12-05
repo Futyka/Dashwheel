@@ -221,6 +221,8 @@
     <string name="update_installed">Sürüm %1$s</string>
     <string name="update_auto_detail">Yeni sürümler Wi-Fi\'da kendiliğinden indirilir.</string>
     <string name="update_checking">Güncellemeler kontrol ediliyor…</string>
+    <string name="update_beta">Beta güncellemeleri</string>
+    <string name="update_beta_detail">Yeni sürümler derlenir derlenmez, herkese ulaşmadan önce</string>
     <string name="update_checked_at">Güncel. Kontrol saati: %1$s.</string>
     <string name="update_check_failed">Kontrol edilemedi. Telefon çevrimiçi mi?</string>
     <string name="update_allow_installs">Bu uygulamadan yüklemeye izin verin, sonra Yükle\'ye yeniden dokunun.</string>

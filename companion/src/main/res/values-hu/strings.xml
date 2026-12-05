@@ -221,6 +221,8 @@
     <string name="update_installed">%1$s verzió</string>
     <string name="update_auto_detail">Az új verziók Wi-Fin maguktól letöltődnek.</string>
     <string name="update_checking">Frissítések keresése…</string>
+    <string name="update_beta">Béta frissítések</string>
+    <string name="update_beta_detail">Új verziók azonnal, ahogy elkészülnek, mielőtt mindenkihez eljutnak</string>
     <string name="update_checked_at">Naprakész. Ellenőrizve: %1$s.</string>
     <string name="update_check_failed">Az ellenőrzés nem sikerült. Van internet a telefonon?</string>
     <string name="update_allow_installs">Engedélyezze a telepítést ebből az alkalmazásból, majd koppintson újra a Telepítés gombra.</string>

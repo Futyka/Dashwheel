@@ -106,6 +106,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.runtime.Composable
@@ -397,6 +398,7 @@ private fun CompanionScreen(resumes: Int, offer: PairingOffer?, onScanned: (Stri
                     }
                     item { SectionTitle(stringResource(R.string.update_section)) }
                     item { AppVersionCard(update) }
+                    if (!Edition.play) item { BetaCard() }
                 }
                 shown == Tab.HOME -> {
                     item { TopRow(onScan = startScan, onSettings = { settings = true }, flagged = flagged) }
@@ -760,6 +762,25 @@ private fun AppVersionCard(update: CompanionUpdate.Status) {
             ) {
                 Text(stringResource(R.string.update_check))
             }
+        }
+    }
+}
+
+/** Beta builds: every build of main as soon as it passed its tests, downloaded on Wi-Fi like any other. */
+@Composable
+private fun BetaCard() {
+    val context = LocalContext.current
+    var beta by remember { mutableStateOf(CompanionUpdate.beta(context)) }
+    val label = stringResource(R.string.update_beta)
+    Panel {
+        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { CardHeading(Icons.Filled.Science, label, stringResource(R.string.update_beta_detail), CompanionColors.Blue) }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = beta,
+                onCheckedChange = { beta = it; CompanionUpdate.setBeta(context, it) },
+                modifier = Modifier.semantics { contentDescription = label }
+            )
         }
     }
 }

@@ -219,6 +219,8 @@
     <string name="update_installed">Version %1$s</string>
     <string name="update_auto_detail">Neue Versionen laden im WLAN von selbst.</string>
     <string name="update_checking">Suche nach Updates…</string>
+    <string name="update_beta">Beta-Updates</string>
+    <string name="update_beta_detail">Neue Versionen, sobald sie gebaut sind, vor allen anderen</string>
     <string name="update_checked_at">Aktuell. Geprüft um %1$s.</string>
     <string name="update_check_failed">Prüfung nicht möglich. Ist das Telefon online?</string>
     <string name="update_allow_installs">Erlaube Installationen aus dieser App und tippe dann erneut auf Installieren.</string>
