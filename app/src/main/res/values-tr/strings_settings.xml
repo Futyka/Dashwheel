@@ -401,5 +401,6 @@
     <string name="map_colours_original">Orijinal</string>
     <string name="map_colours_clear">Belirgin sokaklar</string>
     <string name="map_colours_bright">Parlak sokaklar</string>
+    <string name="map_colours_colourful">Renkli</string>
     <string name="map_colours_dusk">Alacakaranlık</string>
 </resources>

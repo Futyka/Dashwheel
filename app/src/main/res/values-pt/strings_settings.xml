@@ -401,5 +401,6 @@
     <string name="map_colours_original">Original</string>
     <string name="map_colours_clear">Ruas nítidas</string>
     <string name="map_colours_bright">Ruas claras</string>
+    <string name="map_colours_colourful">Colorido</string>
     <string name="map_colours_dusk">Crepúsculo</string>
 </resources>

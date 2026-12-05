@@ -397,5 +397,6 @@
     <string name="map_colours_original">Original</string>
     <string name="map_colours_clear">Klare Straßen</string>
     <string name="map_colours_bright">Helle Straßen</string>
+    <string name="map_colours_colourful">Farbig</string>
     <string name="map_colours_dusk">Dämmerung</string>
 </resources>

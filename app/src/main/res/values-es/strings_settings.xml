@@ -401,5 +401,6 @@
     <string name="map_colours_original">Original</string>
     <string name="map_colours_clear">Calles claras</string>
     <string name="map_colours_bright">Calles brillantes</string>
+    <string name="map_colours_colourful">En color</string>
     <string name="map_colours_dusk">Anochecer</string>
 </resources>

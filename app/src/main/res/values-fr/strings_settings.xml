@@ -401,5 +401,6 @@
     <string name="map_colours_original">D’origine</string>
     <string name="map_colours_clear">Rues claires</string>
     <string name="map_colours_bright">Rues lumineuses</string>
+    <string name="map_colours_colourful">En couleurs</string>
     <string name="map_colours_dusk">Crépuscule</string>
 </resources>

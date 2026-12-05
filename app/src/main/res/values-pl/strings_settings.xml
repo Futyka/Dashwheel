@@ -405,5 +405,6 @@
     <string name="map_colours_original">Oryginalne</string>
     <string name="map_colours_clear">Wyraźne ulice</string>
     <string name="map_colours_bright">Jasne ulice</string>
+    <string name="map_colours_colourful">Kolorowe</string>
     <string name="map_colours_dusk">Zmierzch</string>
 </resources>

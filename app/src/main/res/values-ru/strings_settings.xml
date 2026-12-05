@@ -406,5 +406,6 @@
     <string name="map_colours_original">Исходные</string>
     <string name="map_colours_clear">Чёткие улицы</string>
     <string name="map_colours_bright">Яркие улицы</string>
+    <string name="map_colours_colourful">Цветные</string>
     <string name="map_colours_dusk">Сумерки</string>
 </resources>

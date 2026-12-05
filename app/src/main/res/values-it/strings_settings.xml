@@ -401,5 +401,6 @@
     <string name="map_colours_original">Originale</string>
     <string name="map_colours_clear">Strade chiare</string>
     <string name="map_colours_bright">Strade luminose</string>
+    <string name="map_colours_colourful">A colori</string>
     <string name="map_colours_dusk">Crepuscolo</string>
 </resources>

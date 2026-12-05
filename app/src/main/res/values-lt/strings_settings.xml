@@ -407,5 +407,6 @@
     <string name="map_colours_original">Originalios</string>
     <string name="map_colours_clear">Aiškios gatvės</string>
     <string name="map_colours_bright">Šviesios gatvės</string>
+    <string name="map_colours_colourful">Spalvotos</string>
     <string name="map_colours_dusk">Sutemos</string>
 </resources>

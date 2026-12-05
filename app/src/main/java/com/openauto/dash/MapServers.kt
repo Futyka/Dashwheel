@@ -97,11 +97,12 @@ object MapServers {
     }
 }
 
-/** The dark map's colour sets: its style's own, its streets in clear or bright greys, a city at dusk. */
+/** The dark map's colour sets: its style's own, its streets in clear or bright greys, in colour, a city at dusk. */
 enum class MapColours(val label: Int) {
     ORIGINAL(R.string.map_colours_original),
     CLEAR(R.string.map_colours_clear),
     BRIGHT(R.string.map_colours_bright),
+    COLOURFUL(R.string.map_colours_colourful),
     DUSK(R.string.map_colours_dusk)
 }
 

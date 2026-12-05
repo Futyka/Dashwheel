@@ -401,5 +401,6 @@
     <string name="map_colours_original">Original</string>
     <string name="map_colours_clear">Clear streets</string>
     <string name="map_colours_bright">Bright streets</string>
+    <string name="map_colours_colourful">Colourful</string>
     <string name="map_colours_dusk">Dusk</string>
 </resources>

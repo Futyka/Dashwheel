@@ -398,5 +398,6 @@
     <string name="map_colours_original">Eredeti</string>
     <string name="map_colours_clear">Tiszta utcák</string>
     <string name="map_colours_bright">Világos utcák</string>
+    <string name="map_colours_colourful">Színes</string>
     <string name="map_colours_dusk">Alkonyat</string>
 </resources>

@@ -397,5 +397,6 @@
     <string name="map_colours_original">Origineel</string>
     <string name="map_colours_clear">Duidelijke straten</string>
     <string name="map_colours_bright">Heldere straten</string>
+    <string name="map_colours_colourful">Kleurrijk</string>
     <string name="map_colours_dusk">Schemering</string>
 </resources>

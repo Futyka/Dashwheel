@@ -32,12 +32,12 @@ Dashwheel is free, with no ads. If it makes your drives nicer, a coffee on Ko-fi
 ## Highlights
 
 - **Dashboards your way**: free grid, drag to move and resize, tiles that lie over other tiles with their own opacity and border (a speed readout over the map), templates, or describe one and the AI lays it out; Canvas theme with the map behind the tiles
-- **Live car data**: ELM327 Bluetooth OBD, the head unit's own car data (doors, fuel, tyres, reversing), a USB TPMS receiver of your own, and a USB CAN adapter (CANable, slcan) that only listens
-- **AI mechanic** (a free Google Gemini key, or Claude or any OpenAI-compatible server): fault codes explained and spoken, a sensor watch that speaks up when the car drifts from its usual before a fault code shows, start-up briefing, car care and servicing reminders
+- **Live car data**: ELM327 Bluetooth OBD, the head unit's own car data (doors, fuel, tyres, reversing), and a USB TPMS receiver of your own
+- **AI mechanic** (free Google Gemini key): fault codes explained and spoken, a sensor watch that speaks up when the car drifts from its usual before a fault code shows, start-up briefing, car care and servicing reminders
 - **Navigation**: free built-in 3D map with turn-by-turn guidance, or Google Maps / Waze next turn on any tile
-- **Phone link** (Dashwheel Companion app, over Bluetooth or the phone's hotspot, paired by QR code or a typed code): notifications, messages, the phone's music on the media tile, calls with Dashwheel's own phone screen (the unit's phonebook, recent calls, a keypad), typing and a touchpad that turns the phone into the car screen's mouse, where's my car, drive log, a warning-light photo explained by the AI, and a Rescue card for a car screen you're locked out of
+- **Phone link** (Dashwheel Companion app, over the phone's hotspot or Bluetooth): notifications, messages, calls with Dashwheel's own phone screen (the unit's phonebook, recent calls, a keypad), typing and a touchpad that turns the phone into the car screen's mouse, where's my car, drive log, a warning-light photo explained by the AI, and a Rescue card for a car screen you're locked out of
 - **Your own alerts and reverse view** instead of the head unit's pop-ups ([reverse view](docs/reverse-view.md))
-- **Road watch** (experimental, Dashwheel Companion): the phone in a windscreen holder watches the road with its camera; the car warns of a car ahead coming up fast, a wheel on the lane's line, following too close, and traffic moving off, it reads speed-limit signs and says when the light has been green a while. It can draw the road in 3D with the map under it, or light up what it reads over the camera's picture (a HUD view). Its **road recorder** (experimental too) keeps a one-minute clip around a knock, a hard brake, a warning or the hazard lights, with the time, place and the car's own speed in the picture, on the phone only
+- **Road watch** (experimental, Dashwheel Companion): the phone in a windscreen holder watches the road with its camera; the car warns of a car ahead coming up fast, a wheel on the lane's line, following too close, and traffic moving off, and it reads speed-limit signs. Its **road recorder** (experimental too) keeps a one-minute clip around a knock, a hard brake, a warning or the hazard lights, with the time, place and the car's own speed in the picture, on the phone only
 - **Hands-free**: spoken alerts, steering-wheel buttons (two modes, and a focus for the second screen), a Gemini assistant you can talk over, volume that follows speed
 - **Share and automate**: share a dashboard and its look as a QR code or a short code; Tasker and similar apps can drive Dashwheel and react to the car ([automation](docs/automation.md))
 - **Second screen** (experimental): a Raspberry Pi drives a second monitor in the car
@@ -53,11 +53,11 @@ Any Android 9+ head unit runs Dashwheel as a launcher. On top of that, Dashwheel
 | **QF** | Hizpo / ROCO K706 (UIS7862, UIS8581a) | Everything; the developer's own unit, daily use |
 | **FYT / SYU** | Joying, Atoto, Mekede, Junsun, Idoing, Isudar, NaviFly, Sinosmart, Winca, DUDU | Full support, waiting for testers |
 | **Microntek MTCD / MTCE, HCT MTCH** | Dasaita, Xtrons PX5 / PX6, Eonon, Pumpkin, Erisin | Full support, waiting for testers |
-| **HCN** | Junsun units with a Raise CAN box and the CarInfo app | Basics: doors, reverse and ignition from the firmware, from a tester's unit |
+| **HCN** | Junsun units with a Raise CAN box and the CarInfo app | Doors, reverse and ignition from the firmware | Basics, from a tester's unit |
 | **Topway TS**, **Reglink**, **Allwinner**, **Nowadays** | TS10 / TS18, MediaTek AC8227L / AC8257, T3 / T8, K4811 | Basics: plain Android, ignition and key broadcasts, help against the firmware's app killer |
 | Anything else | plain Android units, tablets, phones | Works as a launcher |
 
-What each family gives, and how to help confirm yours: [Supported head units](https://github.com/deviloufr-ai/Dashwheel/wiki/Supported-Head-Units) on the wiki. Technical details: [docs/unit-platforms.md](docs/unit-platforms.md). Your unit works? Settings → Dashwheel → About → **Report how it works**.
+What each family gives, and how to help confirm yours: [Supported head units](https://github.com/deviloufr-ai/Dashwheel/wiki/Supported-Head-Units) on the wiki. Technical details: [docs/unit-platforms.md](docs/unit-platforms.md). Your unit works? Settings → General → About → **Report how it works**.
 
 ## Two editions
 
@@ -77,7 +77,7 @@ What each family gives, and how to help confirm yours: [Supported head units](ht
 2. Optional: `dashwheel-companion.apk` on your phone, an ELM327 Bluetooth adapter, a free Gemini key.
 3. Follow the first-run setup and the tour.
 
-Updates: Dashwheel updates itself from the stable channel. Turn on **Settings, Dashwheel, About, Beta updates** to get each new version as soon as it is built; a beta becomes stable once it has been tried.
+Updates: Dashwheel updates itself from the stable channel. Turn on **Settings, General, About, Beta updates** to get each new version as soon as it is built; a beta becomes stable once it has been tried.
 
 Details: [Installation and updates](https://github.com/deviloufr-ai/Dashwheel/wiki/Installation-and-Updates) · [Troubleshooting](https://github.com/deviloufr-ai/Dashwheel/wiki/Troubleshooting)
 
@@ -92,8 +92,7 @@ The Dashwheel Companion app is Android only, so an iPhone gets no notifications,
 
 ## Feedback and support
 
-- Something wrong in the car? The **Report a problem** quick switch saves the unit's log, pictures of the screens and your spoken words in Download/Dashwheel.
-- A unit that isn't listed? In the app, **Settings, Dashwheel, About, Report how it works** fills in a GitHub issue with your unit's model and firmware (a QR code for your phone). Or [open an issue](https://github.com/deviloufr-ai/Dashwheel/issues/new/choose) yourself.
+- Something broken, or a unit that isn't listed? In the app, **Settings, General, About, Report how it works** fills in a GitHub issue with your unit's model and firmware (a QR code for your phone). Or [open an issue](https://github.com/deviloufr-ai/Dashwheel/issues/new/choose) yourself.
 - After a crash, Dashwheel offers to send the error the next time it starts, once the car is parked.
 - Questions, news and other drivers: the [Dashwheel Telegram group](https://t.me/Dashwheel).
 - If Dashwheel is useful to you, a ⭐ on this repo helps other drivers find it.
