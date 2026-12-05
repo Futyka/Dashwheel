@@ -51,6 +51,8 @@ object DrawnRoad {
                 else byWidth
                 PlacedVehicle(d.id, d.kind, ahead, ahead * 2 * half * (d.box.centerX - carX), isLead)
             }
+            // The vehicle ahead is drawn however near: queued close behind it, the car drew none ahead.
+            .map { if (it.lead) it.copy(aheadM = it.aheadM.coerceAtLeast(NEAR_M)) else it }
             .filter { it.aheadM in NEAR_M..FAR_M }
             .sortedByDescending { it.aheadM }
     }

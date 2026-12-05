@@ -3,7 +3,7 @@
     <string name="road_experimental">Sperimentale</string>
     <string name="rec_title">Registra la strada</string>
     <string name="rec_detail">Mentre Vedetta strada è attiva, gli ultimi due minuti di strada restano su questo telefono. Un urto, una frenata brusca, un avviso, le quattro frecce o un tocco conservano un clip di un minuto, con ora, luogo e velocità dell’auto scritti nell’immagine.</string>
-    <string name="rec_legal">Consentito nella maggior parte dei paesi, limitato in alcuni (Austria, Portogallo). I clip restano su questo telefono, nulla viene inviato altrove e non si registra l’audio.</string>
+    <string name="rec_legal">Consentito nella maggior parte dei paesi, limitato in alcuni (Austria, Portogallo). I clip restano su questo telefono, non vengono inviati da nessuna parte a meno che tu non configuri il tuo server qui sotto, e nessun suono viene registrato.</string>
     <string name="rec_clips_title">Clip</string>
     <string name="rec_no_clips">Nessun clip ancora. Ne viene conservato uno quando succede qualcosa, o quando tocchi Conserva clip.</string>
     <string name="rec_keep">Conserva clip</string>
@@ -26,4 +26,12 @@
     <string name="rec_fetch_title">Il mio computer scarica le clip</string>
     <string name="rec_fetch_detail">Solo tramite Tailscale, per il tuo computer. Dagli questo indirizzo, che contiene la chiave.</string>
     <string name="rec_fetch_no_tailscale">Attiva Tailscale su questo telefono per avere l’indirizzo.</string>
+    <string name="rec_upload_title">Invia i clip al mio server</string>
+    <string name="rec_upload_detail">Ogni clip salvato va al tuo server WebDAV (Nextcloud, un NAS, rclone) appena è pronto, via Wi-Fi o dati mobili, circa 40 MB a clip. Resta anche su questo telefono.</string>
+    <string name="rec_upload_url">Indirizzo del server (cartella WebDAV)</string>
+    <string name="rec_upload_user">Nome utente</string>
+    <string name="rec_upload_password">Password</string>
+    <string name="rec_upload_bad_url">Usa https://, oppure http:// verso un nome Tailscale (….ts.net).</string>
+    <string name="rec_upload_failed">Ultimo invio non riuscito: %1$s. Nuovo tentativo al prossimo clip.</string>
+    <string name="rec_uploaded">Inviato</string>
 </resources>

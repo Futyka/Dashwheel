@@ -56,12 +56,18 @@ import kotlin.system.exitProcess
  *   --live yes                  the app's Live style: the 3D road from the camera alone, the recorded map not drawn
  *   --look night                the sheets' 3D road in its night look
  *   --oneway yes                the recorded map's road is taken as driven one way (clips recorded before the map said)
+ *   --looks <file>              streets described as the phone keeps them (StreetLooks): the recorded map's buildings rebuilt so
  *   --rec <road.jsonl>          what the phone recorded beside the clip: its horizon, its view, and the map about the car
  *   --sheets <dir> --every <n>  every nth frame beside the 3D road made of it, four to a sheet
  *   --from <frame>              the sheets from this frame on (with --max, a moment looked at closely)
  *   --things <things.csv>       every thing of every frame's 3D road
+ *   --stride <n>                every nth frame is looked at, as a phone that reads 30 / n frames a second (default 1: every frame)
+ *   --faces <faces.csv>         the facing network's word on each vehicle, from clips/facing_look.py
+ *   --growth no                 each vehicle's pace by its box alone, not by matching its picture
+ *   --trace <trace.csv>         how each vehicle of each frame was judged (RoadComposer.trace): why one was drawn as it was
  *
- * Frames come from ffmpeg as raw RGBA, and the annotated video goes back
+ * Frames come from ffmpeg as raw RGBA (over a local socket: a pipe on Windows
+ * carries a clip at a third of its speed), and the annotated video goes back
  * through it; both must be on the PATH.
  */
 
@@ -94,27 +100,38 @@ fun main(args: Array<String>) {
     if (zoom != 1f) System.err.println("zoomed $zoom: ${"%.1f".format(Locale.ROOT, hfov)}° across")
     val session = ReplaySession(band, carX = o["car-x"]?.toFloat() ?: first?.carX ?: 0.5f, hfovDeg = hfov, learnHorizon = o["learn-horizon"] != "no", across = if (width > height) 0.75f else 1f)
     session.live = o["live"] == "yes"
+    session.growth = o["growth"] != "no"
+    session.faces = o["faces"]?.let { f -> File(f).readLines().filter { it.isNotBlank() }.map { it.split(",") }.groupBy({ it[0].toLong() }) { it[1].toInt() to floatArrayOf(it[2].toFloat(), it[3].toFloat(), it[4].toFloat()) }.mapValues { it.value.toMap() } }
+    val trace = o["trace"]?.let { File(it).bufferedWriter() }
+    if (trace != null) session.trace = { trace.appendLine(it) }
     val sheets = o["sheets"]?.let { Sheets(File(it), look = if (o["look"] == "night") com.openauto.dash.roadwatch.RoadLook.NIGHT else com.openauto.dash.roadwatch.RoadLook.DAY, solid = o["style"] == "solid", hud = o["style"] == "hud").also { s -> s.bonnetY = band.bonnetY } }
     val detections = o["detections"]?.let { readDetections(File(it)) } ?: emptyMap()
     val lanes = o["lanes"]?.let { readLanes(File(it)) }
     val outlines = o["outlines"]?.let { readOutlines(File(it)) } ?: emptyMap()
     val notes = o["clip"]?.let { readNotes(File(it)) } ?: emptyList()
+    val looks = o["looks"]?.let { f -> o["clip"]?.let { StreetLooksFile(File(f), File(it)) } }
     val steady = o["speed"]?.toFloat()
     val labels = o["labels"]?.let { readLabels(File(it)) } ?: emptyList()
     val max = o["max"]?.toInt() ?: Int.MAX_VALUE
     val dump = o["dump"]?.let { File(it).also { d -> d.mkdirs() } }
     val every = o["every"]?.toInt() ?: 30
+    val stride = (o["stride"]?.toInt() ?: 1).coerceAtLeast(1)
+    /** Whether frame [i] is the one looked at of its [every] frames. */
+    fun due(i: Int) = i % every < stride
     val signs = o["signs"]?.let { File(it).also { d -> d.mkdirs() } }
     val signRows = StringBuilder("frame,kind,left,top,right,bottom,side_px\n")
 
-    val decoder = ProcessBuilder("ffmpeg", "-v", "error", "-i", video.path, "-f", "rawvideo", "-pix_fmt", "rgba", "-").redirectError(ProcessBuilder.Redirect.INHERIT).start()
+    val socket = java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())
+    val skip = if (stride > 1) listOf("-vf", "select=not(mod(n\\,$stride))", "-fps_mode", "passthrough") else emptyList()
+    val decoder = ProcessBuilder(listOf("ffmpeg", "-v", "error", "-i", video.path) + skip + listOf("-f", "rawvideo", "-pix_fmt", "rgba", "tcp://127.0.0.1:${socket.localPort}"))
+        .redirectError(ProcessBuilder.Redirect.INHERIT).start()
     val encoder = o["out"]?.let { out ->
         ProcessBuilder(
-            "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${width}x$height", "-r", fps.toString(), "-i", "-",
+            "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${width}x$height", "-r", (fps / stride).coerceAtLeast(1).toString(), "-i", "-",
             "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p", out
         ).redirectError(ProcessBuilder.Redirect.INHERIT).start()
     }
-    val frames = DataInputStream(BufferedInputStream(decoder.inputStream, 1 shl 20))
+    val frames = DataInputStream(BufferedInputStream(socket.accept().getInputStream(), 1 shl 20))
     val sink = encoder?.let { BufferedOutputStream(it.outputStream, 1 shl 20) }
     val bytes = ByteArray(width * height * 4)
     val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
@@ -130,7 +147,7 @@ fun main(args: Array<String>) {
             val timeMs = (index * 1000L / fps)
             val telemetry = telemetryAt(notes, timeMs, steady)
             // detect.py with both looks a frame: the look the phone would take on this frame.
-            val far = detections[index]?.let { it.tagged && horizonLookAt(index.toLong()) } == true
+            val far = detections[index]?.let { it.tagged && horizonLookAt((index / stride).toLong()) } == true
             val found = detections[index]?.let { d -> if (far) d.horizon else d.square } ?: emptyList()
             // What stands beside the road, a traffic light's lit lamp read off the frame as the phone reads it.
             val beside = detections[index]?.let { d -> if (far) d.besideHorizon else d.beside }.orEmpty().mapNotNull { b ->
@@ -146,8 +163,8 @@ fun main(args: Array<String>) {
                     else -> b
                 }
             }
-            val result = session.frame(index, timeMs, ByteBuffer.wrap(bytes), width, height, width * 4, found, telemetry, lanes?.at(index), beside, recorded.mapAt(timeMs)?.let { if (o.containsKey("oneway")) it.copy(oneWay = true) else it })
-            if (sheets != null && index % every == 0 && index >= (o["from"]?.toInt() ?: 0)) {
+            val result = session.frame(index, timeMs, ByteBuffer.wrap(bytes), width, height, width * 4, found, telemetry, lanes?.at(index), beside, recorded.mapAt(timeMs)?.let { if (o.containsKey("oneway")) it.copy(oneWay = true) else it }.let { looks?.styled(it, timeMs) ?: it })
+            if (sheets != null && due(index) && index >= (o["from"]?.toInt() ?: 0)) {
                 toImage(bytes, pixels, image)
                 // --show rec: what the phone itself drew then, in place of what is made of the frame now.
                 val then = recorded.takeIf { o["show"] == "rec" }?.minByOrNull { Math.abs(it.offsetMs - timeMs) }
@@ -156,25 +173,27 @@ fun main(args: Array<String>) {
                 sheets.add(image, if (then != null) result.copy(picture = then.picture) else result)
             }
             if (signs != null && index % SIGN_EVERY == 0) findSigns(bytes, width, height, index, signs, signRows)
-            if (sink != null || (dump != null && index % every == 0)) {
+            if (sink != null || (dump != null && due(index))) {
                 toImage(bytes, pixels, image)
-                Overlay.draw(image, result, session.band, ruler = dump != null && index % every == 0, seen = session.seen)
-                if (dump != null && index % every == 0) ImageIO.write(image, "png", File(dump, "f%05d.png".format(index)))
+                Overlay.draw(image, result, session.band, ruler = dump != null && due(index), seen = session.seen)
+                if (dump != null && due(index)) ImageIO.write(image, "png", File(dump, "f%05d.png".format(index)))
                 if (sink != null) {
                     fromImage(image, pixels, bytes)
                     sink.write(bytes)
                 }
             }
-            index++
-            if (index % 300 == 0) System.err.println("frame $index")
+            index += stride
+            if (index % 300 < stride) System.err.println("frame $index")
         }
     } finally {
         decoder.destroy()
+        socket.close()
         sink?.close()
         encoder?.waitFor()
     }
     signs?.let { File(it, "signs.csv").writeText(signRows.toString()) }
     sheets?.flush()
+    trace?.close()
     o["things"]?.let { File(it).writeText(thingsCsv(session.results)) }
     val report = session.report(labels)
     print(report.summary())

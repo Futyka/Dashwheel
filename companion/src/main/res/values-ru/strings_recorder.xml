@@ -3,7 +3,7 @@
     <string name="road_experimental">Экспериментально</string>
     <string name="rec_title">Записывать дорогу</string>
     <string name="rec_detail">Пока работает Дозор дороги, последние две минуты дороги хранятся на этом телефоне. Удар, резкое торможение, предупреждение, аварийка или нажатие сохраняют минутный клип с временем, местом и скоростью машины, вписанными в кадр.</string>
-    <string name="rec_legal">Разрешено в большинстве стран, ограничено в некоторых (Австрия, Португалия). Клипы остаются на этом телефоне, никуда не отправляются, звук не записывается.</string>
+    <string name="rec_legal">Разрешено в большинстве стран, ограничено в некоторых (Австрия, Португалия). Клипы остаются на этом телефоне, никуда не отправляются, если вы не настроите ниже свой сервер, и звук не записывается.</string>
     <string name="rec_clips_title">Клипы</string>
     <string name="rec_no_clips">Клипов пока нет. Клип сохраняется, когда что-то происходит, или когда вы нажимаете «Сохранить клип».</string>
     <string name="rec_keep">Сохранить клип</string>
@@ -26,4 +26,12 @@
     <string name="rec_fetch_title">Мой компьютер забирает клипы</string>
     <string name="rec_fetch_detail">Только через Tailscale, для вашего компьютера. Дайте ему этот адрес, в нём есть ключ.</string>
     <string name="rec_fetch_no_tailscale">Включите Tailscale на этом телефоне, чтобы получить адрес.</string>
+    <string name="rec_upload_title">Отправлять клипы на мой сервер</string>
+    <string name="rec_upload_detail">Каждый сохранённый клип отправляется на ваш собственный сервер WebDAV (Nextcloud, NAS, rclone), как только он готов, по Wi-Fi или мобильной сети, около 40 МБ на клип. Он также остаётся на этом телефоне.</string>
+    <string name="rec_upload_url">Адрес сервера (папка WebDAV)</string>
+    <string name="rec_upload_user">Имя пользователя</string>
+    <string name="rec_upload_password">Пароль</string>
+    <string name="rec_upload_bad_url">Используйте https:// или http:// к имени Tailscale (….ts.net).</string>
+    <string name="rec_upload_failed">Последняя отправка не удалась: %1$s. Повтор при следующем клипе.</string>
+    <string name="rec_uploaded">Отправлен</string>
 </resources>

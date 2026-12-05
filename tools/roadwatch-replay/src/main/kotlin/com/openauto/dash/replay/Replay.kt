@@ -89,7 +89,18 @@ class ReplaySession(
     /** The app's Live style: none of the recorded map is drawn. */
     var live = false
     private val composer = RoadComposer()
+    /** How each vehicle of each frame was judged ([RoadComposer.trace]). */
+    var trace: ((String) -> Unit)?
+        get() = composer.trace
+        set(value) { composer.trace = value }
     private var travelledM = 0f
+    /** Off: each vehicle's pace by its box alone, as before its picture was matched. */
+    var growth = true
+    /** The facing network's word on each vehicle (facing_look.py): by the frame's time, by the vehicle's id. */
+    var faces: Map<Long, Map<Int, FloatArray>>? = null
+    private var grey: ((Int, Int) -> Int)? = null
+    private var greyW = 0
+    private var greyH = 0
     private var frameAt = 0L
 
     /** What the lane model saw last: like the phone, it looks at every other frame, and the frames between keep this. */
@@ -106,6 +117,9 @@ class ReplaySession(
     ): FrameResult {
         leads.aspect = height.toFloat() / width
         val luma = Luma.fromRgba(rgba, width, height, rowStride, 0, lumaWidth)
+        grey = { x, y -> rgba.get((y * rowStride) + x * 4 + 1).toInt() and 255 }
+        greyW = width
+        greyH = height
         return frame(index, timeMs, luma, detections, telemetry, lanes?.let { SeenRoad.fromModel(it.chances, it.w, it.h, it.top, it.height, luma.w, luma.h) }, beside, map) { fx, fy ->
             val i = (fy * height).toInt().coerceIn(0, height - 1) * rowStride + (fx * width).toInt().coerceIn(0, width - 1) * 4
             ((rgba.get(i).toInt() and 255) shl 16) or ((rgba.get(i + 1).toInt() and 255) shl 8) or (rgba.get(i + 2).toInt() and 255)
@@ -138,7 +152,7 @@ class ReplaySession(
         frameAt = timeMs
         val placed = DrawnRoad.place(detections, lead, band, lanes.carX, hfovDeg, leads.aspect, across)
         val around = composer.steadied(map.takeUnless { live }, lane, band, leads.aspect, lanes.carX, Math.tan(Math.toRadians(hfovDeg / 2.0)).toFloat(), speed, timeMs)
-        val picture = composer.compose(detections, placed, beside, band, lane, lanes.carX, hfovDeg, leads.aspect, across, mps, mps, map, around, map?.offRoad == true, warning, travelledM, timeMs, sighting.leftSupport, sighting.rightSupport, rgb)
+        val picture = composer.compose(detections, placed, beside, band, lane, lanes.carX, hfovDeg, leads.aspect, across, mps, mps, map, around, map?.offRoad == true, warning, travelledM, timeMs, sighting.leftSupport, sighting.rightSupport, rgb, grey.takeIf { growth }, greyW, greyH, faces?.get(timeMs)?.let { f -> { id: Int -> f[id] } })
         val result = FrameResult(index, timeMs, lane, lead, warning, speed, place, band.horizonY, lanes.carX, picture, detections)
         _results += result
         return result

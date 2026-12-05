@@ -219,6 +219,8 @@
     <string name="update_installed">Version %1$s</string>
     <string name="update_auto_detail">Les nouvelles versions se téléchargent seules en Wi-Fi.</string>
     <string name="update_checking">Recherche d\'une mise à jour…</string>
+    <string name="update_beta">Mises à jour bêta</string>
+    <string name="update_beta_detail">Les nouvelles versions dès qu\'elles sont prêtes, avant tout le monde</string>
     <string name="update_checked_at">À jour. Vérifié à %1$s.</string>
     <string name="update_check_failed">Vérification impossible. Le téléphone est-il connecté à Internet ?</string>
     <string name="update_allow_installs">Autorisez les installations depuis cette appli, puis touchez Installer à nouveau.</string>

@@ -42,6 +42,7 @@
     <string name="road_hud_left">Nach links lenken</string>
     <string name="road_hud_right">Nach rechts lenken</string>
     <string name="road_view_seat">Cockpit</string>
+    <string name="road_view_map">3D-Karte</string>
     <string name="road_view_camera">Kamera</string>
     <string name="road_bright">Aufhellen</string>
     <string name="road_stop">Beenden</string>

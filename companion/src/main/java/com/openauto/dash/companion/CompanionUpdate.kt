@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -86,7 +87,7 @@ object CompanionUpdate {
         if (!force && checkedAt != 0L && now - checkedAt < CHECK_EVERY_MS) return
         checking = scope.launch {
             _checked.value = Check.Checking
-            val release = withContext(Dispatchers.IO) { fetchLatest() }
+            val release = withContext(Dispatchers.IO) { if (beta(app)) fetchNewestBuild() else fetchLatest() }
             if (release == null) {
                 _checked.value = Check.Failed
                 return@launch
@@ -109,6 +110,15 @@ object CompanionUpdate {
                 else -> Unit
             }
         }
+    }
+
+    /** The driver takes beta builds: every build of main that passed its tests, before it is promoted (as the launcher's switch). */
+    fun beta(context: Context): Boolean = prefs(context).getBoolean(KEY_BETA, false)
+
+    /** Switches channel and looks again at once, so a beta build starts downloading on Wi-Fi straight away. */
+    fun setBeta(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BETA, on).apply()
+        check(context, force = true)
     }
 
     /** "Later": the card stays away until a newer build comes along. */
@@ -228,28 +238,46 @@ object CompanionUpdate {
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    private fun fetchLatest(): Release? {
+    /** Stable: GitHub's "latest" release (a beta promoted by hand). */
+    private fun fetchLatest(): Release? =
+        fetchText(RELEASES_URL + "/latest")?.let { runCatching { release(JSONObject(it)) }.getOrNull() }
+
+    /** Beta: the newest build of main, pre-releases included; branch test builds ("x-v1.0.700") left out. */
+    private fun fetchNewestBuild(): Release? {
+        val list = fetchText("$RELEASES_URL?per_page=100")?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return null
+        return (0 until list.length())
+            .mapNotNull { list.optJSONObject(it) }
+            .filter { !it.optBoolean("draft") && MAIN_TAG.matches(it.optString("tag_name")) }
+            .mapNotNull { runCatching { release(it) }.getOrNull() }
+            .maxByOrNull { it.build }
+    }
+
+    /** A release's build and companion APK; null when it carries none. */
+    private fun release(json: JSONObject): Release? {
+        val tag = json.optString("tag_name")
+        val build = Regex("(\\d+)").findAll(tag).lastOrNull()?.value?.toLongOrNull() ?: return null
+        val assets = json.optJSONArray("assets") ?: return null
+        for (i in 0 until assets.length()) {
+            val asset = assets.getJSONObject(i)
+            if (!asset.optString("name").equals(APK_ASSET, ignoreCase = true)) continue
+            val url = asset.optString("browser_download_url")
+            // The URL comes from a document fetched over the network: GitHub's own hosts only.
+            if (url.startsWith("https://") && Uri.parse(url).host in ALLOWED_HOSTS) return Release(build, tag, url)
+        }
+        return null
+    }
+
+    private fun fetchText(url: String): String? {
         var connection: HttpURLConnection? = null
         return try {
-            connection = (URL(LATEST_URL).openConnection() as HttpURLConnection).apply {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "Dashwheel-Companion-Updater")
                 connectTimeout = 10_000
                 readTimeout = 10_000
             }
             if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
-            val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            val tag = json.optString("tag_name")
-            val build = Regex("(\\d+)").findAll(tag).lastOrNull()?.value?.toLongOrNull() ?: return null
-            val assets = json.optJSONArray("assets") ?: return null
-            for (i in 0 until assets.length()) {
-                val asset = assets.getJSONObject(i)
-                if (!asset.optString("name").equals(APK_ASSET, ignoreCase = true)) continue
-                val url = asset.optString("browser_download_url")
-                // The URL comes from a document fetched over the network: GitHub's own hosts only.
-                if (url.startsWith("https://") && Uri.parse(url).host in ALLOWED_HOSTS) return Release(build, tag, url)
-            }
-            null
+            connection.inputStream.bufferedReader().use { it.readText() }
         } catch (e: Exception) {
             null
         } finally {
@@ -315,7 +343,10 @@ object CompanionUpdate {
     private fun prefs(context: Context) = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
 
     const val EXTRA_INSTALL = "install_update"
-    private const val LATEST_URL = "https://api.github.com/repos/deviloufr-ai/Dashwheel/releases/latest"
+    private const val RELEASES_URL = "https://api.github.com/repos/deviloufr-ai/Dashwheel/releases"
+    /** A build of main ("v1.0.712"), as the launcher's UpdateManager.isMainTag. */
+    private val MAIN_TAG = Regex("^v\\d+\\.\\d+\\.\\d+$")
+    private const val KEY_BETA = "beta"
     /** The companion's asset in each release (see .github/workflows/build.yml). */
     private const val APK_ASSET = "dashwheel-companion.apk"
     private const val APK_MIME = "application/vnd.android.package-archive"

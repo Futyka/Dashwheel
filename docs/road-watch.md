@@ -262,7 +262,9 @@ Off until the driver turns it on (Companion, Car tab, "Record the road"). While 
 
 Two triggers within 10 s are one clip. Recording pauses when Android reports the phone severe-hot (`PowerManager` thermal status) or under 400 MB free, and resumes by itself. On a phone whose camera can't run the preview, Road watch's frames and the video together, the road is watched without being recorded, and the screen says so.
 
-Law: dashcams are allowed in most of Europe, restricted in Austria and Portugal among others; the card says so, and the clips stay on the phone.
+**Sent to the driver's own server, like a security camera** (`ClipUpload`, off until turned on, Car tab, "Send clips to my server"). Each kept clip goes, as soon as it is whole, to a WebDAV folder the driver gives (Nextcloud, a NAS, `rclone serve webdav` on a PC), over any network, mobile data included: about 40 MB a clip. Flat, PUT only: `<folder>/<clip name>-clip.json`, `-road.jsonl`, then `-clip.mp4` (Android's HTTP client cannot send `MKCOL`, and Nextcloud refuses a PUT into a missing folder). Basic auth; the password sits in the app's private preferences, never backed up. https anywhere, plain http only to a Tailscale name (`*.ts.net`, the network security config), so a home server reached over Tailscale needs no certificate and no open port. Once its files are in, a `.uploaded` file beside the clip marks it and the Clips card says "Uploaded". One that fails waits: tried again at the next clip, when Road watch starts, and every 5 minutes while it runs; a clip still waiting when 25 newer ones are kept is lost with it.
+
+Law: dashcams are allowed in most of Europe, restricted in Austria and Portugal among others; the card says so, and the clips stay on the phone unless the driver sets up a server.
 
 ## Later: the car's own cameras
 

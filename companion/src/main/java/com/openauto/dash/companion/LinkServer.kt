@@ -461,6 +461,7 @@ object LinkServer {
             is CarLog -> send(CarLogAck(message.id, CarLogStore.receive(context, message)))
             is CarLookAck -> CarLookSender.acked(message)
             is com.openauto.dash.link.OwnCarBack -> OwnCarPicture.receive(context, message.png)
+            is com.openauto.dash.link.MapboxToken -> MapboxTokenStore.receive(context, message.token)
             is DriveSync -> DriveJournal.sync(context, message.drives)
             is DriveReport -> DriveJournal.update(context, message.drive)
             is TypeResult -> CarKeyboard.answered(message)
@@ -470,7 +471,7 @@ object LinkServer {
             }
             is PointerAccess -> CarTouchpad.answered(message)
             is RescueResult -> CarRescue.answered(message)
-            is PhotoAnswer -> PhotoQuestions.answered(message)
+            is PhotoAnswer -> if (message.kind == com.openauto.dash.link.PhotoQuestion.BUILDINGS) StreetLooks.answered(message) else PhotoQuestions.answered(message)
             ObdOpen -> ObdRelay.open(context)
             ObdClose -> ObdRelay.close()
             is ObdTx -> ObdRelay.write(message.data)

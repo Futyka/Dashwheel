@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.StateFlow
 object MapServers {
     const val DEFAULT_STYLE_DARK = "https://tiles.openfreemap.org/styles/dark"
     const val DEFAULT_STYLE_LIGHT = "https://tiles.openfreemap.org/styles/positron"
+    /** Mapbox's own styles: drawn instead of the free defaults once a Mapbox token is in Your API keys. */
+    const val MAPBOX_STYLE_DARK = "mapbox://styles/mapbox/dark-v11"
+    const val MAPBOX_STYLE_LIGHT = "mapbox://styles/mapbox/light-v11"
     const val DEFAULT_ROUTING = "https://valhalla1.openstreetmap.de/route"
     /** The public Overpass servers ([Overpass.SERVERS]): nothing of the driver's own. */
     const val DEFAULT_OVERPASS = ""
@@ -46,6 +49,16 @@ object MapServers {
     private const val KEY_LIGHT = "style_light"
     private const val KEY_ROUTING = "routing"
     private const val KEY_OVERPASS = "overpass"
+    private const val KEY_COLOURS = "colours"
+
+    private val _colours = MutableStateFlow(MapColours.CLEAR)
+    /** How the dark map is coloured (Settings, Driving): issue 190. */
+    val colours: StateFlow<MapColours> = _colours
+
+    fun saveColours(context: Context, colours: MapColours) {
+        _colours.value = colours
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_COLOURS, colours.name).apply()
+    }
 
     private val _current = MutableStateFlow(Servers())
     val current: StateFlow<Servers> = _current
@@ -57,18 +70,19 @@ object MapServers {
         loaded = true
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _current.value = Servers(
-            styleDark = p.getString(KEY_DARK, null)?.takeIf(::usable) ?: DEFAULT_STYLE_DARK,
-            styleLight = p.getString(KEY_LIGHT, null)?.takeIf(::usable) ?: DEFAULT_STYLE_LIGHT,
+            styleDark = p.getString(KEY_DARK, null)?.takeIf(::usableStyle) ?: DEFAULT_STYLE_DARK,
+            styleLight = p.getString(KEY_LIGHT, null)?.takeIf(::usableStyle) ?: DEFAULT_STYLE_LIGHT,
             routing = p.getString(KEY_ROUTING, null)?.takeIf(::usable) ?: DEFAULT_ROUTING,
             overpass = p.getString(KEY_OVERPASS, null)?.takeIf(::usable) ?: DEFAULT_OVERPASS
         )
+        _colours.value = MapColours.entries.firstOrNull { it.name == p.getString(KEY_COLOURS, null) } ?: MapColours.CLEAR
     }
 
     /** Keeps [servers], each blank or unusable address falling back to its default. */
     fun save(context: Context, servers: Servers) {
         val s = Servers(
-            styleDark = servers.styleDark.trim().takeIf(::usable) ?: DEFAULT_STYLE_DARK,
-            styleLight = servers.styleLight.trim().takeIf(::usable) ?: DEFAULT_STYLE_LIGHT,
+            styleDark = servers.styleDark.trim().takeIf(::usableStyle) ?: DEFAULT_STYLE_DARK,
+            styleLight = servers.styleLight.trim().takeIf(::usableStyle) ?: DEFAULT_STYLE_LIGHT,
             routing = servers.routing.trim().takeIf(::usable) ?: DEFAULT_ROUTING,
             overpass = servers.overpass.trim().takeIf(::usable) ?: DEFAULT_OVERPASS
         )
@@ -79,11 +93,30 @@ object MapServers {
             .apply()
     }
 
+    /** The style the map draws: Mapbox's in place of a free default when [mapboxToken]; a style of the driver's own as it is. */
+    fun style(servers: Servers, light: Boolean, mapboxToken: Boolean): String = when {
+        light -> servers.styleLight.takeUnless { mapboxToken && it == DEFAULT_STYLE_LIGHT } ?: MAPBOX_STYLE_LIGHT
+        else -> servers.styleDark.takeUnless { mapboxToken && it == DEFAULT_STYLE_DARK } ?: MAPBOX_STYLE_DARK
+    }
+
     /** A web address the map or the router can be asked: http or https, with a host. */
     internal fun usable(url: String): Boolean {
         val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return false
         return (u.scheme == "https" || u.scheme == "http") && !u.host.isNullOrBlank()
     }
+
+    /** [usable], or a mapbox://styles/… address, loaded with the Mapbox token of Your API keys. */
+    internal fun usableStyle(url: String): Boolean =
+        usable(url) || url.trim().let { it.startsWith("mapbox://styles/") && it.length > "mapbox://styles/".length }
+}
+
+/** The dark map's colour sets: its style's own, its streets in clear or bright greys, in colour, a city at dusk. */
+enum class MapColours(val label: Int) {
+    ORIGINAL(R.string.map_colours_original),
+    CLEAR(R.string.map_colours_clear),
+    BRIGHT(R.string.map_colours_bright),
+    COLOURFUL(R.string.map_colours_colourful),
+    DUSK(R.string.map_colours_dusk)
 }
 
 /** Settings → Expert → Map and route servers: the four addresses, and the free defaults back. */
@@ -112,9 +145,9 @@ internal fun MapServersSheet(onDismiss: () -> Unit) {
     ) {
         Text(stringResource(R.string.map_servers_explanation), color = DashColors.TextSecondary, style = MaterialTheme.typography.bodyMedium)
         Label(stringResource(R.string.map_servers_style_dark))
-        UrlField(dark) { dark = it }
+        UrlField(dark, MapServers::usableStyle) { dark = it }
         Label(stringResource(R.string.map_servers_style_light))
-        UrlField(light) { light = it }
+        UrlField(light, MapServers::usableStyle) { light = it }
         Label(stringResource(R.string.map_servers_routing))
         UrlField(routing) { routing = it }
         Label(stringResource(R.string.map_servers_overpass))
@@ -124,12 +157,12 @@ internal fun MapServersSheet(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun UrlField(value: String, onChange: (String) -> Unit) {
+private fun UrlField(value: String, valid: (String) -> Boolean = MapServers::usable, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
         singleLine = true,
-        isError = value.isNotBlank() && !MapServers.usable(value),
+        isError = value.isNotBlank() && !valid(value),
         modifier = Modifier.fillMaxWidth(),
         colors = fieldColors()
     )

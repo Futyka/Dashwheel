@@ -30,4 +30,11 @@
     <string name="start_greet_morning">Jó reggelt</string>
     <string name="start_greet_afternoon">Jó napot</string>
     <string name="start_greet_evening">Jó estét</string>
+    <!-- Settings, Look: the driver's own photo behind the dashboard (Wallpaper.kt) -->
+    <string name="wallpaper_title">Háttérkép</string>
+    <string name="wallpaper_detail">Saját fotó a műszerfal mögött, elsötétítve, hogy a műszerek olvashatók maradjanak. A Canvas és a Liquid megtartja a saját képét.</string>
+    <string name="wallpaper_choose">Fotó választása</string>
+    <string name="wallpaper_remove">Eltávolítás</string>
+    <string name="wallpaper_failed">A kép nem olvasható</string>
+    <string name="wallpaper_no_picker">Ezen az egységen nincs fájlválasztó</string>
 </resources>

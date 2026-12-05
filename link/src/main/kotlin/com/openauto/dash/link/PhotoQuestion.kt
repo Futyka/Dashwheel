@@ -18,6 +18,8 @@ data class PhotoQuestion(val id: Long, val kind: String, val jpeg: String) : Lin
     companion object {
         const val LIGHT = "light"
         const val BOOKLET = "booklet"
+        /** Road watch's street ahead, while driving: what its buildings look like, for the 3D map ([BuildingLook]). */
+        const val BUILDINGS = "buildings"
 
         /** The photo's bytes at most, before base64: well inside a frame once a third bigger. */
         const val MAX_BYTES = 300 * 1024
@@ -42,12 +44,40 @@ data class PhotoAnswer(
     val text: String = "",
     val steps: List<String> = emptyList(),
     val services: List<ServiceEntry> = emptyList(),
+    val buildings: List<BuildingLook> = emptyList(),
     val error: String = ""
 ) : LinkMessage {
     companion object {
         const val SEVERITY_OK = "ok"
         const val SEVERITY_SOON = "soon"
         const val SEVERITY_STOP = "stop"
+    }
+}
+
+/**
+ * The buildings along one [side] of the street ahead ([SIDE_LEFT], [SIDE_RIGHT]), as Gemini saw them: the colour of
+ * their walls and of their roofs (#RRGGBB), how many floors they have, their roof's shape and their walls' material
+ * (com.openauto.dash.roadwatch.BuildingStyle's names), how far apart their windows are, shops along the ground floor,
+ * balconies. [x0] to [x1]: where the building's front is across the photo (0 its left edge, 1 its right), when Gemini
+ * described buildings one by one; -1 for a side of the street as a whole.
+ */
+@Serializable
+data class BuildingLook(
+    val side: String,
+    val facade: String,
+    val roof: String,
+    val floors: Int,
+    val roofShape: String = "flat",
+    val material: String = "render",
+    val bayM: Float = 3f,
+    val shop: Boolean = false,
+    val balconies: Boolean = false,
+    val x0: Float = -1f,
+    val x1: Float = -1f
+) {
+    companion object {
+        const val SIDE_LEFT = "left"
+        const val SIDE_RIGHT = "right"
     }
 }
 

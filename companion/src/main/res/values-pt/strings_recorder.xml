@@ -3,7 +3,7 @@
     <string name="road_experimental">Experimental</string>
     <string name="rec_title">Gravar a estrada</string>
     <string name="rec_detail">Enquanto o Vigia da estrada funciona, os últimos dois minutos de estrada ficam neste telemóvel. Uma pancada, uma travagem brusca, um aviso, os quatro piscas ou um toque guardam um clipe de um minuto, com a hora, o local e a velocidade do carro escritos na imagem.</string>
-    <string name="rec_legal">Permitido na maioria dos países, restrito nalguns (Áustria, Portugal). Os clipes ficam neste telemóvel, nada é enviado para lado nenhum e não se grava som.</string>
+    <string name="rec_legal">Permitido na maioria dos países, restrito em alguns (Áustria, Portugal). Os clipes ficam neste telemóvel, não são enviados para lado nenhum a menos que configure o seu próprio servidor abaixo, e nenhum som é gravado.</string>
     <string name="rec_clips_title">Clipes</string>
     <string name="rec_no_clips">Ainda sem clipes. Um é guardado quando algo acontece, ou quando toca em Guardar clipe.</string>
     <string name="rec_keep">Guardar clipe</string>
@@ -26,4 +26,12 @@
     <string name="rec_fetch_title">O meu computador obtém os clipes</string>
     <string name="rec_fetch_detail">Só por Tailscale, para o seu próprio computador. Dê-lhe este endereço, que contém a chave.</string>
     <string name="rec_fetch_no_tailscale">Ative o Tailscale neste telemóvel para obter o endereço.</string>
+    <string name="rec_upload_title">Enviar clipes para o meu servidor</string>
+    <string name="rec_upload_detail">Cada clipe guardado vai para o seu próprio servidor WebDAV (Nextcloud, um NAS, rclone) assim que fica pronto, por Wi-Fi ou dados móveis, cerca de 40 MB por clipe. Também fica neste telemóvel.</string>
+    <string name="rec_upload_url">Endereço do servidor (pasta WebDAV)</string>
+    <string name="rec_upload_user">Nome de utilizador</string>
+    <string name="rec_upload_password">Palavra-passe</string>
+    <string name="rec_upload_bad_url">Use https://, ou http:// para um nome Tailscale (….ts.net).</string>
+    <string name="rec_upload_failed">O último envio falhou: %1$s. Nova tentativa no próximo clipe.</string>
+    <string name="rec_uploaded">Enviado</string>
 </resources>

@@ -219,6 +219,8 @@
     <string name="update_installed">Versie %1$s</string>
     <string name="update_auto_detail">Nieuwe versies downloaden vanzelf via wifi.</string>
     <string name="update_checking">Zoeken naar updates…</string>
+    <string name="update_beta">Bèta-updates</string>
+    <string name="update_beta_detail">Nieuwe versies zodra ze klaar zijn, voor iedereen anders</string>
     <string name="update_checked_at">Bijgewerkt. Gecontroleerd om %1$s.</string>
     <string name="update_check_failed">Controleren lukte niet. Is de telefoon online?</string>
     <string name="update_allow_installs">Sta installaties vanuit deze app toe en tik dan opnieuw op Installeren.</string>

@@ -221,6 +221,8 @@
     <string name="update_installed">Версия %1$s</string>
     <string name="update_auto_detail">Новые версии загружаются сами по Wi-Fi.</string>
     <string name="update_checking">Проверка обновлений…</string>
+    <string name="update_beta">Бета-обновления</string>
+    <string name="update_beta_detail">Новые версии сразу после сборки, раньше всех</string>
     <string name="update_checked_at">Обновлений нет. Проверено в %1$s.</string>
     <string name="update_check_failed">Не удалось проверить. Телефон в сети?</string>
     <string name="update_allow_installs">Разрешите установку из этого приложения, затем снова нажмите Установить.</string>

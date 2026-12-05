@@ -438,6 +438,14 @@ class RoadPictureTest {
         assertEquals(4.4f / 1.8f, Turned.wider(ThingKind.CAR, turn), 0.1f)
         // Standing aslant right of the road: nose away from it.
         assertTrue(Oncoming().turn(2, ThingKind.CAR, 3.2f, 1f, 20f, 0L) > 0f)
+        // The facing network's word beats the outline's width: a narrow outline it calls a side is drawn side-on, a wide one it calls an end straight.
+        var told = 0f
+        val sideOn = Oncoming()
+        for (k in 0..20) told = sideOn.turn(3, ThingKind.CAR, 1.8f, 3f, 12f, k * 100L, side = true)
+        assertEquals(Turned.QUARTER, kotlin.math.abs(told), 0.1f)
+        val end = Oncoming()
+        for (k in 0..20) told = end.turn(4, ThingKind.CAR, 4.4f, 3f, 12f, k * 100L, side = false)
+        assertEquals(0f, told, 0.05f)
     }
 
     @Test

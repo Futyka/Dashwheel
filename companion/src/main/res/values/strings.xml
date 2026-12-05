@@ -221,6 +221,8 @@
     <string name="update_installed">Version %1$s</string>
     <string name="update_auto_detail">New versions download by themselves on Wi-Fi.</string>
     <string name="update_checking">Checking for updates…</string>
+    <string name="update_beta">Beta updates</string>
+    <string name="update_beta_detail">New versions as soon as they are built, before they reach everyone</string>
     <string name="update_checked_at">Up to date. Checked at %1$s.</string>
     <string name="update_check_failed">Could not check. Is the phone online?</string>
     <string name="update_allow_installs">Allow installs from this app, then tap Install again.</string>

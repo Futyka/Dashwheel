@@ -352,14 +352,17 @@ class Oncoming {
      * less: there the box is small and soon gone. [tall]: how high its outline is in the frame, 0 when not known.
      * [cut]: its box is cut by the side of what the detector looks at; it is then as it was last told (one that came
      * turned its tail to the car as it passed: its cut box no longer grew).
+     * [grown]: how its picture has grown ([Growth]); null: by its box.
      */
     // shortcut: the other way's traffic is taken to be on the left, wrong where one drives on the left; upgrade with the country's side when a tester there asks.
-    fun update(id: Int, z: Float, x: Float, ownMps: Float, now: Long, tall: Float = 0f, cut: Boolean = false): Boolean {
+    fun update(id: Int, z: Float, x: Float, ownMps: Float, now: Long, tall: Float = 0f, cut: Boolean = false, grown: Growth.Grown? = null): Boolean {
         seen.values.removeAll { now - it.at > FORGET_MS }
         val s = seen[id] ?: return false.also { seen[id] = Seen(z, now) }
         val dt = (now - s.at) / 1000f
         if (dt < MIN_DT_S) return s.towards
-        val rate = (z - s.z) / dt
+        // By how its picture has grown where that was read ([Growth]): its box shakes more than a far car grows.
+        val fitted = grown?.let { z * (1f - it.scale) / it.dtS }
+        val rate = fitted ?: ((z - s.z) / dt)
         s.z = z
         s.at = now
         if (cut) return s.towards
@@ -373,7 +376,7 @@ class Oncoming {
         val i = s.steps % s.last.size
         // How fast it nears by how much taller its outline has grown since the oldest step kept (null: not known).
         val k = if (s.steps >= s.last.size) i else 0
-        val byHeight = if (s.steps > 0 && tall > 0f && s.talls[k] > 0f && now > s.ats[k]) z * (1f - tall / s.talls[k]) / ((now - s.ats[k]) / 1000f) else null
+        val byHeight = fitted ?: if (s.steps > 0 && tall > 0f && s.talls[k] > 0f && now > s.ats[k]) z * (1f - tall / s.talls[k]) / ((now - s.ats[k]) / 1000f) else null
         s.byHeight = byHeight
         s.last[i] = rate
         s.talls[i] = tall
@@ -382,14 +385,19 @@ class Oncoming {
         s.rate = s.last.copyOf(minOf(s.steps, s.last.size)).sorted().let { it[it.size / 2] }
         val left = x < -RoadPicture.LANE_M / 2
         // Its distance is read off a box a few pixels high, so it shakes with the distance squared: further off, more is asked.
-        val margin = (if (left) LEFT_MARGIN_MPS else MARGIN_MPS) + z * z * SHAKE
+        // (Read off its picture it does not shake so: a share of the car's own speed is asked, whatever the distance.)
+        val margin = if (fitted != null) maxOf(FIT_MARGIN_MPS, ownMps * FIT_MARGIN_SHARE) else (if (left) LEFT_MARGIN_MPS else MARGIN_MPS) + z * z * SHAKE
         // Taken back when it turns out to near no faster than a standing thing: a parked car's first shaky steps are not for good.
         if (s.steps >= (if (left) LEFT_STEPS else MIN_STEPS)) {
             // Not on the memory of a first wild step alone: this step has to near faster than a standing thing too.
             // Nor on its width alone: two parked cars' boxes run into one twice as wide for a moment, and no taller; a car
             // turning shows more of its side. One that comes has grown taller too.
             val taller = byHeight == null || byHeight < -(ownMps + margin / 2)
-            if (s.rate < -(ownMps + margin) && rate < -(ownMps + margin / 2) && taller) s.towards = true else if (s.rate > -(ownMps + margin / 2)) s.towards = false
+            // Nor right of the car's lane: the other way's traffic is on its left. (A box sliding along a row of cars parked
+            // on the right neared like one that comes, and was drawn coming down the car's own lane.)
+            if (s.rate < -(ownMps + margin) && rate < -(ownMps + margin / 2) && taller && x < RoadPicture.LANE_M / 2) s.towards = true
+            // (By its height too: a box that slid along a row of parked cars neared fast by its width for a second on.)
+            else if (s.rate > -(ownMps + margin / 2) || (byHeight != null && byHeight > -(ownMps + margin / 4))) s.towards = false
         }
         if (s.towards) s.toldAt = now
         return s.towards
@@ -399,8 +407,10 @@ class Oncoming {
      * How far vehicle [id] is turned off the road's direction ([Thing.turn]), eased over the frames it is followed.
      * How much: by how wide its outline is ([Turned.of]). Which way: the way it moves across the road; standing, its
      * nose away from the car's way (one parked aslant, one turning off).
+     * [side]: the facing network is sure it shows its side (true) or one of its ends (false); null: it has no word.
+     * [noseRight]: which end shows its tail lamps, where that is plain: it beats the way it moves.
      */
-    fun turn(id: Int, kind: ThingKind, wideM: Float, x: Float, z: Float, now: Long): Float {
+    fun turn(id: Int, kind: ThingKind, wideM: Float, x: Float, z: Float, now: Long, side: Boolean? = null, noseRight: Boolean? = null): Float {
         val s = seen.getOrPut(id) { Seen(z, now) }
         val dt = (now - s.sideAt) / 1000f
         if (s.side.isNaN() || dt >= MIN_DT_S) {
@@ -408,11 +418,22 @@ class Oncoming {
             s.side = x
             s.sideAt = now
         }
-        val by = Turned.of(kind, wideM, x, z)
+        // The facing network's word where it has one ([side]): side-on, or end-on. Its outline's width said side-on of
+        // one vehicle in six that the network saw so, and straight on of one in three.
+        val by = if (side == true) Turned.QUARTER else if (side == false) 0f else Turned.of(kind, wideM, x, z)
         // The way once taken is kept until it plainly moves the other: a turned car does not spin on a shaking box.
-        if (abs(s.drift) > DRIFT_MPS) s.right = s.drift > 0 else if (s.right == null && by > 0f) s.right = x >= 0
+        if (noseRight != null) s.right = noseRight else if (abs(s.drift) > DRIFT_MPS) s.right = s.drift > 0 else if (s.right == null && by > 0f) s.right = x >= 0
         s.turn += ((if (s.right == false) -by else by) - s.turn) * TURN_EASE
         return s.turn
+    }
+
+    /**
+     * Whether vehicle [id] stands (parked, or stopped in a queue): followed long enough, the car driving fast enough to
+     * tell, and it nears as fast as a standing thing would.
+     */
+    fun stands(id: Int, ownMps: Float): Boolean {
+        val s = seen[id] ?: return false
+        return !s.towards && ownMps >= TELLING_MPS && s.steps >= MIN_STEPS && !drives(id, ownMps)
     }
 
     /**
@@ -438,6 +459,9 @@ class Oncoming {
         return s.shape > TALL
     }
 
+    /** What is known of vehicle [id], for a replay's trace: its pace, the same by its height, the steps it was judged on, whether it comes. */
+    fun told(id: Int): String = seen[id]?.let { "${it.rate},${it.byHeight},${it.steps},${it.towards}" } ?: ",,,"
+
     /** Vehicle [id]'s outline as [tall] has followed it, its height over its width; 0 while not known. */
     fun shape(id: Int): Float = seen[id]?.shape ?: 0f
 
@@ -453,6 +477,8 @@ class Oncoming {
         const val DRIVES_MPS = 3f
         const val DRIVES_SHARE = 0.5f
         const val LEFT_MARGIN_MPS = 4f
+        const val FIT_MARGIN_MPS = 3f
+        const val FIT_MARGIN_SHARE = 0.4f
         const val JUDGE_WITHIN_M = 55f
         const val FAR_HOLD_MS = 1_000L
         const val SHAKE = 1 / 250f

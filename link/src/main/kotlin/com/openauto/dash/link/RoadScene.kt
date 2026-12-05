@@ -101,3 +101,11 @@ data class RoadSketch(val picture: RoadPicture) : LinkMessage
 @Serializable
 @SerialName("own_car_back")
 data class OwnCarBack(val png: String) : LinkMessage
+
+/**
+ * Head unit → phone, when the phone starts watching the road: the driver's
+ * Mapbox token (Your API keys), for Road watch's 3D map to draw Mapbox's map.
+ */
+@Serializable
+@SerialName("mapbox_token")
+data class MapboxToken(val token: String) : LinkMessage

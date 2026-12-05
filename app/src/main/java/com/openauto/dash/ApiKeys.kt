@@ -54,7 +54,9 @@ internal enum class ApiService(
 ) {
     GEMINI(R.string.ai_key, R.string.api_keys_gemini_uses, "https://aistudio.google.com/apikey"),
     /** Fuel prices in Germany ([Tankerkoenig]). */
-    TANKERKOENIG(R.string.api_keys_tankerkoenig, R.string.api_keys_tankerkoenig_uses, Tankerkoenig.SIGN_UP);
+    TANKERKOENIG(R.string.api_keys_tankerkoenig, R.string.api_keys_tankerkoenig_uses, Tankerkoenig.SIGN_UP),
+    /** Mapbox's tiles for a mapbox:// style on the map servers page ([MapServers]). */
+    MAPBOX(R.string.api_keys_mapbox, R.string.api_keys_mapbox_uses, "https://account.mapbox.com/access-tokens/");
 }
 
 internal object ApiKeys {
@@ -77,7 +79,7 @@ internal object ApiKeys {
         return when (service) {
             // The AI mechanic's own settings keep the Gemini key: one store, two pages.
             ApiService.GEMINI -> AiSettings.load(context).apiKey
-            ApiService.TANKERKOENIG -> prefs(context).getString(service.name, "").orEmpty()
+            ApiService.TANKERKOENIG, ApiService.MAPBOX -> prefs(context).getString(service.name, "").orEmpty()
         }
     }
 
@@ -97,6 +99,8 @@ internal object ApiKeys {
                 // The stations around are read again with (or without) the key.
                 FuelPriceRepo.forget()
             }
+            // The map takes the token when it next opens (MapLibrePanel).
+            ApiService.MAPBOX -> prefs(context).edit().putString(service.name, clean).apply()
         }
         _version.value++
     }

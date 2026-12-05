@@ -400,4 +400,11 @@
     <string name="alerts_group_road">Na drodze</string>
     <string name="alerts_group_start">Na starcie</string>
     <string name="settings_system_app_on">Zainstalowano. Widżety Androida dodają się bez pytania.</string>
+    <string name="map_colours_title">Kolory mapy</string>
+    <string name="map_colours_detail">Jak ciemna mapa rysuje ulice</string>
+    <string name="map_colours_original">Oryginalne</string>
+    <string name="map_colours_clear">Wyraźne ulice</string>
+    <string name="map_colours_bright">Jasne ulice</string>
+    <string name="map_colours_colourful">Kolorowe</string>
+    <string name="map_colours_dusk">Zmierzch</string>
 </resources>

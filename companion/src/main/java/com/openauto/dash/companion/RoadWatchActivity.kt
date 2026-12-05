@@ -287,8 +287,11 @@ class RoadWatchActivity : ComponentActivity() {
             val provider = runCatching { future.get() }.getOrNull() ?: return@addListener
             val fourByThree = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-                // 1280 across: a speed-limit sign is readable about twice as far off as at 640.
-                .setResolutionStrategy(ResolutionStrategy(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                // 1920 across. The detector needs a vehicle some 30 pixels wide in its own picture: over 26 recorded drives it
+                // found 5 % of the vehicles 45 to 60 m off at half the detail. At 1280 its horizon look had every pixel
+                // there was; here its far look ([RoadDetector.detect]) has half as many again, and each vehicle's own
+                // picture, for the way it faces and how it grows, is that much finer.
+                .setResolutionStrategy(ResolutionStrategy(Size(1920, 1440), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
                 .build()
             val preview = Preview.Builder()
                 .setResolutionSelector(
@@ -683,7 +686,8 @@ private fun RoadDrawing(watch: RoadWatch, shown: RoadViewKind, onTap: () -> Unit
         val frame = frameRect(w, h, view.frameW, view.frameH)
         fun at(x: Float, y: Float) = Offset(frame.left + x * frame.width, frame.top + y * frame.height)
         val warn = view.warning
-        if (shown == RoadViewKind.SCENE || shown == RoadViewKind.SEAT) DrawnScene(view, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap() } }, seat = shown == RoadViewKind.SEAT)
+        if (shown == RoadViewKind.SCENE || shown == RoadViewKind.SEAT || shown == RoadViewKind.MAP)
+            DrawnScene(view, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap() } }, seat = shown == RoadViewKind.SEAT, map = shown == RoadViewKind.MAP)
         else if (drawn) RoadDrawn(view, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap() } })
         else Canvas(
             Modifier.fillMaxSize()
@@ -918,7 +922,7 @@ private fun RoadControls(
                 FilledTonalIconButton(onClick = { r.keep("button") }) { Icon(Icons.Filled.Videocam, contentDescription = stringResource(R.string.rec_keep)) }
             }
             // On the 3D road: the driver's own car, shown or left out.
-            if (shown == RoadViewKind.SCENE) {
+            if (shown == RoadViewKind.SCENE || shown == RoadViewKind.MAP) {
                 val car by RoadViewChoice.car.collectAsState()
                 FilledTonalIconButton(onClick = { RoadViewChoice.setCar(context, !car) }) {
                     Icon(Icons.Filled.DirectionsCar, contentDescription = stringResource(R.string.road_own_car), modifier = Modifier.alpha(if (car) 1f else 0.35f))
@@ -968,6 +972,7 @@ private fun ViewPicker(shown: RoadViewKind, onShown: (RoadViewKind) -> Unit, mod
                         RoadViewKind.DRAWN -> R.string.road_view_drawn
                         RoadViewKind.SCENE -> R.string.road_view_scene
                         RoadViewKind.SEAT -> R.string.road_view_seat
+                        RoadViewKind.MAP -> R.string.road_view_map
                     }
                 )
                 if (kind == shown) FilledTonalButton(onClick = {}) { Text(label) }

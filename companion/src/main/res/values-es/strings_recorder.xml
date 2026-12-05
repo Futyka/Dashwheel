@@ -3,7 +3,7 @@
     <string name="road_experimental">Experimental</string>
     <string name="rec_title">Grabar la carretera</string>
     <string name="rec_detail">Mientras Vigía de carretera funciona, los dos últimos minutos de carretera se guardan en este teléfono. Un golpe, un frenazo, un aviso, las luces de emergencia o un toque guardan un clip de un minuto, con la hora, el lugar y la velocidad del coche escritos en la imagen.</string>
-    <string name="rec_legal">Permitido en la mayoría de los países, restringido en algunos (Austria, Portugal). Los clips se quedan en este teléfono, no se envía nada a ningún sitio y no se graba sonido.</string>
+    <string name="rec_legal">Permitido en la mayoría de países, restringido en algunos (Austria, Portugal). Los clips se quedan en este teléfono, no se envían a ningún sitio salvo que configure su propio servidor abajo, y no se graba sonido.</string>
     <string name="rec_clips_title">Clips</string>
     <string name="rec_no_clips">Aún no hay clips. Se guarda uno cuando pasa algo, o cuando tocas Guardar clip.</string>
     <string name="rec_keep">Guardar clip</string>
@@ -26,4 +26,12 @@
     <string name="rec_fetch_title">Mi ordenador recoge los clips</string>
     <string name="rec_fetch_detail">Solo por Tailscale, para tu propio ordenador. Dale esta dirección, que lleva la clave.</string>
     <string name="rec_fetch_no_tailscale">Activa Tailscale en este teléfono para obtener la dirección.</string>
+    <string name="rec_upload_title">Enviar clips a mi servidor</string>
+    <string name="rec_upload_detail">Cada clip guardado va a su propio servidor WebDAV (Nextcloud, un NAS, rclone) en cuanto está listo, por Wi-Fi o datos móviles, unos 40 MB por clip. También se queda en este teléfono.</string>
+    <string name="rec_upload_url">Dirección del servidor (carpeta WebDAV)</string>
+    <string name="rec_upload_user">Usuario</string>
+    <string name="rec_upload_password">Contraseña</string>
+    <string name="rec_upload_bad_url">Use https://, o http:// hacia un nombre de Tailscale (….ts.net).</string>
+    <string name="rec_upload_failed">El último envío falló: %1$s. Se reintentará con el próximo clip.</string>
+    <string name="rec_uploaded">Enviado</string>
 </resources>

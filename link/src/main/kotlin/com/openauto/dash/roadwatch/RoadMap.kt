@@ -36,7 +36,9 @@ data class Block(
     /** Its wall among [Facades.SAMPLES] (0: plain), and what it is known by from one drive to the next (0: not known). */
     val look: Int = 0, val id: Long = 0,
     /** The wall the phone holds a photo of ([WallPhoto]), or -1: the phone's own, not sent to the car. */
-    val photo: Int = -1
+    val photo: Int = -1,
+    /** Rebuilt as Gemini described its street ([BuildingStyle]): drawn so in place of [look] and [photo]. */
+    val style: BuildingStyle? = null
 )
 
 /**
@@ -67,6 +69,26 @@ data class Surroundings(
             val last = i + 4 >= path.size
             if (ahead <= z1 || last) return x0 + (x1 - x0) * ((ahead - z0) / (z1 - z0)).coerceAtMost(if (last) 4f else 1f)
             i += 2
+        }
+    }
+
+    /**
+     * Whether a road the map says is driven one way has the other way's carriageway close on its left, running beside
+     * it: a street split round an island or a median, driven both ways all the same. Not a dual carriageway, whose
+     * other half is further off (7 to 10 m on 26 clips, 2026-12-04; a split street's 2 to 6 m), nor one of a motorway's
+     * or a trunk road's class.
+     */
+    fun splitLeft(): Boolean {
+        if (!oneWay || halfWidth <= 0f || halfWidth > SPLIT_HALF_M) return false
+        return roads.any { r ->
+            r.halfWidth >= halfWidth - 0.5f && r.line.chunked(2).zipWithNext().any { (a, b) ->
+                val dx = b[0] - a[0]
+                val dz = b[1] - a[1]
+                val len = hypot(dx, dz)
+                // From the car's road's middle there, on a bend too.
+                val x = (a[0] + b[0]) / 2 - bendAt(((a[1] + b[1]) / 2).coerceAtLeast(0f))
+                len >= 5f && abs(dx) <= len * 0.25f && maxOf(a[1], b[1]) > -5f && minOf(a[1], b[1]) < SPLIT_AHEAD_M && x in -SPLIT_M..-1f
+            }
         }
     }
 
@@ -105,6 +127,10 @@ data class Surroundings(
 
         /** The lane's lines are read over about this far ahead: where they lean is the road's heading there. */
         private const val LINES_M = 25f
+        /** The other way's carriageway within this of the car's road's middle, alongside within [SPLIT_AHEAD_M], up to this class of road. */
+        const val SPLIT_M = 7f
+        const val SPLIT_AHEAD_M = 60f
+        const val SPLIT_HALF_M = 4.5f
         private const val MAX_SLOPE = 0.3f
     }
 }
@@ -303,6 +329,14 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
          * a neighbour some 18 m down the street and a step across took the same id, and with it the same look and wall photo.
          */
         fun buildingId(x: Double, y: Double): Long = ((x * ID_UNITS).toLong() shl 26) or ((y * ID_UNITS).toLong() and 0x3FF_FFFFL)
+
+        /** Where the outline of building [id] ([buildingId]) starts: latitude and longitude, to the metre. */
+        fun buildingAt(id: Long): Pair<Double, Double> {
+            val x = (id ushr 26) / ID_UNITS
+            val y = (id and 0x3FF_FFFFL) / ID_UNITS
+            val lat = Math.toDegrees(2 * kotlin.math.atan(kotlin.math.exp((0.5 - y) * 2 * PI)) - PI / 2)
+            return lat to (x - 0.5) * 360.0
+        }
         /** The nearest buildings drawn and sent to the car. */
         private const val MAX_BUILDINGS = 60
     }

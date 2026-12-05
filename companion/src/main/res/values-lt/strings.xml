@@ -221,6 +221,8 @@
     <string name="update_installed">Versija %1$s</string>
     <string name="update_auto_detail">Naujos versijos atsisiunčiamos savaime per Wi-Fi.</string>
     <string name="update_checking">Tikrinami naujiniai…</string>
+    <string name="update_beta">Beta atnaujinimai</string>
+    <string name="update_beta_detail">Naujos versijos iškart, kai sukuriamos, dar prieš pasiekiant visus</string>
     <string name="update_checked_at">Naujausia versija. Patikrinta %1$s.</string>
     <string name="update_check_failed">Nepavyko patikrinti. Ar telefonas prisijungęs prie interneto?</string>
     <string name="update_allow_installs">Leiskite diegti iš šios programos, tada dar kartą palieskite Įdiegti.</string>
