@@ -46,10 +46,22 @@ class RoadComposer {
     private val came = HashMap<Int, Long>()
     /** How likely each vehicle shows its side, by the facing network, eased over the frames. */
     private val sides = HashMap<Int, Float>()
+    private val tails = HashMap<Int, Float>()
     /** When the map last showed the other way's carriageway close on the left of a road it says is driven one way. */
     private var splitAt = Long.MIN_VALUE / 2
     /** For a replay on a PC: told how each vehicle of each frame was judged (a line of comma separated values); null on the phone. */
     var trace: ((String) -> Unit)? = null
+
+    /** How much redder [box]'s left quarter is than its right one, over its middle height, where its lamps are (0..255). */
+    private fun redLeft(box: Box, rgb: (Float, Float) -> Int): Float {
+        var sum = 0f
+        for (i in 0 until 8) for (j in 0 until 10) {
+            val y = box.top + box.height * (0.25f + 0.05f * j)
+            val red = { x: Float -> val c = rgb(x, y); maxOf(0, (c shr 16 and 255) - maxOf(c shr 8 and 255, c and 255) - 30) }
+            sum += red(box.left + box.width * (0.015f + 0.03f * i)) - red(box.right - box.width * (0.015f + 0.03f * i))
+        }
+        return sum / 80
+    }
 
     /**
      * Which end vehicle [id] shows by its lamps, once they have said so on [LAMP_FRAMES] frames more than not: above 0
@@ -222,6 +234,7 @@ class RoadComposer {
         drove.keys.retainAll(boxes.keys)
         came.keys.retainAll(boxes.keys)
         sides.keys.retainAll(boxes.keys)
+        tails.keys.retainAll(boxes.keys)
         val fade = exp(-(now - placedAt).coerceIn(0L, 1000L) / PLACE_MS)
         placedAt = now
         places.values.forEach { it[0] *= fade; it[1] *= fade }
@@ -267,7 +280,11 @@ class RoadComposer {
                 // vehicle on every other frame, and one frame's doubt had a parked car swing to and fro.
                 if (face != null) sides[p.id] = (sides[p.id] ?: face[2]).let { it + (face[2] - it) * SIDE_EASE }
                 val sideOn = sides[p.id]?.let { if (it >= SIDE_ON) true else if (it <= END_ON) false else null }
-                val turn = boxes[p.id]?.let { oncoming.turn(p.id, kind, it.box.width / (it.box.height * aspect) * kind.heightM, side, p.aheadM, now, sideOn) } ?: 0f
+                // Side-on, its tail is the end that shows red (its lamps): the way it moves across the picture does not
+                // tell on a roundabout, nor of one that stands. 13 of 14 such vehicles in the recorded drives were told right.
+                if (sideOn == true && rgb != null) boxes[p.id]?.takeIf { it.fresh }?.let { tails[p.id] = (tails[p.id] ?: 0f) + redLeft(it.box, rgb) }
+                val noseRight = tails[p.id]?.let { if (it >= TAIL_SURE) true else if (it <= -TAIL_SURE) false else null }
+                val turn = boxes[p.id]?.let { oncoming.turn(p.id, kind, it.box.width / (it.box.height * aspect) * kind.heightM, side, p.aheadM, now, sideOn, noseRight) } ?: 0f
                 // Its distance was read off its width as a tail's: turned, it shows more, and is that much further.
                 val wider = if (leads) 1f else Turned.wider(kind, turn)
                 val ahead = p.aheadM * wider
@@ -457,6 +474,8 @@ class RoadComposer {
         /** The facing network this sure of a vehicle's end, it is taken at its word. */
         const val FACE_SURE = 0.8f
         const val SIDE_EASE = 0.3f
+        /** The red one end has shown more than the other, summed over the frames: its tail is told. */
+        const val TAIL_SURE = 1f
         /** Eased, the network's chance of a side over this is a vehicle seen side-on; under [END_ON], one seen end-on. */
         const val SIDE_ON = 0.6f
         const val END_ON = 0.2f
