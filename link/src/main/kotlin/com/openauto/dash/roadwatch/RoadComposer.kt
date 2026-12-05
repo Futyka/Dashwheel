@@ -462,6 +462,9 @@ class RoadComposer {
             // One that comes is in the other way's lane from the moment it is told to: not when its place has followed.
             t.id in comes -> minOf(k.roundToInt(), -1).coerceAtLeast(-maxOf(most, outer, 1))
             parked -> KERB
+            // Standing right of the car's lane's middle and never the vehicle ahead: parked at the kerb, not stopped in the
+            // lane (a stopped one the warnings hold). Far off on a bend a parked row's bearing puts it in the car's lane.
+            standing && l == null && side > 0 && outer == 0 && k > PARKED_FROM -> KERB
             else -> {
                 val near = k.roundToInt().coerceIn(-maxOf(most, if (side < 0) outer else 0), maxOf(most, if (side > 0) outer else 0))
                 // A lane is left only once well into the next: a place aside shaking about a line does not hop. On a road
@@ -502,6 +505,8 @@ class RoadComposer {
         /** A vehicle is drawn as the one ahead once it has been so this long, and this long after it last was. */
         const val LEAD_AFTER_MS = 150L
         /** Without the lane's lines, the vehicle ahead is within this of the road's middle as the map bends it, and this share of its distance more. */
+        /** One that stands, never the vehicle ahead, is parked once this many lanes right of the car's lane's middle. */
+        const val PARKED_FROM = 0.15f
         const val LEAD_WITHIN_M = 1.5f
         const val LEAD_WITHIN_SHARE = 0.03f
         const val LEAD_KEPT_MS = 500L
