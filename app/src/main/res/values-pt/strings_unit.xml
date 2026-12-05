@@ -10,6 +10,6 @@
     <string name="unit_reglink_quickboot_detail">Nas definições de fábrica do rádio. Arranca então normalmente em vez de matar as apps antes da sua suspensão rápida.</string>
     <string name="unit_reglink_whitelist_title">Pôr o Dashwheel na lista branca</string>
     <string name="unit_reglink_whitelist_detail">O firmware guarda três listas de apps autorizadas a arrancar, correr em segundo plano e sobreviver à suspensão. O Dashwheel acrescenta-se a elas com root.</string>
-    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_family_ainavi">Choiceway (Ainavi H6)</string>
     <string name="unit_save_failed">Não foi possível guardar a seleção da unidade. Tente novamente.</string>
 </resources>
