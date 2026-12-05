@@ -44,6 +44,8 @@ class RoadComposer {
     private val drove = HashMap<Int, Long>()
     /** When each vehicle was last seen to come. */
     private val came = HashMap<Int, Long>()
+    /** How likely each vehicle shows its side, by the facing network, eased over the frames. */
+    private val sides = HashMap<Int, Float>()
     /** When the map last showed the other way's carriageway close on the left of a road it says is driven one way. */
     private var splitAt = Long.MIN_VALUE / 2
     /** For a replay on a PC: told how each vehicle of each frame was judged (a line of comma separated values); null on the phone. */
@@ -219,6 +221,7 @@ class RoadComposer {
         led.keys.retainAll(boxes.keys)
         drove.keys.retainAll(boxes.keys)
         came.keys.retainAll(boxes.keys)
+        sides.keys.retainAll(boxes.keys)
         val fade = exp(-(now - placedAt).coerceIn(0L, 1000L) / PLACE_MS)
         placedAt = now
         places.values.forEach { it[0] *= fade; it[1] *= fade }
@@ -259,7 +262,12 @@ class RoadComposer {
                 // The vehicle ahead is taken to come only when it closes much faster than a stopped one would.
                 // Turned across the road (crossing, turning off, parked aslant), by how wide its outline is.
                 val kind = ThingKind.of(p.kind)
-                val turn = boxes[p.id]?.let { oncoming.turn(p.id, kind, it.box.width / (it.box.height * aspect) * kind.heightM, side, p.aheadM, now) } ?: 0f
+                val face = faces?.invoke(p.id)
+                // Side-on or end-on by the network's word over the last frames, not this one's alone: the detector sees a
+                // vehicle on every other frame, and one frame's doubt had a parked car swing to and fro.
+                if (face != null) sides[p.id] = (sides[p.id] ?: face[2]).let { it + (face[2] - it) * SIDE_EASE }
+                val sideOn = sides[p.id]?.let { if (it >= SIDE_ON) true else if (it <= END_ON) false else null }
+                val turn = boxes[p.id]?.let { oncoming.turn(p.id, kind, it.box.width / (it.box.height * aspect) * kind.heightM, side, p.aheadM, now, sideOn) } ?: 0f
                 // Its distance was read off its width as a tail's: turned, it shows more, and is that much further.
                 val wider = if (leads) 1f else Turned.wider(kind, turn)
                 val ahead = p.aheadM * wider
@@ -272,7 +280,7 @@ class RoadComposer {
                 else boxes[p.id]?.takeIf { it.fresh }?.let { growth.update(p.id, it.box, now, if (p.aheadM < GROWTH_NEAR_M) 200L else 500L, greyW, greyH, grey) }
                 val nears = oncoming.update(p.id, ahead, aside, if (leads) speedMps * 1.5f else ownMps, now, boxes[p.id]?.box?.height ?: 0f, isCut, grown) && !offRoad
                 // By its lamps too, and sooner: white ones are its front, red ones its tail whatever its shaking distance says.
-                val lamp = boxes[p.id]?.let { facing(p.id, it.box, DrawnRoad.cut(it.box, across), p.kind == VehicleKind.TRUCK || p.kind == VehicleKind.BUS, rgb, nearer, faces?.invoke(p.id)) } ?: 0
+                val lamp = boxes[p.id]?.let { facing(p.id, it.box, DrawnRoad.cut(it.box, across), p.kind == VehicleKind.TRUCK || p.kind == VehicleKind.BUS, rgb, nearer, face) } ?: 0
                 // Its front alone says which way it faces, not that it drives: one parked facing the car shows its lamps too,
                 // and was drawn coming down the other way's lane. It comes when it nears faster than a standing thing would,
                 // or while the car is too slow to tell. (A front only on the left, where the other way's traffic is: ahead
@@ -448,6 +456,10 @@ class RoadComposer {
         /** A vehicle drawn in a lane stays in it until its place aside is this many lanes from that lane's middle. */
         /** The facing network this sure of a vehicle's end, it is taken at its word. */
         const val FACE_SURE = 0.8f
+        const val SIDE_EASE = 0.3f
+        /** Eased, the network's chance of a side over this is a vehicle seen side-on; under [END_ON], one seen end-on. */
+        const val SIDE_ON = 0.6f
+        const val END_ON = 0.2f
         const val GROWTH_WITHIN_M = 70f
         const val GROWTH_NEAR_M = 25f
         const val LANE_HOLD = 0.58f

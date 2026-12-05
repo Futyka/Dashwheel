@@ -407,8 +407,9 @@ class Oncoming {
      * How far vehicle [id] is turned off the road's direction ([Thing.turn]), eased over the frames it is followed.
      * How much: by how wide its outline is ([Turned.of]). Which way: the way it moves across the road; standing, its
      * nose away from the car's way (one parked aslant, one turning off).
+     * [side]: the facing network is sure it shows its side (true) or one of its ends (false); null: it has no word.
      */
-    fun turn(id: Int, kind: ThingKind, wideM: Float, x: Float, z: Float, now: Long): Float {
+    fun turn(id: Int, kind: ThingKind, wideM: Float, x: Float, z: Float, now: Long, side: Boolean? = null): Float {
         val s = seen.getOrPut(id) { Seen(z, now) }
         val dt = (now - s.sideAt) / 1000f
         if (s.side.isNaN() || dt >= MIN_DT_S) {
@@ -416,7 +417,9 @@ class Oncoming {
             s.side = x
             s.sideAt = now
         }
-        val by = Turned.of(kind, wideM, x, z)
+        // The facing network's word where it has one ([side]): side-on, or end-on. Its outline's width said side-on of
+        // one vehicle in six that the network saw so, and straight on of one in three.
+        val by = if (side == true) Turned.QUARTER else if (side == false) 0f else Turned.of(kind, wideM, x, z)
         // The way once taken is kept until it plainly moves the other: a turned car does not spin on a shaking box.
         if (abs(s.drift) > DRIFT_MPS) s.right = s.drift > 0 else if (s.right == null && by > 0f) s.right = x >= 0
         s.turn += ((if (s.right == false) -by else by) - s.turn) * TURN_EASE
