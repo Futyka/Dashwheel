@@ -56,6 +56,7 @@ import kotlin.system.exitProcess
  *   --live yes                  the app's Live style: the 3D road from the camera alone, the recorded map not drawn
  *   --look night                the sheets' 3D road in its night look
  *   --oneway yes                the recorded map's road is taken as driven one way (clips recorded before the map said)
+ *   --looks <file>              streets described as the phone keeps them (StreetLooks): the recorded map's buildings rebuilt so
  *   --rec <road.jsonl>          what the phone recorded beside the clip: its horizon, its view, and the map about the car
  *   --sheets <dir> --every <n>  every nth frame beside the 3D road made of it, four to a sheet
  *   --from <frame>              the sheets from this frame on (with --max, a moment looked at closely)
@@ -108,6 +109,7 @@ fun main(args: Array<String>) {
     val lanes = o["lanes"]?.let { readLanes(File(it)) }
     val outlines = o["outlines"]?.let { readOutlines(File(it)) } ?: emptyMap()
     val notes = o["clip"]?.let { readNotes(File(it)) } ?: emptyList()
+    val looks = o["looks"]?.let { f -> o["clip"]?.let { StreetLooksFile(File(f), File(it)) } }
     val steady = o["speed"]?.toFloat()
     val labels = o["labels"]?.let { readLabels(File(it)) } ?: emptyList()
     val max = o["max"]?.toInt() ?: Int.MAX_VALUE
@@ -161,7 +163,7 @@ fun main(args: Array<String>) {
                     else -> b
                 }
             }
-            val result = session.frame(index, timeMs, ByteBuffer.wrap(bytes), width, height, width * 4, found, telemetry, lanes?.at(index), beside, recorded.mapAt(timeMs)?.let { if (o.containsKey("oneway")) it.copy(oneWay = true) else it })
+            val result = session.frame(index, timeMs, ByteBuffer.wrap(bytes), width, height, width * 4, found, telemetry, lanes?.at(index), beside, recorded.mapAt(timeMs)?.let { if (o.containsKey("oneway")) it.copy(oneWay = true) else it }.let { looks?.styled(it, timeMs) ?: it })
             if (sheets != null && due(index) && index >= (o["from"]?.toInt() ?: 0)) {
                 toImage(bytes, pixels, image)
                 // --show rec: what the phone itself drew then, in place of what is made of the frame now.

@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** The drawn road's two looks: the issue's first picture by day, its second by night. */
 enum class RoadLook { DAY, NIGHT }
@@ -130,6 +131,13 @@ object RoadPainter {
     private const val LIT_WINDOW = 0xFFFFE9A8.toInt()
     /** Windows are drawn on buildings less hazed than this: those within some 70 m. */
     private const val WINDOWS_FOG = 0.7f
+    private const val OPAQUE = 0xFF000000.toInt()
+    /** A rebuilt building's windows by day, a glass wall's glass, an unlit window at night, a shop's window, how tall a shop is. */
+    private const val WINDOW_GLASS = 0xFF3A4655.toInt()
+    private const val GLASS_WALL = 0xFF5F7C96.toInt()
+    private const val NIGHT_GLASS = 0xFF1C222C.toInt()
+    private const val SHOP_GLASS = 0xFF2C3A48.toInt()
+    private const val SHOP_M = 3.8f
     private const val OWN_TAIL = 0xFFFF8A70.toInt()
     private const val STOP_RED = 0xFFD42A20.toInt()
     private val LAMPS = intArrayOf(0xFFFF463C.toInt(), 0xFFFFBE28.toInt(), 0xFF3CE182.toInt())
@@ -344,9 +352,13 @@ object RoadPainter {
                 area += r[i * 2] * r[j * 2 + 1] - r[j * 2] * r[i * 2 + 1]
             }
             val turn = if (area > 0) 1f else -1f
-            // Dressed as the camera saw it, toned towards the scene so it sits in it; by night only its windows tell.
+            // Rebuilt as Gemini described its street, or dressed as the camera saw it; toned towards the scene so it sits
+            // in it, and by night only its windows tell.
+            val st = b.style
             val face = Facades.of(b.look)
-            val col = mix(if (face == null) c.block else mix(face.wall, c.block, if (c.lit) 0.75f else 0.1f), c.fog, fog)
+            val seen = st?.wall?.let { it or OPAQUE } ?: face?.wall
+            // A rebuilt one keeps its colour by day: it is the street's own, not a guess to tone down.
+            val col = mix(if (seen == null) c.block else mix(seen, c.block, if (c.lit) 0.75f else if (st != null) 0f else 0.1f), c.fog, fog)
             val walls = ArrayList<Pair<Float, FloatArray>>()
             for (i in 0 until n) {
                 val j = (i + 1) % n
@@ -377,6 +389,10 @@ object RoadPainter {
                     poly(alpha(c.fog, fog * 0.8f), wl[0], 0f, wl[1], wl[2], 0f, wl[3], wl[2], top, wl[3], wl[0], top, wl[1])
                     continue
                 }
+                if (st != null) {
+                    if (fog <= WINDOWS_FOG) styledWall(st, wl, wall, fog, b.id)
+                    continue
+                }
                 // Its windows, storey by storey, on the nearer buildings: far ones are too small to tell.
                 // None invented on a building the camera photographed: its other walls stay plain rather than get windows it may not have.
                 if (face == null || fog > WINDOWS_FOG || (b.photo >= 0 && !c.lit)) continue
@@ -397,11 +413,85 @@ object RoadPainter {
                     poly(glass, x0, y0, z0, x1, y0, z1, x1, y1, z1, x0, y1, z0)
                 }
             }
-            if (b.height < eye) {
+            if (st != null) styledRoof(st, b, fog)
+            else if (b.height < eye) {
                 val roof = FloatArray(n * 3)
                 for (i in 0 until n) { roof[i * 3] = r[i * 2]; roof[i * 3 + 1] = b.height; roof[i * 3 + 2] = r[i * 2 + 1] + ZC + CAR }
                 poly(shade(col, 0.12f), *roof)
             }
+        }
+
+        /**
+         * A rebuilt building's wall [wl] (its ends' x, z), over its [wall] colour: the bands of its storeys as its
+         * material has them, a shop front along the ground, its windows bay by bay, balconies under them.
+         */
+        private fun styledWall(st: BuildingStyle, wl: FloatArray, wall: Int, fog: Float, id: Long) {
+            val len = hypot(wl[2] - wl[0], wl[3] - wl[1])
+            val bays = (len / st.bayM).toInt().coerceIn(1, if (back > 0f) 14 else 10)
+            fun at(t: Float) = (wl[0] + (wl[2] - wl[0]) * t) to (wl[1] + (wl[3] - wl[1]) * t)
+            fun quad(argb: Int, t0: Float, t1: Float, y0: Float, y1: Float) {
+                val (x0, z0) = at(t0)
+                val (x1, z1) = at(t1)
+                poly(argb, x0, y0, z0, x1, y0, z1, x1, y1, z1, x0, y1, z0)
+            }
+            val glass = mix(if (c.lit) LIT_WINDOW else if (st.material == BuildingStyle.GLASS) GLASS_WALL else WINDOW_GLASS, c.fog, fog)
+            val dark = mix(if (c.lit) NIGHT_GLASS else WINDOW_GLASS, c.fog, fog)
+            val ground = if (st.shop) SHOP_M else 0f
+            val floors = st.floors.coerceAtMost(12)
+            // The shop: one long window, lit at night, and its sign above it.
+            if (st.shop) {
+                quad(mix(if (c.lit) LIT_WINDOW else SHOP_GLASS, c.fog, fog), 0.04f, 0.96f, 0.3f, SHOP_M - 0.9f)
+                quad(shade(wall, -0.45f), 0.04f, 0.96f, SHOP_M - 0.7f, SHOP_M - 0.1f)
+            }
+            for (fl in 0 until floors) {
+                val y = ground + fl * st.floorM
+                // The storey's band: brick's darker course, stone's pale cornice, concrete's joint.
+                when (st.material) {
+                    BuildingStyle.BRICK -> quad(shade(wall, -0.22f), 0f, 1f, y, y + 0.25f)
+                    BuildingStyle.STONE -> quad(shade(wall, 0.25f), 0f, 1f, y + st.floorM - 0.3f, y + st.floorM)
+                    BuildingStyle.CONCRETE -> quad(shade(wall, -0.3f), 0f, 1f, y, y + 0.08f)
+                }
+                if (st.shop && fl == 0) continue
+                if (st.material == BuildingStyle.GLASS) {
+                    // A glass wall: the storey all glass, its frames between the bays.
+                    quad(glass, 0f, 1f, y + 0.6f, y + st.floorM - 0.2f)
+                    for (k in 1 until bays) quad(shade(wall, -0.35f), k.toFloat() / bays - 0.006f, k.toFloat() / bays + 0.006f, y, y + st.floorM)
+                    continue
+                }
+                for (k in 0 until bays) {
+                    val t0 = (k + 0.27f) / bays
+                    val t1 = (k + 0.73f) / bays
+                    // By night some are lit, the same ones each frame.
+                    val lit = !c.lit || (fl * 7 + k * 3 + id.toInt()) % 3 == 0
+                    quad(if (lit) glass else dark, t0, t1, y + 0.9f, y + st.floorM * 0.78f)
+                    if (st.balconies && (fl > 0 || !st.shop)) quad(shade(wall, -0.5f), t0 - 0.06f / bays * 4, t1 + 0.06f / bays * 4, y + 0.75f, y + 0.95f)
+                }
+            }
+        }
+
+        /** A rebuilt building's roof ([Roofs]): the faces the eye sees, the farthest first, lit from the sky's side. */
+        private fun styledRoof(st: BuildingStyle, b: Block, fog: Float) {
+            val n = b.ring.size / 2
+            val xs = FloatArray(n) { b.ring[it * 2] }
+            val zs = FloatArray(n) { b.ring[it * 2 + 1] + ZC + CAR }
+            val cx = xs.average().toFloat()
+            val cz = zs.average().toFloat()
+            val roof = mix(mix(st.roof or OPAQUE, c.block, if (c.lit) 0.8f else 0.1f), c.fog, fog)
+            val seen = Roofs.faces(xs, zs, b.height, st.roofShape).mapNotNull { f ->
+                val k = f.size / 3
+                // The face's normal, turned outwards and up, and whether the eye is on its side.
+                var nx = (f[4] - f[1]) * (f[8] - f[2]) - (f[5] - f[2]) * (f[7] - f[1])
+                var ny = (f[5] - f[2]) * (f[6] - f[0]) - (f[3] - f[0]) * (f[8] - f[2])
+                var nz = (f[3] - f[0]) * (f[7] - f[1]) - (f[4] - f[1]) * (f[6] - f[0])
+                var mx = 0f; var my = 0f; var mz = 0f
+                for (i in 0 until k) { mx += f[i * 3]; my += f[i * 3 + 1]; mz += f[i * 3 + 2] }
+                mx /= k; my /= k; mz /= k
+                if (nx * (mx - cx) + ny + nz * (mz - cz) < 0f) { nx = -nx; ny = -ny; nz = -nz }
+                if (nx * (aside - mx) + ny * (eye - my) + nz * (back - mz) <= 0f) return@mapNotNull null
+                val norm = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-4f)
+                hypot(mx - aside, mz - back) to (f to (ny / norm - 0.3f * nx / norm))
+            }
+            for ((_, face) in seen.sortedByDescending { it.first }) poly(shade(roof, (face.second - 0.6f) * 0.4f), *face.first)
         }
 
         private fun disc(x0: Float, y: Float, z0: Float, r: Float, argb: Int, ring: Int = 0, ringWidth: Float = 0f) {
@@ -745,9 +835,17 @@ object RoadPainter {
 
             // Everything that stands, the farthest first: the map's buildings among what the camera sees.
             val standing = ArrayList<Pair<Float, () -> Unit>>()
-            if (ground) for (b in p.around?.buildings.orEmpty()) {
+            // Under a map, only the buildings rebuilt from Gemini's words: the map draws the others.
+            for (b in p.around?.buildings.orEmpty()) {
+                if (!ground && b.style == null) continue
                 val depth = b.ring.filterIndexed { i, _ -> i % 2 == 1 }.average().toFloat()
-                standing += depth to { bent = false; block(b, (0.25f + depth / 160f).coerceIn(0.25f, 0.8f)); bent = true }
+                // The haze that makes the plain blocks recede, light on a rebuilt one: its colour is what was seen.
+                val fog = when {
+                    !ground -> 0f
+                    b.style != null -> (0.04f + depth / 300f).coerceIn(0.04f, 0.4f)
+                    else -> (0.25f + depth / 160f).coerceIn(0.25f, 0.8f)
+                }
+                standing += depth to { bent = false; block(b, fog); bent = true }
             }
             // In open country (no building on the map about the car), marker posts along the road's edges, passing by.
             if (onRoad && ground && back == 0f && p.around?.buildings.isNullOrEmpty()) {

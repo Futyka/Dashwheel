@@ -1,5 +1,6 @@
 package com.openauto.dash.companion
 
+import com.openauto.dash.roadwatch.FacadeMatch
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -517,12 +518,23 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             val ownMps = (speed ?: 0f) / 3.6f * if (desk) 0.5f else 1f
             place = carried(speed, now)
             val mapNow = mapAround(speed, now)
+            // The 3D map's buildings: now and then, by day and on the move, the street ahead for the car's Gemini to describe,
+            // with where each map building shows on the photo, so each takes its own description.
+            place?.let { p ->
+                if (!desk && !dark && RoadTelemetry.experimental.value && (speed ?: 0f) >= LOOK_KMH && StreetLooks.also { it.load(app) }.due(p, now)) {
+                    val inView = mapNow?.let { FacadeMatch.inView(it.buildings, lanes.carX, Math.tan(Math.toRadians(hfov / 2.0)).toFloat()) }.orEmpty()
+                    StreetLooks.ask(app, buffer, w, h, rowStride, rotation, p, inView)
+                }
+            }
             val around = mapNow?.let { map ->
                 val half = Math.tan(Math.toRadians(hfov / 2.0)).toFloat()
                 val view = WallPhoto.View(lanes.carX, band.horizonY, half, aspect)
                 // A photo only by day and while the GPS knows where the car is and which way it heads.
                 val clear = !dark && bearing != null && (fix?.takeIf { it.hasAccuracy() }?.accuracy ?: 99f) <= PHOTO_ACCURACY_M
                 map.copy(buildings = map.buildings.map { b ->
+                    // Rebuilt as Gemini described its street: no camera colour nor photo of it then.
+                    val style = if (b.id == 0L) null else StreetLooks.styleFor(b.id)
+                    if (style != null) com.openauto.dash.roadwatch.rebuilt(b, style).takeIf { it.style != null }?.let { return@map it }
                     if (clear && b.id != 0L) WallPhoto.best(b, view)?.let { p ->
                         // Wider than the one held, and no vehicle before the wall.
                         if (BuildingWalls.wanted(b.id, p.width) && found.orEmpty().none { it.box.right > p.left && it.box.left < p.right && it.box.bottom > p.top && it.box.top < p.bottom }) {
@@ -732,6 +744,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val OFF_ROAD_KMH = 20f
         const val OFF_ROAD_AFTER_MS = 2_000L
         const val MOVING_MPS = 2f
+        /** The street ahead is described only this fast: in a queue the picture is a lorry's back. */
+        private const val LOOK_KMH = 15f
         /**
          * The drawing goes to the car this often: every frame the phone reads (10 to 16 a second). At 5 a second the car's
          * drawing came in steps and up to 0.2 s late; the car moves it on between them ([com.openauto.dash.roadwatch.RoadMotion]).

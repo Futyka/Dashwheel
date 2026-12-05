@@ -37,4 +37,22 @@ class RoadMapCameraTest {
         }
         assertTrue(full.isEmpty())
     }
+
+    @Test
+    fun underAMapOnlyRebuiltBuildingsAreDrawn() {
+        // Two 10 x 20 m buildings 30 m ahead, either side of the road: one rebuilt, red brick under a gabled green roof.
+        val left = listOf(-18f, 30f, -8f, 30f, -8f, 50f, -18f, 50f)
+        val right = listOf(8f, 30f, 18f, 30f, 18f, 50f, 8f, 50f)
+        val style = BuildingStyle(0x8A3B2E, 0x2E7D32, 4, BuildingStyle.GABLED, BuildingStyle.BRICK)
+        fun shapes(vararg blocks: Block) = RoadPainter.paint(
+            RoadPicture(around = Surroundings(buildings = blocks.toList())), 1000f, 600f, RoadLook.DAY, map = MapCamera()
+        ).filterIsInstance<RoadShape.Poly>()
+        val none = shapes().size
+        assertEquals(none, shapes(Block(right, 9f)).size)
+        val rebuilt = shapes(Block(left, style.heightM, style = style), Block(right, 9f))
+        assertTrue(rebuilt.size > none + 10)
+        // Its roof shows, in a shade of its green.
+        fun green(p: RoadShape.Poly) = (p.argb shr 8 and 255) > (p.argb shr 16 and 255) + 40
+        assertTrue(rebuilt.count(::green) > shapes().count(::green))
+    }
 }

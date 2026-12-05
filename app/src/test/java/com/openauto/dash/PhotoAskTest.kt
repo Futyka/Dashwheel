@@ -16,6 +16,25 @@ class PhotoAskTest {
     private val today = LocalDate.of(2026, 10, 20)
 
     @Test
+    fun aStreetsBuildingsKeepOnlyWhatMakesSense() {
+        val looks = PhotoPrompt.parseBuildings(
+            """{"buildings":[
+                {"side":"left","left":0.02,"right":0.3,"facade":"#e8dcc4","roof":"brown","floors":4},
+                {"side":"right","left":0.7,"right":0.95,"facade":"#AABBCC","roof":"#112233","floors":0},
+                {"side":"middle","left":0.4,"right":0.5,"facade":"#AABBCC","roof":"#112233","floors":2},
+                {"side":"right","left":0.9,"right":0.6,"facade":"#D8CBB0","roof":"#5A6470","floors":6,"roof_shape":"Mansard","material":"stone","window_spacing":"narrow","shops":true,"balconies":true}
+            ]}"""
+        )!!
+        // No floors, no side: left out. A roof that is no colour takes the walls'; what isn't said, the plainest.
+        assertEquals(com.openauto.dash.link.BuildingLook("left", "#E8DCC4", "#E8DCC4", 4, x0 = 0.02f, x1 = 0.3f), looks[0])
+        // Its edges the wrong way round: no place across the photo, the side's look as a whole.
+        assertEquals(com.openauto.dash.link.BuildingLook("right", "#D8CBB0", "#5A6470", 6, "mansard", "stone", 2.2f, shop = true, balconies = true), looks[1])
+        assertEquals(2, looks.size)
+        assertEquals(emptyList<Any>(), PhotoPrompt.parseBuildings("""{"buildings":[]}"""))
+        assertNull(PhotoPrompt.parseBuildings("no json"))
+    }
+
+    @Test
     fun aLightIsReadWithItsSeverityAndSteps() {
         val text = """```json
             {"title":"Glow plug light flashing","severity":"SOON","meaning":"The engine computer found a fault.","steps":["Check the code"," ",""]}

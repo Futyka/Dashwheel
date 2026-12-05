@@ -1,10 +1,15 @@
 package com.openauto.dash.companion
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.util.DisplayMetrics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,7 +20,9 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.openauto.dash.roadwatch.Block
 import com.openauto.dash.roadwatch.MapCamera
+import com.openauto.dash.roadwatch.rebuilt
 import org.maplibre.android.MapLibre
 import org.maplibre.android.WellKnownTileServer
 import org.maplibre.android.camera.CameraPosition
@@ -28,7 +35,14 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.FillExtrusionLayer
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.light.Position
+import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.sources.VectorSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.MultiPolygon
+import org.maplibre.geojson.Polygon
 import kotlin.math.cos
 import kotlin.math.ln
 
@@ -91,8 +105,27 @@ internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, mod
         token.isNotBlank() -> if (dark) "mapbox://styles/mapbox/dark-v11" else "mapbox://styles/mapbox/light-v11"
         else -> if (dark) "https://tiles.openfreemap.org/styles/dark" else "https://tiles.openfreemap.org/styles/positron"
     }
+    var loaded by remember { mutableStateOf<Style?>(null) }
     LaunchedEffect(map, style) {
-        map?.setStyle(Style.Builder().fromUri(style)) { addBuildings(it, dark) }
+        loaded = null
+        map?.setStyle(Style.Builder().fromUri(style)) { addBuildings(it, dark); loaded = it }
+    }
+    // The buildings again as the car goes, and as Gemini describes new streets.
+    val looks by StreetLooks.version.collectAsState()
+    // Where and when the buildings were last taken, and how many: none yet, the tiles are loading, so again soon.
+    val refreshedAt = remember { DoubleArray(4) { Double.NaN } }
+    LaunchedEffect(Unit) { StreetLooks.load(context) }
+    LaunchedEffect(loaded, looks) { refreshedAt[0] = Double.NaN }
+    loaded?.let { s ->
+        val now = android.os.SystemClock.elapsedRealtime().toDouble()
+        val stale = refreshedAt[0].isNaN() || StreetGeo.metres(refreshedAt[0], refreshedAt[1], place[0], place[1]) > REFRESH_M ||
+            (refreshedAt[3] == 0.0 && now - refreshedAt[2] > 1_000.0)
+        if (stale) SideEffect {
+            refreshedAt[0] = place[0]
+            refreshedAt[1] = place[1]
+            refreshedAt[2] = now
+            refreshedAt[3] = refreshBuildings(s, dark).toDouble()
+        }
     }
     val m = map
     if (m != null) SideEffect {
@@ -124,21 +157,121 @@ internal fun zoomFor(distM: Float, lat: Double, heightDp: Float): Double =
 private const val EARTH_M = 40_075_016.686
 private const val METRES_PER_DEGREE = 111_320.0
 
-/** The map's buildings stood up, as tall as the map has them: OpenMapTiles' render_height, or Mapbox Streets' height. */
+/** The map's buildings, as our own source and layers ([refreshBuildings] fills them): windows on every wall, lit at night. */
 private fun addBuildings(style: Style, dark: Boolean) {
     runCatching {
-        val source = style.sources.firstOrNull { it is VectorSource }?.id ?: return
+        style.light?.apply {
+            anchor = Property.ANCHOR_MAP
+            position = Position(1.3f, 210f, 35f)
+            intensity = 0.45f
+        }
+        style.addImage(DEFAULT_PATTERN, facadePattern(if (dark) DEFAULT_DARK else DEFAULT_LIGHT, dark))
+        style.addSource(GeoJsonSource(BUILDINGS_SOURCE))
         style.addLayer(
-            FillExtrusionLayer("road-3d-buildings", source).apply {
-                sourceLayer = "building"
-                setProperties(
-                    PropertyFactory.fillExtrusionColor(android.graphics.Color.parseColor(if (dark) "#2B3242" else "#D5D8DE")),
-                    PropertyFactory.fillExtrusionHeight(Expression.coalesce(Expression.get("render_height"), Expression.get("height"), Expression.literal(8))),
-                    PropertyFactory.fillExtrusionBase(Expression.coalesce(Expression.get("render_min_height"), Expression.get("min_height"), Expression.literal(0))),
-                    PropertyFactory.fillExtrusionOpacity(0.9f)
-                )
-                minZoom = 14f
-            }
+            FillExtrusionLayer(BUILDINGS_LAYER, BUILDINGS_SOURCE).withProperties(
+                PropertyFactory.fillExtrusionPattern(Expression.get("pattern")),
+                PropertyFactory.fillExtrusionHeight(Expression.get("h")),
+                PropertyFactory.fillExtrusionBase(Expression.get("b")),
+                PropertyFactory.fillExtrusionVerticalGradient(true)
+            )
+        )
+        // A described building's roof: a thin slab of its colour on top.
+        style.addLayer(
+            FillExtrusionLayer(ROOFS_LAYER, BUILDINGS_SOURCE).withProperties(
+                PropertyFactory.fillExtrusionColor(Expression.toColor(Expression.get("roof"))),
+                PropertyFactory.fillExtrusionBase(Expression.get("h")),
+                PropertyFactory.fillExtrusionHeight(Expression.sum(Expression.get("h"), Expression.literal(0.4)))
+            ).withFilter(Expression.has("roof"))
         )
     }
 }
+
+/**
+ * The buildings of the map's tiles in our source: as tall as the map has them, or as many floors as Gemini counted
+ * ([StreetLooks]), with windows on walls of the colour Gemini saw, or a plain colour where no street was described.
+ * How many there are: none while the tiles load.
+ */
+private fun refreshBuildings(style: Style, dark: Boolean): Int =
+    runCatching {
+        val tiles = style.sources.firstOrNull { it is VectorSource } as? VectorSource ?: return 0
+        val ours = style.getSourceAs<GeoJsonSource>(BUILDINGS_SOURCE) ?: return 0
+        val seen = HashSet<String>()
+        val out = tiles.querySourceFeatures(arrayOf("building"), null).mapNotNull { f ->
+            val geometry = f.geometry() ?: return@mapNotNull null
+            val first = when (geometry) {
+                is Polygon -> geometry.coordinates().firstOrNull()?.firstOrNull()
+                is MultiPolygon -> geometry.coordinates().firstOrNull()?.firstOrNull()?.firstOrNull()
+                else -> null
+            } ?: return@mapNotNull null
+            // A building cut by two tiles comes twice: once is enough.
+            if (!seen.add(geometry.toJson().hashCode().toString())) return@mapNotNull null
+            fun num(vararg keys: String) = keys.firstNotNullOfOrNull { k -> f.getNumberProperty(k)?.toDouble() }
+            // The street's look on its buildings only, as the road's painter has it ([rebuilt]): a shed keeps the map's.
+            val look = StreetLooks.near(first.latitude(), first.longitude())?.takeIf { l ->
+                val outer = when (geometry) {
+                    is Polygon -> geometry.coordinates().firstOrNull()
+                    is MultiPolygon -> geometry.coordinates().firstOrNull()?.firstOrNull()
+                    else -> null
+                }.orEmpty()
+                val k = 111_320.0
+                val ring = outer.flatMap { p ->
+                    listOf(((p.longitude() - first.longitude()) * k * kotlin.math.cos(Math.toRadians(first.latitude()))).toFloat(), ((p.latitude() - first.latitude()) * k).toFloat())
+                }
+                StreetLooks.styleOf(l)?.let { st -> rebuilt(Block(ring, 0f), st).style } != null
+            }
+            val base = num("render_min_height", "min_height") ?: 0.0
+            // As tall as the road's painter draws it over the map ([BuildingStyle.heightM]).
+            val height = look?.let { StreetLooks.styleOf(it) }?.let { base + it.heightM } ?: num("render_height", "height") ?: DEFAULT_HEIGHT_M
+            val pattern = look?.let { "facade-" + it.facade } ?: DEFAULT_PATTERN
+            if (look != null && style.getImage(pattern) == null)
+                style.addImage(pattern, facadePattern(android.graphics.Color.parseColor(look.facade), dark))
+            Feature.fromGeometry(geometry).apply {
+                addNumberProperty("h", height)
+                addNumberProperty("b", base)
+                addStringProperty("pattern", pattern)
+                look?.let { addStringProperty("roof", it.roof) }
+            }
+        }
+        ours.setGeoJson(FeatureCollection.fromFeatures(out))
+        out.size
+    }.getOrDefault(0)
+
+/**
+ * One storey and two bays of a wall: the wall's colour, two windows, a darker band under them. At night the wall is
+ * dark and most windows lit; by day the windows are glass, darker than the wall.
+ */
+private fun facadePattern(wall: Int, night: Boolean): Bitmap {
+    val size = 64
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    // The pattern drawn at 2 pixels a map pixel: about one storey high on the map.
+    bitmap.density = 2 * DisplayMetrics.DENSITY_DEFAULT
+    val canvas = Canvas(bitmap)
+    val paint = Paint()
+    fun shade(c: Int, k: Float) = android.graphics.Color.rgb(
+        (android.graphics.Color.red(c) * k).toInt().coerceIn(0, 255),
+        (android.graphics.Color.green(c) * k).toInt().coerceIn(0, 255),
+        (android.graphics.Color.blue(c) * k).toInt().coerceIn(0, 255)
+    )
+    canvas.drawColor(if (night) shade(wall, 0.35f) else wall)
+    paint.color = shade(wall, if (night) 0.25f else 0.8f)
+    canvas.drawRect(0f, 52f, 64f, 56f, paint)
+    listOf(8f, 40f).forEachIndexed { i, x ->
+        paint.color = when {
+            !night -> android.graphics.Color.rgb(0x3A, 0x46, 0x55)
+            i == 0 -> android.graphics.Color.rgb(0xFF, 0xD2, 0x7A)
+            else -> android.graphics.Color.rgb(0x1C, 0x22, 0x2C)
+        }
+        canvas.drawRect(x, 14f, x + 16f, 46f, paint)
+    }
+    return bitmap
+}
+
+private const val BUILDINGS_SOURCE = "road-looks"
+private const val BUILDINGS_LAYER = "road-3d-buildings"
+private const val ROOFS_LAYER = "road-3d-roofs"
+private const val DEFAULT_PATTERN = "facade-default"
+private const val DEFAULT_LIGHT = 0xFFD5D8DE.toInt()
+private const val DEFAULT_DARK = 0xFF4A5468.toInt()
+private const val DEFAULT_HEIGHT_M = 8.0
+/** The buildings are taken again from the tiles once the car has gone this far. */
+private const val REFRESH_M = 60.0
