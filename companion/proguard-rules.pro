@@ -9,3 +9,9 @@
 # Android 10 phones crash with AbstractMethodError (default methods only from
 # Android 11; issue #156).
 -keepclassmembers class * implements android.location.LocationListener { public <methods>; }
+
+# MapLibre (Road watch's 3D map, RoadMap3D): its native bridge, and the GeoJSON, Turf and Gson classes
+# left out of the build (as on the head unit) that only map features this app does not use refer to.
+-keep class org.maplibre.** { *; }
+-dontwarn org.maplibre.**
+-dontwarn com.google.gson.**
