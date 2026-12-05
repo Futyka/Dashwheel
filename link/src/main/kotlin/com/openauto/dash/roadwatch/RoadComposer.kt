@@ -273,14 +273,20 @@ class RoadComposer {
                 val bearing = p.sideM - (around?.bendAt(p.aheadM) ?: 0f)
                 // Nor one that the road as it bends leaves aside: the warnings look straight on, and before a bend took up
                 // a car parked on its outside, drawn in the car's way until it was passed.
-                val leads = p.lead && abs(bend) <= OFF_BEND_M && (lined != null || abs(bearing) < LEAD_WITHIN_M + LEAD_WITHIN_SHARE * p.aheadM)
+                val face = faces?.invoke(p.id)
+                // By its lamps too, and sooner: white ones are its front, red ones its tail whatever its shaking distance says.
+                val lamp = boxes[p.id]?.let { facing(p.id, it.box, DrawnRoad.cut(it.box, across), p.kind == VehicleKind.TRUCK || p.kind == VehicleKind.BUS, rgb, nearer, face) } ?: 0
+                // Its front seen, left of the car's lane by its bearing: one that comes, not the vehicle ahead, and aside by
+                // its bearing (the lane's lines run on to where it is put it in the car's lane until 15 m off: of those that
+                // came, 25 to 40 m off, the lines put 65 in 100 left of the lane and the bearing 84).
+                val frontLeft = lamp > 0 && bearing < -RoadPicture.LANE_M / 2
+                val leads = p.lead && !frontLeft && abs(bend) <= OFF_BEND_M && (lined != null || abs(bearing) < LEAD_WITHIN_M + LEAD_WITHIN_SHARE * p.aheadM)
                 // (Near and well aside it is drawn where it stands: a car parked at the kerb that the warnings took up was
                 // drawn in the car's way, under its bonnet as it was passed.)
-                val side = lined ?: if (leads && !(p.aheadM < LEAD_ASIDE_WITHIN_M && abs(bearing) > LEAD_ASIDE_M)) 0f else bearing
+                val side = lined?.takeUnless { frontLeft } ?: if (leads && !(p.aheadM < LEAD_ASIDE_WITHIN_M && abs(bearing) > LEAD_ASIDE_M)) 0f else bearing
                 // The vehicle ahead is taken to come only when it closes much faster than a stopped one would.
                 // Turned across the road (crossing, turning off, parked aslant), by how wide its outline is.
                 val kind = ThingKind.of(p.kind)
-                val face = faces?.invoke(p.id)
                 // Side-on or end-on by the network's word over the last frames, not this one's alone: the detector sees a
                 // vehicle on every other frame, and one frame's doubt had a parked car swing to and fro.
                 if (face != null) sides[p.id] = (sides[p.id] ?: face[2]).let { it + (face[2] - it) * SIDE_EASE }
@@ -303,8 +309,6 @@ class RoadComposer {
                 val grown = if (grey == null || isCut || p.aheadM > GROWTH_WITHIN_M) null
                 else boxes[p.id]?.takeIf { it.fresh }?.let { growth.update(p.id, it.box, now, if (p.aheadM < GROWTH_NEAR_M) 200L else 500L, greyW, greyH, grey) }
                 val nears = oncoming.update(p.id, ahead, aside, if (leads) speedMps * 1.5f else ownMps, now, boxes[p.id]?.box?.height ?: 0f, isCut, grown) && !offRoad
-                // By its lamps too, and sooner: white ones are its front, red ones its tail whatever its shaking distance says.
-                val lamp = boxes[p.id]?.let { facing(p.id, it.box, DrawnRoad.cut(it.box, across), p.kind == VehicleKind.TRUCK || p.kind == VehicleKind.BUS, rgb, nearer, face) } ?: 0
                 // Its front alone says which way it faces, not that it drives: one parked facing the car shows its lamps too,
                 // and was drawn coming down the other way's lane. It comes when it nears faster than a standing thing would,
                 // or while the car is too slow to tell. (A front only on the left, where the other way's traffic is: ahead
