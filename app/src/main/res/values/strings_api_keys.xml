@@ -14,6 +14,8 @@
     <string name="api_keys_gemini_uses">AI mechanic, spoken answers and the assistant</string>
     <string name="api_keys_tankerkoenig">Tankerkönig key</string>
     <string name="api_keys_tankerkoenig_uses">Fuel prices in Germany</string>
+    <string name="api_keys_mapbox" translatable="false">Mapbox token</string>
+    <string name="api_keys_mapbox_uses">Mapbox map styles (mapbox:// addresses on the map servers page)</string>
     <string name="fuel_needs_tankerkoenig">Prices in Germany need a Tankerkönig key: Settings, Expert, Your API keys</string>
     <string name="fuel_source_tankerkoenig" translatable="false">Tankerkönig</string>
     <string name="map_servers_overpass">Overpass server</string>

@@ -14,6 +14,7 @@
     <string name="api_keys_gemini_uses">KI-Mechaniker, gesprochene Antworten und Assistent</string>
     <string name="api_keys_tankerkoenig">Tankerkönig-Schlüssel</string>
     <string name="api_keys_tankerkoenig_uses">Spritpreise in Deutschland</string>
+    <string name="api_keys_mapbox_uses">Mapbox-Kartenstile (mapbox://-Adressen auf der Seite Karten-Server)</string>
     <string name="fuel_needs_tankerkoenig">Preise in Deutschland brauchen einen Tankerkönig-Schlüssel: Einstellungen, Experte, Deine API-Schlüssel</string>
     <string name="map_servers_overpass">Overpass-Server</string>
     <string name="map_servers_overpass_detail">Für Tempolimits, Blitzer und Tankstellennamen. Leer lassen für die öffentlichen Server.</string>

@@ -23,6 +23,14 @@ class MapServersTest {
     }
 
     @Test
+    fun aMapboxStyleIsUsableForTheMapOnly() {
+        assertTrue(MapServers.usableStyle("mapbox://styles/mapbox/dark-v11"))
+        assertTrue(MapServers.usableStyle(MapServers.DEFAULT_STYLE_LIGHT))
+        assertFalse(MapServers.usableStyle("mapbox://styles/"))
+        assertFalse(MapServers.usable("mapbox://styles/mapbox/dark-v11"))
+    }
+
+    @Test
     fun theFreeServersAreTheDefault() {
         assertTrue(MapServers.Servers().isDefault)
         assertFalse(MapServers.Servers(routing = "https://valhalla.example.com/route").isDefault)
