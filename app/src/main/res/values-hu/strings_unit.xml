@@ -10,6 +10,6 @@
     <string name="unit_reglink_quickboot_detail">A fejegység gyári beállításaiban. Ekkor rendesen indul, ahelyett hogy a gyors alvás előtt leállítaná az alkalmazásokat.</string>
     <string name="unit_reglink_whitelist_title">Dashwheel engedélylistára vétele</string>
     <string name="unit_reglink_whitelist_detail">A firmware három listát vezet az indulni, háttérben futni és az alvást túlélni engedett alkalmazásokról. A Dashwheel roottal felveszi magát rájuk.</string>
-    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_family_ainavi">Choiceway (Ainavi H6)</string>
     <string name="unit_save_failed">A fejegység kiválasztása nem menthető. Próbálja újra.</string>
 </resources>
