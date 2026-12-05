@@ -10,6 +10,6 @@
     <string name="unit_reglink_quickboot_detail">Magnetolos gamykliniuose nustatymuose. Tada ji paleidžiama įprastai, o ne užmuša programas prieš greitą miegą.</string>
     <string name="unit_reglink_whitelist_title">Įtraukti Dashwheel į baltąjį sąrašą</string>
     <string name="unit_reglink_whitelist_detail">Programinė įranga laiko tris sąrašus programų, kurioms leista pasileisti, veikti fone ir išgyventi miegą. Dashwheel su root įsirašo į juos.</string>
-    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_family_ainavi">Choiceway (Ainavi H6)</string>
     <string name="unit_save_failed">Nepavyko išsaugoti įrenginio pasirinkimo. Bandykite dar kartą.</string>
 </resources>
