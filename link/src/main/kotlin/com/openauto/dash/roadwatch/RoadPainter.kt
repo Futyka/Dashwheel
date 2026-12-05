@@ -357,7 +357,8 @@ object RoadPainter {
             val st = b.style
             val face = Facades.of(b.look)
             val seen = st?.wall?.let { it or OPAQUE } ?: face?.wall
-            val col = mix(if (seen == null) c.block else mix(seen, c.block, if (c.lit) 0.75f else 0.1f), c.fog, fog)
+            // A rebuilt one keeps its colour by day: it is the street's own, not a guess to tone down.
+            val col = mix(if (seen == null) c.block else mix(seen, c.block, if (c.lit) 0.75f else if (st != null) 0f else 0.1f), c.fog, fog)
             val walls = ArrayList<Pair<Float, FloatArray>>()
             for (i in 0 until n) {
                 val j = (i + 1) % n
@@ -838,7 +839,12 @@ object RoadPainter {
             for (b in p.around?.buildings.orEmpty()) {
                 if (!ground && b.style == null) continue
                 val depth = b.ring.filterIndexed { i, _ -> i % 2 == 1 }.average().toFloat()
-                val fog = if (ground) (0.25f + depth / 160f).coerceIn(0.25f, 0.8f) else 0f
+                // The haze that makes the plain blocks recede, light on a rebuilt one: its colour is what was seen.
+                val fog = when {
+                    !ground -> 0f
+                    b.style != null -> (0.04f + depth / 300f).coerceIn(0.04f, 0.4f)
+                    else -> (0.25f + depth / 160f).coerceIn(0.25f, 0.8f)
+                }
                 standing += depth to { bent = false; block(b, fog); bent = true }
             }
             // In open country (no building on the map about the car), marker posts along the road's edges, passing by.

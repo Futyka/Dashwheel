@@ -8,6 +8,7 @@ import com.openauto.dash.link.BuildingLook
 import com.openauto.dash.link.PhotoAnswer
 import com.openauto.dash.link.PhotoQuestion
 import com.openauto.dash.roadwatch.BuildingStyle
+import com.openauto.dash.roadwatch.FacadeMatch
 import com.openauto.dash.roadwatch.RoadMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +36,10 @@ internal object StreetLooks {
     private val grid = HashMap<Long, ArrayList<Spot>>()
     private val styles = HashMap<Long, BuildingStyle?>()
     private var file: File? = null
+    /** The buildings Gemini described one by one, by their map id (RoadMap.buildingId), and where they are kept. */
+    private val byId = HashMap<Long, BuildingLook>()
+    private var idFile: File? = null
+    private var pendingSeen: List<FacadeMatch.InView> = emptyList()
     private val ids = AtomicLong(System.currentTimeMillis())
     private var pending: Long? = null
     private var pendingPlace: DoubleArray? = null
@@ -61,6 +66,14 @@ internal object StreetLooks {
                 )
             }
         }
+        val g = File(context.applicationContext.filesDir, "street_buildings.txt")
+        idFile = g
+        runCatching {
+            g.takeIf { it.exists() }?.readLines()?.takeLast(MAX_SPOTS)?.forEach { line ->
+                val p = line.split(',')
+                if (p.size == 9) byId[p[0].toLong()] = BuildingLook("", p[1], p[2], p[3].toInt(), p[4], p[5], p[6].toFloat(), p[7] == "1", p[8] == "1")
+            }
+        }
         regrid()
     }
 
@@ -74,14 +87,18 @@ internal object StreetLooks {
         return around(lat, lon).none { StreetGeo.metres(lat, lon, it.lat, it.lon) < KNOWN_M }
     }
 
-    /** Sends the camera's frame (RGBA, as Road watch reads it) about [place] to the car. */
-    fun ask(context: Context, rgba: ByteBuffer, w: Int, h: Int, rowStride: Int, rotation: Int, place: DoubleArray) {
+    /**
+     * Sends the camera's frame (RGBA, as Road watch reads it) about [place] to the car; [inView], where the map's
+     * buildings fall across it, to tell which Gemini describes.
+     */
+    fun ask(context: Context, rgba: ByteBuffer, w: Int, h: Int, rowStride: Int, rotation: Int, place: DoubleArray, inView: List<FacadeMatch.InView>) {
         load(context)
         val jpeg = runCatching { jpeg(rgba, w, h, rowStride, rotation) }.getOrNull()?.takeIf { it.size <= PhotoQuestion.MAX_BYTES } ?: return
         val id = ids.incrementAndGet()
         synchronized(this) {
             pending = id
             pendingPlace = place.copyOf()
+            pendingSeen = inView
             askedAt = SystemClock.elapsedRealtime()
         }
         LinkServer.send(PhotoQuestion(id, PhotoQuestion.BUILDINGS, Base64.getEncoder().encodeToString(jpeg)))
@@ -94,7 +111,12 @@ internal object StreetLooks {
             pending = null
             // No key, or offline: ask much less often, rather than every few seconds for nothing.
             waitMs = if (answer.ok) ASK_EVERY_MS else FAILED_WAIT_MS
-            val new = answer.buildings.map { look ->
+            // Each map building Gemini described on its own: its own look.
+            val placed = answer.buildings.filter { it.x0 >= 0f }
+            val matched = FacadeMatch.match(pendingSeen, placed.map { it.x0 to it.x1 }).mapValues { placed[it.value] }
+            byId += matched
+            // Each side's widest as the street's look about the spot: for those it did not name, or the map has not yet.
+            val new = answer.buildings.groupBy { it.side }.mapNotNull { (_, side) -> side.maxByOrNull { if (it.x0 >= 0f) it.x1 - it.x0 else 1f } }.map { look ->
                 val right = if (look.side == BuildingLook.SIDE_LEFT) -SIDE_M else SIDE_M
                 val (lat, lon) = StreetGeo.offset(place[0], place[1], place[2], AHEAD_M, right)
                 Spot(lat, lon, look)
@@ -102,7 +124,14 @@ internal object StreetLooks {
             spots += new
             while (spots.size > MAX_SPOTS) spots.removeAt(0)
             regrid()
-            new
+            new to matched
+        }.let { (spotsAdded, matched) ->
+            runCatching {
+                idFile?.appendText(matched.entries.joinToString("") { (id, l) ->
+                    "$id,${l.facade},${l.roof},${l.floors},${l.roofShape},${l.material},${l.bayM},${if (l.shop) 1 else 0},${if (l.balconies) 1 else 0}\n"
+                })
+            }
+            spotsAdded
         }
         if (added.isEmpty()) return
         runCatching {
@@ -122,8 +151,12 @@ internal object StreetLooks {
     /** Building [id] (RoadMap.buildingId) rebuilt as its street was described; null where none was. Every frame, so kept. */
     @Synchronized
     fun styleFor(id: Long): BuildingStyle? = styles.getOrPut(id) {
-        RoadMap.buildingAt(id).let { (lat, lon) -> near(lat, lon)?.let(::styleOf) }
+        (byId[id] ?: RoadMap.buildingAt(id).let { (lat, lon) -> near(lat, lon) })?.let(::styleOf)
     }
+
+    /** Building [id]'s own description, when Gemini gave it one ([FacadeMatch]). */
+    @Synchronized
+    fun own(id: Long): BuildingLook? = byId[id]
 
     private fun cell(lat: Double, lon: Double): Long = kotlin.math.floor(lat / CELL_DEG).toLong() * 1_000_000L + kotlin.math.floor(lon / CELL_DEG).toLong()
 

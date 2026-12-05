@@ -1,5 +1,6 @@
 package com.openauto.dash.companion
 
+import com.openauto.dash.roadwatch.FacadeMatch
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -516,12 +517,15 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             // taken for a parked one.
             val ownMps = (speed ?: 0f) / 3.6f * if (desk) 0.5f else 1f
             place = carried(speed, now)
-            // The 3D map's buildings: now and then, by day and on the move, the street ahead for the car's Gemini to describe.
-            place?.let { p ->
-                if (!desk && !dark && RoadTelemetry.experimental.value && (speed ?: 0f) >= LOOK_KMH && StreetLooks.also { it.load(app) }.due(p, now))
-                    StreetLooks.ask(app, buffer, w, h, rowStride, rotation, p)
-            }
             val mapNow = mapAround(speed, now)
+            // The 3D map's buildings: now and then, by day and on the move, the street ahead for the car's Gemini to describe,
+            // with where each map building shows on the photo, so each takes its own description.
+            place?.let { p ->
+                if (!desk && !dark && RoadTelemetry.experimental.value && (speed ?: 0f) >= LOOK_KMH && StreetLooks.also { it.load(app) }.due(p, now)) {
+                    val inView = mapNow?.let { FacadeMatch.inView(it.buildings, lanes.carX, Math.tan(Math.toRadians(hfov / 2.0)).toFloat()) }.orEmpty()
+                    StreetLooks.ask(app, buffer, w, h, rowStride, rotation, p, inView)
+                }
+            }
             val around = mapNow?.let { map ->
                 val half = Math.tan(Math.toRadians(hfov / 2.0)).toFloat()
                 val view = WallPhoto.View(lanes.carX, band.horizonY, half, aspect)

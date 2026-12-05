@@ -111,9 +111,12 @@ internal object PhotoPrompt {
     }
 
     fun buildingsSchema(): JSONObject {
-        fun side() = JSONObject().put("type", "OBJECT").put(
+        val building = JSONObject().put("type", "OBJECT").put(
             "properties",
             JSONObject()
+                .put("side", JSONObject().put("type", "STRING").put("enum", JSONArray(listOf(BuildingLook.SIDE_LEFT, BuildingLook.SIDE_RIGHT))))
+                .put("left", JSONObject().put("type", "NUMBER"))
+                .put("right", JSONObject().put("type", "NUMBER"))
                 .put("facade", JSONObject().put("type", "STRING"))
                 .put("roof", JSONObject().put("type", "STRING"))
                 .put("floors", JSONObject().put("type", "INTEGER"))
@@ -122,45 +125,58 @@ internal object PhotoPrompt {
                 .put("window_spacing", JSONObject().put("type", "STRING").put("enum", JSONArray(SPACING.keys.toList())))
                 .put("shops", JSONObject().put("type", "BOOLEAN"))
                 .put("balconies", JSONObject().put("type", "BOOLEAN"))
-        ).put("required", JSONArray(listOf("facade", "roof", "floors", "roof_shape", "material", "window_spacing", "shops", "balconies")))
+        ).put("required", JSONArray(listOf("side", "left", "right", "facade", "roof", "floors", "roof_shape", "material", "window_spacing", "shops", "balconies")))
         return JSONObject().put("type", "OBJECT")
-            .put("properties", JSONObject().put(BuildingLook.SIDE_LEFT, side()).put(BuildingLook.SIDE_RIGHT, side()))
+            .put("properties", JSONObject().put("buildings", JSONObject().put("type", "ARRAY").put("items", building)))
+            .put("required", JSONArray(listOf("buildings")))
     }
 
     fun buildings(): String = buildString {
         appendLine("This photo was taken through a car's windscreen, looking ahead along the street.")
-        appendLine("For the buildings along the left side of the street, and those along the right side, give:")
-        appendLine("- facade: the main colour of their walls, as #RRGGBB, as it would look in daylight (not the shadow's).")
-        appendLine("- roof: the colour of their roofs as #RRGGBB; a flat roof you cannot see: a slightly darker shade of the walls.")
-        appendLine("- floors: the usual number of floors, ground floor included.")
+        appendLine("List the buildings along the street that you can clearly see, each on its own, nearest first, at most $MAX_BUILDINGS. For each:")
+        appendLine("- side: which side of the street it stands on, left or right.")
+        appendLine("- left, right: where its front begins and ends across the photo, as fractions of the photo's width (0 = the photo's left edge, 1 = its right edge).")
+        appendLine("- facade: the main colour of its walls, as #RRGGBB, as it would look in daylight (not the shadow's).")
+        appendLine("- roof: the colour of its roof as #RRGGBB; a flat roof you cannot see: a slightly darker shade of the walls.")
+        appendLine("- floors: its number of floors, ground floor included.")
         appendLine("- roof_shape: flat; gabled (two slopes, a triangle at each end); hipped (slopes on all four sides); mansard (steep lower slopes, often with dormer windows, as in Paris).")
-        appendLine("- material: what the walls are made of or covered with: render (smooth plaster or paint), brick, stone, concrete, glass (curtain walls).")
+        appendLine("- material: what its walls are made of or covered with: render (smooth plaster or paint), brick, stone, concrete, glass (curtain walls).")
         appendLine("- window_spacing: narrow (windows close together), normal, wide (few, far apart).")
-        appendLine("- shops: true when the ground floor is mostly shop fronts.")
-        appendLine("- balconies: true when most windows above the ground floor have balconies.")
-        append("Leave a side out when it has no buildings (fields, trees, a wall, a car park), or when you cannot make them out.")
+        appendLine("- shops: true when its ground floor is mostly shop fronts.")
+        appendLine("- balconies: true when most of its windows above the ground floor have balconies.")
+        append("Leave out what is not a building (trees, walls, fences, cars) and buildings too far or too hidden to make out. None: an empty list.")
     }
 
-    /** The street's two sides, colours and floors that make sense only; null when unusable. */
+    /** The street's buildings one by one, colours, floors and places that make sense only; null when unusable. */
     fun parseBuildings(text: String): List<BuildingLook>? {
         val json = jsonIn(text) ?: return null
+        val list = json.optJSONArray("buildings") ?: return null
         val colour = Regex("#[0-9A-Fa-f]{6}")
-        return listOf(BuildingLook.SIDE_LEFT, BuildingLook.SIDE_RIGHT).mapNotNull { side ->
-            val o = json.optJSONObject(side) ?: return@mapNotNull null
+        return (0 until list.length()).mapNotNull { i ->
+            val o = list.optJSONObject(i) ?: return@mapNotNull null
+            val side = o.optString("side").trim().lowercase().takeIf { it == BuildingLook.SIDE_LEFT || it == BuildingLook.SIDE_RIGHT } ?: return@mapNotNull null
             val facade = o.optString("facade").trim().takeIf { colour.matches(it) } ?: return@mapNotNull null
             val roof = o.optString("roof").trim().takeIf { colour.matches(it) } ?: facade
             val floors = o.optInt("floors", 0).takeIf { it in 1..60 } ?: return@mapNotNull null
             fun oneOf(key: String, names: List<String>) = o.optString(key).trim().lowercase().takeIf { it in names } ?: names.first()
+            // Its place across the photo, when it makes sense; else the side's as a whole.
+            val x0 = o.optDouble("left", -1.0).toFloat()
+            val x1 = o.optDouble("right", -1.0).toFloat()
+            val placed = x0 in 0f..1f && x1 in 0f..1f && x1 > x0
             BuildingLook(
                 side, facade.uppercase(), roof.uppercase(), floors,
                 roofShape = oneOf("roof_shape", BuildingStyle.ROOFS),
                 material = oneOf("material", BuildingStyle.MATERIALS),
                 bayM = SPACING[o.optString("window_spacing").trim().lowercase()] ?: SPACING.getValue("normal"),
                 shop = o.optBoolean("shops", false),
-                balconies = o.optBoolean("balconies", false)
+                balconies = o.optBoolean("balconies", false),
+                x0 = if (placed) x0 else -1f,
+                x1 = if (placed) x1 else -1f
             )
-        }
+        }.take(MAX_BUILDINGS)
     }
+
+    private const val MAX_BUILDINGS = 10
 
     /** How far apart windows are, metres, by Gemini's word for it. */
     private val SPACING = linkedMapOf("normal" to 3f, "narrow" to 2.2f, "wide" to 4.2f)
