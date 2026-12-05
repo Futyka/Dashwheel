@@ -10,6 +10,6 @@
     <string name="unit_reglink_quickboot_detail">Ünitenin fabrika ayarlarında. Ünite, hızlı uykudan önce uygulamaları kapatmak yerine normal şekilde başlar.</string>
     <string name="unit_reglink_whitelist_title">Dashwheel\'i ünitede beyaz listeye al</string>
     <string name="unit_reglink_whitelist_detail">Donanım yazılımı, başlamasına, arkada çalışmasına ve uykuda kalmasına izin verilen uygulamaların üç listesini tutar. Dashwheel root ile kendini bunlara ekler.</string>
-    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_family_ainavi">Choiceway (Ainavi H6)</string>
     <string name="unit_save_failed">Ana ünite seçimi kaydedilemedi. Tekrar deneyin.</string>
 </resources>
