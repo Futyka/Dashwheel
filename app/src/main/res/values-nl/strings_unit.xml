@@ -10,6 +10,6 @@
     <string name="unit_reglink_quickboot_detail">In de fabrieksinstellingen van de radio. Hij start dan normaal in plaats van apps te stoppen voor zijn snelle slaap.</string>
     <string name="unit_reglink_whitelist_title">Dashwheel op de witte lijst zetten</string>
     <string name="unit_reglink_whitelist_detail">De firmware houdt drie lijsten bij van apps die mogen starten, op de achtergrond draaien en de slaap overleven. Dashwheel voegt zich met root toe.</string>
-    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_family_ainavi">Choiceway (Ainavi H6)</string>
     <string name="unit_save_failed">Keuze van de head-unit kon niet worden opgeslagen. Probeer opnieuw.</string>
 </resources>
