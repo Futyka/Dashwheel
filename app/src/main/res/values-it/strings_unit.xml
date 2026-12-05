@@ -10,6 +10,6 @@
     <string name="unit_reglink_quickboot_detail">Nelle impostazioni di fabbrica dell\'autoradio. Si avvia poi normalmente invece di chiudere le app prima della sospensione rapida.</string>
     <string name="unit_reglink_whitelist_title">Dashwheel in lista bianca</string>
     <string name="unit_reglink_whitelist_detail">Il firmware tiene tre elenchi di app autorizzate ad avviarsi, restare in secondo piano e sopravvivere alla sospensione. Dashwheel vi si aggiunge con root.</string>
-    <string name="unit_family_ainavi">Ainavi H6</string>
+    <string name="unit_family_ainavi">Choiceway (Ainavi H6)</string>
     <string name="unit_save_failed">Impossibile salvare la scelta dell’autoradio. Riprova.</string>
 </resources>
