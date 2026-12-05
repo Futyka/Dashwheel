@@ -145,15 +145,17 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
      * than in its middle. [roadside], when given, takes what the frame holds
      * beside the vehicles (people, traffic lights, stop signs), for the 3D
      * road; the warnings don't use them.
+     * [far]: with [horizonY], the far look rather than the horizon look.
      */
     fun detect(
         rgba: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int, centreY: Float = 0.5f, horizonY: Float? = null,
-        roadside: MutableList<Seen>? = null
+        roadside: MutableList<Seen>? = null, far: Boolean = false
     ): List<Detection> {
         val uw = Upright.width(width, height, rotation)
         val uh = Upright.height(width, height, rotation)
-        // With [horizonY], the middle of the square around the horizon at twice the detail: far vehicles.
-        val side = if (horizonY == null) min(uw, uh) else min(uw, uh) / 2
+        // With [horizonY], the middle of the square around the horizon at twice the detail: far vehicles. And [far],
+        // where the frame has the pixels for it ([hasFar]): less of it still, each of the model's pixels one of the frame's.
+        val side = if (horizonY == null) min(uw, uh) else if (far && hasFar(uw, uh)) SIZE else min(uw, uh) / 2
         val left = (uw - side) / 2
         val top = (if (horizonY == null) (centreY * uh).roundToInt() - side / 2 else (horizonY * uh - side / 3f).roundToInt()).coerceIn(0, uh - side)
         input.rewind()
@@ -200,6 +202,12 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
 
     companion object {
         private const val SIZE = 448
+
+        /**
+         * Whether an upright frame [uw] x [uh] is fine enough for a far look: the horizon look shrinks it by a good
+         * third or more, so a look at the frame's own pixels shows the furthest vehicles that much bigger.
+         */
+        fun hasFar(uw: Int, uh: Int): Boolean = min(uw, uh) / 2 >= SIZE * 1.4f
         private const val EDGE = 0.01f
         private const val MAX = 25
         /** Down to the doubtful boxes: [VehicleTracker] keeps those only where a vehicle already is (0.4 started a vehicle outright before). */

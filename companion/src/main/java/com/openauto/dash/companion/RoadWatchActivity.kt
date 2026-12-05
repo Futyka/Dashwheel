@@ -287,8 +287,11 @@ class RoadWatchActivity : ComponentActivity() {
             val provider = runCatching { future.get() }.getOrNull() ?: return@addListener
             val fourByThree = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-                // 1280 across: a speed-limit sign is readable about twice as far off as at 640.
-                .setResolutionStrategy(ResolutionStrategy(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                // 1920 across. The detector needs a vehicle some 30 pixels wide in its own picture: over 26 recorded drives it
+                // found 5 % of the vehicles 45 to 60 m off at half the detail. At 1280 its horizon look had every pixel
+                // there was; here its far look ([RoadDetector.detect]) has half as many again, and each vehicle's own
+                // picture, for the way it faces and how it grows, is that much finer.
+                .setResolutionStrategy(ResolutionStrategy(Size(1920, 1440), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
                 .build()
             val preview = Preview.Builder()
                 .setResolutionSelector(

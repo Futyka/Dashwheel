@@ -153,6 +153,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     private val took = FloatArray(4)
     /** The detector looks at the horizon closely every other frame; the tracker carries each vehicle over the frames a look misses it. */
     private var horizonLook = false
+    private var farLook = false
     /** Night, from the road's brightness: on under [DARK_LUMA] for a while, off again over [LIGHT_LUMA]. */
     private var dark = false
     private var darkSince = -1L
@@ -381,9 +382,11 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         val vehicles = detector
         val beforeVehicles = SystemClock.elapsedRealtimeNanos()
         // The vehicles first: the lane is looked for around them, not on them.
-        val found = vehicles?.detect(buffer, w, h, rowStride, rotation, (band.horizonY + band.bonnetY) / 2, band.horizonY.takeIf { horizonLook }, beside.also { it.clear() }.takeIf { RoadTelemetry.experimental.value })
+        val found = vehicles?.detect(buffer, w, h, rowStride, rotation, (band.horizonY + band.bonnetY) / 2, band.horizonY.takeIf { horizonLook }, beside.also { it.clear() }.takeIf { RoadTelemetry.experimental.value }, far = farLook)
             ?.let { tracks.update(it, now) }
         horizonLook = horizonLookAt(frameCount + 1)
+        // Every other horizon look is the far look, on a frame fine enough for one: the square keeps its turn, for what is near.
+        farLook = horizonLook && (frameCount + 1) % 4 == 3L && RoadDetector.hasFar(uprightW, uprightH)
         // For the HUD view only, every other frame: the lane model costs as much again as the rest of a frame.
         if (!hud) seenRoad = null
         else if (frameCount % 2 == 0L || seenRoad == null) {
