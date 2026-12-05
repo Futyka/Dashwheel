@@ -36,7 +36,9 @@ data class Block(
     /** Its wall among [Facades.SAMPLES] (0: plain), and what it is known by from one drive to the next (0: not known). */
     val look: Int = 0, val id: Long = 0,
     /** The wall the phone holds a photo of ([WallPhoto]), or -1: the phone's own, not sent to the car. */
-    val photo: Int = -1
+    val photo: Int = -1,
+    /** Rebuilt as Gemini described its street ([BuildingStyle]): drawn so in place of [look] and [photo]. */
+    val style: BuildingStyle? = null
 )
 
 /**
@@ -327,6 +329,14 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>) {
          * a neighbour some 18 m down the street and a step across took the same id, and with it the same look and wall photo.
          */
         fun buildingId(x: Double, y: Double): Long = ((x * ID_UNITS).toLong() shl 26) or ((y * ID_UNITS).toLong() and 0x3FF_FFFFL)
+
+        /** Where the outline of building [id] ([buildingId]) starts: latitude and longitude, to the metre. */
+        fun buildingAt(id: Long): Pair<Double, Double> {
+            val x = (id ushr 26) / ID_UNITS
+            val y = (id and 0x3FF_FFFFL) / ID_UNITS
+            val lat = Math.toDegrees(2 * kotlin.math.atan(kotlin.math.exp((0.5 - y) * 2 * PI)) - PI / 2)
+            return lat to (x - 0.5) * 360.0
+        }
         /** The nearest buildings drawn and sent to the car. */
         private const val MAX_BUILDINGS = 60
     }

@@ -2,6 +2,7 @@ package com.openauto.dash
 
 import android.content.Context
 import com.openauto.dash.link.BuildingLook
+import com.openauto.dash.roadwatch.BuildingStyle
 import com.openauto.dash.link.LinkMessage
 import com.openauto.dash.link.PhotoAnswer
 import com.openauto.dash.link.PhotoQuestion
@@ -116,7 +117,12 @@ internal object PhotoPrompt {
                 .put("facade", JSONObject().put("type", "STRING"))
                 .put("roof", JSONObject().put("type", "STRING"))
                 .put("floors", JSONObject().put("type", "INTEGER"))
-        ).put("required", JSONArray(listOf("facade", "roof", "floors")))
+                .put("roof_shape", JSONObject().put("type", "STRING").put("enum", JSONArray(BuildingStyle.ROOFS)))
+                .put("material", JSONObject().put("type", "STRING").put("enum", JSONArray(BuildingStyle.MATERIALS)))
+                .put("window_spacing", JSONObject().put("type", "STRING").put("enum", JSONArray(SPACING.keys.toList())))
+                .put("shops", JSONObject().put("type", "BOOLEAN"))
+                .put("balconies", JSONObject().put("type", "BOOLEAN"))
+        ).put("required", JSONArray(listOf("facade", "roof", "floors", "roof_shape", "material", "window_spacing", "shops", "balconies")))
         return JSONObject().put("type", "OBJECT")
             .put("properties", JSONObject().put(BuildingLook.SIDE_LEFT, side()).put(BuildingLook.SIDE_RIGHT, side()))
     }
@@ -127,6 +133,11 @@ internal object PhotoPrompt {
         appendLine("- facade: the main colour of their walls, as #RRGGBB, as it would look in daylight (not the shadow's).")
         appendLine("- roof: the colour of their roofs as #RRGGBB; a flat roof you cannot see: a slightly darker shade of the walls.")
         appendLine("- floors: the usual number of floors, ground floor included.")
+        appendLine("- roof_shape: flat; gabled (two slopes, a triangle at each end); hipped (slopes on all four sides); mansard (steep lower slopes, often with dormer windows, as in Paris).")
+        appendLine("- material: what the walls are made of or covered with: render (smooth plaster or paint), brick, stone, concrete, glass (curtain walls).")
+        appendLine("- window_spacing: narrow (windows close together), normal, wide (few, far apart).")
+        appendLine("- shops: true when the ground floor is mostly shop fronts.")
+        appendLine("- balconies: true when most windows above the ground floor have balconies.")
         append("Leave a side out when it has no buildings (fields, trees, a wall, a car park), or when you cannot make them out.")
     }
 
@@ -139,9 +150,20 @@ internal object PhotoPrompt {
             val facade = o.optString("facade").trim().takeIf { colour.matches(it) } ?: return@mapNotNull null
             val roof = o.optString("roof").trim().takeIf { colour.matches(it) } ?: facade
             val floors = o.optInt("floors", 0).takeIf { it in 1..60 } ?: return@mapNotNull null
-            BuildingLook(side, facade.uppercase(), roof.uppercase(), floors)
+            fun oneOf(key: String, names: List<String>) = o.optString(key).trim().lowercase().takeIf { it in names } ?: names.first()
+            BuildingLook(
+                side, facade.uppercase(), roof.uppercase(), floors,
+                roofShape = oneOf("roof_shape", BuildingStyle.ROOFS),
+                material = oneOf("material", BuildingStyle.MATERIALS),
+                bayM = SPACING[o.optString("window_spacing").trim().lowercase()] ?: SPACING.getValue("normal"),
+                shop = o.optBoolean("shops", false),
+                balconies = o.optBoolean("balconies", false)
+            )
         }
     }
+
+    /** How far apart windows are, metres, by Gemini's word for it. */
+    private val SPACING = linkedMapOf("normal" to 3f, "narrow" to 2.2f, "wide" to 4.2f)
 
     private fun jsonIn(text: String): JSONObject? {
         val start = text.indexOf('{')

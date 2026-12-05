@@ -7,6 +7,8 @@ import android.os.SystemClock
 import com.openauto.dash.link.BuildingLook
 import com.openauto.dash.link.PhotoAnswer
 import com.openauto.dash.link.PhotoQuestion
+import com.openauto.dash.roadwatch.BuildingStyle
+import com.openauto.dash.roadwatch.RoadMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.ByteArrayOutputStream
@@ -29,6 +31,9 @@ internal object StreetLooks {
     private class Spot(val lat: Double, val lon: Double, val look: BuildingLook)
 
     private val spots = ArrayList<Spot>()
+    /** [spots] by square of the map ([cell]), and each building's style once looked up: both made again at each answer. */
+    private val grid = HashMap<Long, ArrayList<Spot>>()
+    private val styles = HashMap<Long, BuildingStyle?>()
     private var file: File? = null
     private val ids = AtomicLong(System.currentTimeMillis())
     private var pending: Long? = null
@@ -48,9 +53,15 @@ internal object StreetLooks {
         runCatching {
             f.takeIf { it.exists() }?.readLines()?.takeLast(MAX_SPOTS)?.forEach { line ->
                 val p = line.split(',')
+                // Six fields before roofs and materials were asked.
                 if (p.size == 6) spots += Spot(p[0].toDouble(), p[1].toDouble(), BuildingLook(p[2], p[3], p[4], p[5].toInt()))
+                if (p.size == 11) spots += Spot(
+                    p[0].toDouble(), p[1].toDouble(),
+                    BuildingLook(p[2], p[3], p[4], p[5].toInt(), p[6], p[7], p[8].toFloat(), p[9] == "1", p[10] == "1")
+                )
             }
         }
+        regrid()
     }
 
     /** Whether to look at the street ahead of [place] (lat, lon, heading) now: none asked lately, and this spot not known. */
@@ -60,7 +71,7 @@ internal object StreetLooks {
         if (LinkServer.state.value !is LinkState.Connected) return false
         if (pending != null) pending = null // never answered: the link dropped, or a car too old to know the question
         val (lat, lon) = StreetGeo.offset(place[0], place[1], place[2], AHEAD_M, 0.0)
-        return spots.none { StreetGeo.metres(lat, lon, it.lat, it.lon) < KNOWN_M }
+        return around(lat, lon).none { StreetGeo.metres(lat, lon, it.lat, it.lon) < KNOWN_M }
     }
 
     /** Sends the camera's frame (RGBA, as Road watch reads it) about [place] to the car. */
@@ -90,11 +101,15 @@ internal object StreetLooks {
             }
             spots += new
             while (spots.size > MAX_SPOTS) spots.removeAt(0)
+            regrid()
             new
         }
         if (added.isEmpty()) return
         runCatching {
-            file?.appendText(added.joinToString("") { "${it.lat},${it.lon},${it.look.side},${it.look.facade},${it.look.roof},${it.look.floors}\n" })
+            file?.appendText(added.joinToString("") {
+                val l = it.look
+                "${it.lat},${it.lon},${l.side},${l.facade},${l.roof},${l.floors},${l.roofShape},${l.material},${l.bayM},${if (l.shop) 1 else 0},${if (l.balconies) 1 else 0}\n"
+            })
         }
         _version.value++
     }
@@ -102,7 +117,35 @@ internal object StreetLooks {
     /** The look of the street nearest to ([lat], [lon]), when one was seen close enough. */
     @Synchronized
     fun near(lat: Double, lon: Double): BuildingLook? =
-        spots.map { it to StreetGeo.metres(lat, lon, it.lat, it.lon) }.filter { it.second < NEAR_M }.minByOrNull { it.second }?.first?.look
+        around(lat, lon).map { it to StreetGeo.metres(lat, lon, it.lat, it.lon) }.filter { it.second < NEAR_M }.minByOrNull { it.second }?.first?.look
+
+    /** Building [id] (RoadMap.buildingId) rebuilt as its street was described; null where none was. Every frame, so kept. */
+    @Synchronized
+    fun styleFor(id: Long): BuildingStyle? = styles.getOrPut(id) {
+        RoadMap.buildingAt(id).let { (lat, lon) -> near(lat, lon)?.let(::styleOf) }
+    }
+
+    private fun cell(lat: Double, lon: Double): Long = kotlin.math.floor(lat / CELL_DEG).toLong() * 1_000_000L + kotlin.math.floor(lon / CELL_DEG).toLong()
+
+    /** The spots in the squares about ([lat], [lon]): all those within [NEAR_M] and [KNOWN_M]. */
+    private fun around(lat: Double, lon: Double): List<Spot> {
+        val out = ArrayList<Spot>()
+        for (dy in -1..1) for (dx in -1..1) grid[cell(lat + dy * CELL_DEG, lon + dx * CELL_DEG)]?.let(out::addAll)
+        return out
+    }
+
+    private fun regrid() {
+        grid.clear()
+        styles.clear()
+        for (s in spots) grid.getOrPut(cell(s.lat, s.lon)) { ArrayList() } += s
+    }
+
+    fun styleOf(l: BuildingLook): BuildingStyle? = runCatching {
+        BuildingStyle(
+            android.graphics.Color.parseColor(l.facade) and 0xFFFFFF, android.graphics.Color.parseColor(l.roof) and 0xFFFFFF,
+            l.floors, l.roofShape, l.material, l.bayM, l.shop, l.balconies
+        )
+    }.getOrNull()
 
     /** The frame upright and small: the street's colours need no detail, and the link no big message. */
     private fun jpeg(rgba: ByteBuffer, w: Int, h: Int, rowStride: Int, rotation: Int): ByteArray {
@@ -137,6 +180,8 @@ internal object StreetLooks {
     /** A building takes the look of the nearest spot this close; farther, none. */
     private const val NEAR_M = 45.0
     private const val MAX_SPOTS = 20_000
+    /** A square of the map, degrees: some 100 m by 65 m in France, wider than [KNOWN_M] either way but north-south. */
+    private const val CELL_DEG = 0.0009
     private const val JPEG_SIDE = 960
 }
 

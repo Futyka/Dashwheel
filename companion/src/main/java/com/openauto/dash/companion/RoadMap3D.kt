@@ -206,7 +206,8 @@ private fun refreshBuildings(style: Style, dark: Boolean): Int =
             fun num(vararg keys: String) = keys.firstNotNullOfOrNull { k -> f.getNumberProperty(k)?.toDouble() }
             val look = StreetLooks.near(first.latitude(), first.longitude())
             val base = num("render_min_height", "min_height") ?: 0.0
-            val height = look?.let { base + it.floors * FLOOR_M } ?: num("render_height", "height") ?: DEFAULT_HEIGHT_M
+            // As tall as the road's painter draws it over the map ([BuildingStyle.heightM]).
+            val height = look?.let { StreetLooks.styleOf(it) }?.let { base + it.heightM } ?: num("render_height", "height") ?: DEFAULT_HEIGHT_M
             val pattern = look?.let { "facade-" + it.facade } ?: DEFAULT_PATTERN
             if (look != null && style.getImage(pattern) == null)
                 style.addImage(pattern, facadePattern(android.graphics.Color.parseColor(look.facade), dark))
@@ -257,7 +258,6 @@ private const val ROOFS_LAYER = "road-3d-roofs"
 private const val DEFAULT_PATTERN = "facade-default"
 private const val DEFAULT_LIGHT = 0xFFD5D8DE.toInt()
 private const val DEFAULT_DARK = 0xFF4A5468.toInt()
-private const val FLOOR_M = 3.2
 private const val DEFAULT_HEIGHT_M = 8.0
 /** The buildings are taken again from the tiles once the car has gone this far. */
 private const val REFRESH_M = 60.0

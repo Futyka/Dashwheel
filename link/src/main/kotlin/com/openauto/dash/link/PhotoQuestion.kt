@@ -56,10 +56,22 @@ data class PhotoAnswer(
 
 /**
  * The buildings along one [side] of the street ahead ([SIDE_LEFT], [SIDE_RIGHT]), as Gemini saw them: the colour of
- * their walls and of their roofs (#RRGGBB) and how many floors they have.
+ * their walls and of their roofs (#RRGGBB), how many floors they have, their roof's shape and their walls' material
+ * (com.openauto.dash.roadwatch.BuildingStyle's names), how far apart their windows are, shops along the ground floor,
+ * balconies.
  */
 @Serializable
-data class BuildingLook(val side: String, val facade: String, val roof: String, val floors: Int) {
+data class BuildingLook(
+    val side: String,
+    val facade: String,
+    val roof: String,
+    val floors: Int,
+    val roofShape: String = "flat",
+    val material: String = "render",
+    val bayM: Float = 3f,
+    val shop: Boolean = false,
+    val balconies: Boolean = false
+) {
     companion object {
         const val SIDE_LEFT = "left"
         const val SIDE_RIGHT = "right"

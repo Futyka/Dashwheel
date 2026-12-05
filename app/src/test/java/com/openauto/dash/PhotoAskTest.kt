@@ -20,8 +20,13 @@ class PhotoAskTest {
         val looks = PhotoPrompt.parseBuildings(
             """{"left":{"facade":"#e8dcc4","roof":"brown","floors":4},"right":{"facade":"#AABBCC","roof":"#112233","floors":0}}"""
         )!!
-        // The right side's floors make no sense: left out. A roof that is no colour takes the walls'.
+        // The right side's floors make no sense: left out. A roof that is no colour takes the walls'; what isn't said, the plainest.
         assertEquals(listOf(com.openauto.dash.link.BuildingLook("left", "#E8DCC4", "#E8DCC4", 4)), looks)
+        val paris = PhotoPrompt.parseBuildings(
+            """{"right":{"facade":"#D8CBB0","roof":"#5A6470","floors":6,"roof_shape":"Mansard","material":"stone","window_spacing":"narrow","shops":true,"balconies":true}}"""
+        )!!.single()
+        assertEquals(com.openauto.dash.link.BuildingLook("right", "#D8CBB0", "#5A6470", 6, "mansard", "stone", 2.2f, shop = true, balconies = true), paris)
+        assertEquals("flat", PhotoPrompt.parseBuildings("""{"left":{"facade":"#FFFFFF","roof":"#FFFFFF","floors":2,"roof_shape":"dome"}}""")!!.single().roofShape)
         assertEquals(emptyList<Any>(), PhotoPrompt.parseBuildings("{}"))
         assertNull(PhotoPrompt.parseBuildings("no json"))
     }

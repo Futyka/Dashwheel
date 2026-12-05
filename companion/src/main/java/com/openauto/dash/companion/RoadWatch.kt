@@ -528,6 +528,9 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                 // A photo only by day and while the GPS knows where the car is and which way it heads.
                 val clear = !dark && bearing != null && (fix?.takeIf { it.hasAccuracy() }?.accuracy ?: 99f) <= PHOTO_ACCURACY_M
                 map.copy(buildings = map.buildings.map { b ->
+                    // Rebuilt as Gemini described its street: no camera colour nor photo of it then.
+                    val style = if (b.id == 0L) null else StreetLooks.styleFor(b.id)
+                    if (style != null) return@map b.copy(height = style.heightM, look = 0, photo = -1, style = style)
                     if (clear && b.id != 0L) WallPhoto.best(b, view)?.let { p ->
                         // Wider than the one held, and no vehicle before the wall.
                         if (BuildingWalls.wanted(b.id, p.width) && found.orEmpty().none { it.box.right > p.left && it.box.left < p.right && it.box.bottom > p.top && it.box.top < p.bottom }) {
