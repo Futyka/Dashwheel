@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.StateFlow
 object MapServers {
     const val DEFAULT_STYLE_DARK = "https://tiles.openfreemap.org/styles/dark"
     const val DEFAULT_STYLE_LIGHT = "https://tiles.openfreemap.org/styles/positron"
+    /** Mapbox's own styles: drawn instead of the free defaults once a Mapbox token is in Your API keys. */
+    const val MAPBOX_STYLE_DARK = "mapbox://styles/mapbox/dark-v11"
+    const val MAPBOX_STYLE_LIGHT = "mapbox://styles/mapbox/light-v11"
     const val DEFAULT_ROUTING = "https://valhalla1.openstreetmap.de/route"
     /** The public Overpass servers ([Overpass.SERVERS]): nothing of the driver's own. */
     const val DEFAULT_OVERPASS = ""
@@ -88,6 +91,12 @@ object MapServers {
             .putString(KEY_DARK, s.styleDark).putString(KEY_LIGHT, s.styleLight).putString(KEY_ROUTING, s.routing)
             .putString(KEY_OVERPASS, s.overpass)
             .apply()
+    }
+
+    /** The style the map draws: Mapbox's in place of a free default when [mapboxToken]; a style of the driver's own as it is. */
+    fun style(servers: Servers, light: Boolean, mapboxToken: Boolean): String = when {
+        light -> servers.styleLight.takeUnless { mapboxToken && it == DEFAULT_STYLE_LIGHT } ?: MAPBOX_STYLE_LIGHT
+        else -> servers.styleDark.takeUnless { mapboxToken && it == DEFAULT_STYLE_DARK } ?: MAPBOX_STYLE_DARK
     }
 
     /** A web address the map or the router can be asked: http or https, with a host. */

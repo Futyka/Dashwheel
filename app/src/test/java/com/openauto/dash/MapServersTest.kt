@@ -1,5 +1,6 @@
 package com.openauto.dash
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +29,16 @@ class MapServersTest {
         assertTrue(MapServers.usableStyle(MapServers.DEFAULT_STYLE_LIGHT))
         assertFalse(MapServers.usableStyle("mapbox://styles/"))
         assertFalse(MapServers.usable("mapbox://styles/mapbox/dark-v11"))
+    }
+
+    @Test
+    fun aMapboxTokenSwapsOnlyTheFreeDefaultStyles() {
+        val free = MapServers.Servers()
+        assertEquals(MapServers.DEFAULT_STYLE_DARK, MapServers.style(free, light = false, mapboxToken = false))
+        assertEquals(MapServers.MAPBOX_STYLE_DARK, MapServers.style(free, light = false, mapboxToken = true))
+        assertEquals(MapServers.MAPBOX_STYLE_LIGHT, MapServers.style(free, light = true, mapboxToken = true))
+        val own = MapServers.Servers(styleDark = "https://tiles.example.com/styles/dark")
+        assertEquals(own.styleDark, MapServers.style(own, light = false, mapboxToken = true))
     }
 
     @Test

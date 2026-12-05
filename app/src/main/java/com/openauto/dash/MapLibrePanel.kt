@@ -362,7 +362,9 @@ fun MapLibrePanel(modifier: Modifier = Modifier, wallpaper: Boolean = false) {
     val movingNow = rememberUpdatedState(moving)
     MapServers.load(context)
     val servers by MapServers.current.collectAsState()
-    val styleUrl = if (lightMap) servers.styleLight else servers.styleDark
+    // The token is read once, as MapLibre itself takes it when the map view is made.
+    val mapboxToken = remember { ApiKeys.get(context, ApiService.MAPBOX).isNotBlank() }
+    val styleUrl = MapServers.style(servers, lightMap, mapboxToken)
     // The dark map's colours (Settings, Driving); dusk is also what Lab's experiments show.
     val colours by MapServers.colours.collectAsState()
     val palette = when {
@@ -783,8 +785,9 @@ private fun add3dBuildings(style: Style, light: Boolean) {
             sourceLayer = "building"
             setProperties(
                 PropertyFactory.fillExtrusionColor(android.graphics.Color.parseColor(if (light) "#D5D8DE" else "#2B2F36")),
-                PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
-                PropertyFactory.fillExtrusionBase(Expression.get("render_min_height")),
+                // OpenMapTiles names the heights render_*, Mapbox Streets plain height and min_height.
+                PropertyFactory.fillExtrusionHeight(Expression.coalesce(Expression.get("render_height"), Expression.get("height"))),
+                PropertyFactory.fillExtrusionBase(Expression.coalesce(Expression.get("render_min_height"), Expression.get("min_height"))),
                 PropertyFactory.fillExtrusionOpacity(0.85f)
             )
             setMinZoom(14f)
@@ -854,7 +857,7 @@ private fun paint(style: Style, p: MapPalette) {
             is FillExtrusionLayer -> if (layer.id == "3d-buildings") layer.setProperties(
                 PropertyFactory.fillExtrusionColor(
                     Expression.interpolate(
-                        Expression.linear(), Expression.toNumber(Expression.coalesce(Expression.get("render_height"), Expression.literal(0))),
+                        Expression.linear(), Expression.toNumber(Expression.coalesce(Expression.get("render_height"), Expression.get("height"), Expression.literal(0))),
                         Expression.stop(0, c(p.towerLow)), Expression.stop(40, c(p.towerMid)), Expression.stop(150, c(p.towerHigh))
                     )
                 ),
