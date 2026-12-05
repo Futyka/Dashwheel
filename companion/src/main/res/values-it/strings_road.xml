@@ -42,6 +42,7 @@
     <string name="road_hud_left">Sterza a sinistra</string>
     <string name="road_hud_right">Sterza a destra</string>
     <string name="road_view_seat">Cruscotto</string>
+    <string name="road_view_map">Mappa 3D</string>
     <string name="road_view_camera">Fotocamera</string>
     <string name="road_bright">Schiarisci</string>
     <string name="road_stop">Ferma</string>

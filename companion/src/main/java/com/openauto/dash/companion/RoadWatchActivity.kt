@@ -686,7 +686,8 @@ private fun RoadDrawing(watch: RoadWatch, shown: RoadViewKind, onTap: () -> Unit
         val frame = frameRect(w, h, view.frameW, view.frameH)
         fun at(x: Float, y: Float) = Offset(frame.left + x * frame.width, frame.top + y * frame.height)
         val warn = view.warning
-        if (shown == RoadViewKind.SCENE || shown == RoadViewKind.SEAT) DrawnScene(view, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap() } }, seat = shown == RoadViewKind.SEAT)
+        if (shown == RoadViewKind.SCENE || shown == RoadViewKind.SEAT || shown == RoadViewKind.MAP)
+            DrawnScene(view, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap() } }, seat = shown == RoadViewKind.SEAT, map = shown == RoadViewKind.MAP)
         else if (drawn) RoadDrawn(view, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap() } })
         else Canvas(
             Modifier.fillMaxSize()
@@ -921,7 +922,7 @@ private fun RoadControls(
                 FilledTonalIconButton(onClick = { r.keep("button") }) { Icon(Icons.Filled.Videocam, contentDescription = stringResource(R.string.rec_keep)) }
             }
             // On the 3D road: the driver's own car, shown or left out.
-            if (shown == RoadViewKind.SCENE) {
+            if (shown == RoadViewKind.SCENE || shown == RoadViewKind.MAP) {
                 val car by RoadViewChoice.car.collectAsState()
                 FilledTonalIconButton(onClick = { RoadViewChoice.setCar(context, !car) }) {
                     Icon(Icons.Filled.DirectionsCar, contentDescription = stringResource(R.string.road_own_car), modifier = Modifier.alpha(if (car) 1f else 0.35f))
@@ -971,6 +972,7 @@ private fun ViewPicker(shown: RoadViewKind, onShown: (RoadViewKind) -> Unit, mod
                         RoadViewKind.DRAWN -> R.string.road_view_drawn
                         RoadViewKind.SCENE -> R.string.road_view_scene
                         RoadViewKind.SEAT -> R.string.road_view_seat
+                        RoadViewKind.MAP -> R.string.road_view_map
                     }
                 )
                 if (kind == shown) FilledTonalButton(onClick = {}) { Text(label) }

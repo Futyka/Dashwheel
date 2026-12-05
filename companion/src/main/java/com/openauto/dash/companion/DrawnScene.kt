@@ -66,8 +66,11 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
-/** Road watch's screen: the camera's picture, the same with what is read in it lit up ([com.openauto.dash.roadwatch.RoadHud]), the road drawn ([RoadDrawn]), the 3D road ([DrawnScene]), or the 3D road from the driver's seat. */
-enum class RoadViewKind { CAMERA, HUD, DRAWN, SCENE, SEAT }
+/**
+ * Road watch's screen: the camera's picture, the same with what is read in it lit up ([com.openauto.dash.roadwatch.RoadHud]), the road drawn
+ * ([RoadDrawn]), the 3D road ([DrawnScene]), the 3D road from the driver's seat, or what the camera sees over the 3D map ([RoadMap3D]).
+ */
+enum class RoadViewKind { CAMERA, HUD, DRAWN, SCENE, SEAT, MAP }
 
 /**
  * How the 3D road is made and painted (experimental, to try side by side): [FLAT], each face one colour, the farthest
@@ -163,7 +166,7 @@ internal object OwnCarPicture {
  * in the car's lane are also said in words, at the top.
  */
 @Composable
-internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boolean = false) {
+internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boolean = false, map: Boolean = false) {
     val look = if (view.dark) RoadLook.NIGHT else RoadLook.DAY
     val label = view.lead?.let { stringResource(R.string.road_lead_m, it.distanceM.roundToInt()) }
     val measurer = rememberTextMeasurer()
@@ -178,7 +181,11 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boo
     val showCar by RoadViewChoice.car.collectAsState()
     val carPicture by OwnCarPicture.picture.collectAsState()
     val own = if (!showCar) OwnCar.HIDDEN else if (carPicture != null) OwnCar.PICTURE else OwnCar.DRAWN
-    val solid = RoadViewChoice.style.collectAsState().value == RoadStyle.SOLID
+    // Over the 3D map once the GPS says where the car is; the drawn 3D road until then.
+    val place = view.place?.takeIf { map }
+    // Pinching nearer brings the map's camera nearer too.
+    val camera = place?.let { com.openauto.dash.roadwatch.MapCamera(distM = MAP_DIST_M / zoom) }
+    val solid = camera == null && RoadViewChoice.style.collectAsState().value == RoadStyle.SOLID
     // Painted in depth on the processor: at a share of the screen's size, less while a frame takes too long.
     var share by remember { mutableFloatStateOf(SOLID_SHARE) }
     val wallMatrix = remember { android.graphics.Matrix() }
@@ -196,6 +203,7 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boo
     }
 
     Box(modifier) {
+        if (place != null && camera != null) RoadMap3D(place, camera, view.dark, Modifier.fillMaxSize())
         val path = remember { Path() }
         Canvas(
             Modifier.fillMaxSize().pointerInput(Unit) {
@@ -228,7 +236,7 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boo
                 // Smaller when a frame took long, larger again when it is quick: steps, so it does not hunt.
                 val ms = (System.nanoTime() - started) / 1e6f
                 if (ms > SOLID_SLOW_MS && share > SOLID_SHARE_MIN) share -= 0.05f else if (ms < SOLID_QUICK_MS && share < SOLID_SHARE_MAX) share += 0.05f
-            } else for (s in RoadPainter.paint(motion.shown(view.picture, label), size.width, size.height, look, zoom, own, seat)) when (s) {
+            } else for (s in RoadPainter.paint(motion.shown(view.picture, label), size.width, size.height, look, zoom, own, seat, map = camera)) when (s) {
                 is RoadShape.Poly -> {
                     // One path for every polygon of every repaint (thousands a second), its top and bottom found on the way.
                     val p = s.points
@@ -348,6 +356,8 @@ private val WALL_SQUARE = WallPhoto.SIZE.toFloat().let { floatArrayOf(0f, 0f, it
 /** A thing covers most of the way to where it was last seen in this long. */
 private const val EASE_S = 0.12f
 private const val MIN_ZOOM = 0.6f
+/** How far the 3D map's camera stands from the road it looks at, unzoomed, metres. */
+private const val MAP_DIST_M = 70f
 private const val MAX_ZOOM = 1.6f
 private const val HINT_MS = 6_000L
 private const val RED_WITHIN_M = 90f

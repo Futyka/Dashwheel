@@ -31,7 +31,10 @@ import kotlin.math.sqrt
  *   couple of seconds, fading like [pitchDeg]: braking leans gravity but turns
  *   nothing, a hand on the phone does.
  *
- * Null without a gyroscope, or while Road watch is off.
+ * - [compassDeg]: which way the back camera looks, degrees clockwise from
+ *   north, by the phone's compass: the 3D map's heading before the GPS gives one.
+ *
+ * Null without a gyroscope (a compass), or while Road watch is off.
  */
 object PhoneHeading {
     @Volatile var radians: Float? = null
@@ -43,6 +46,9 @@ object PhoneHeading {
         get() = pitchDeg?.let { p -> rollDeg?.let { r -> hypot(p, r) } }
     @Volatile var tiltDeg: Float? = null
         private set
+    @Volatile var compassDeg: Float? = null
+        private set
+    private val rotation = FloatArray(9)
     /** Gravity in the phone when the driver placed it, from Road watch; null until placed. */
     @Volatile var reference: FloatArray? = null
         set(value) {
@@ -61,6 +67,12 @@ object PhoneHeading {
                     val g = e.values.copyOf()
                     up = g
                     tiltDeg = tilt(g, reference)
+                }
+                Sensor.TYPE_ROTATION_VECTOR -> {
+                    SensorManager.getRotationMatrixFromVector(rotation, e.values)
+                    // The back camera looks along the phone's -z: its east and north parts, whichever way the phone sits.
+                    val deg = Math.toDegrees(kotlin.math.atan2(-rotation[2], -rotation[5]).toDouble()).toFloat()
+                    compassDeg = (deg + 360f) % 360f
                 }
                 Sensor.TYPE_GYROSCOPE -> {
                     val g = up ?: return
@@ -102,6 +114,7 @@ object PhoneHeading {
         val gravity = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: return
         sensors.registerListener(listener, gravity, SensorManager.SENSOR_DELAY_GAME)
         sensors.registerListener(listener, gyro, SensorManager.SENSOR_DELAY_GAME)
+        sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sensors.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
     }
 
     fun stop(context: Context) {
@@ -110,6 +123,7 @@ object PhoneHeading {
         pitchDeg = null
         rollDeg = null
         tiltDeg = null
+        compassDeg = null
         up = null
         lastNs = 0L
     }

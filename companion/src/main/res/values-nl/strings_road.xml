@@ -42,6 +42,7 @@
     <string name="road_hud_left">Stuur naar links</string>
     <string name="road_hud_right">Stuur naar rechts</string>
     <string name="road_view_seat">Dashboard</string>
+    <string name="road_view_map">3D-kaart</string>
     <string name="road_view_camera">Camera</string>
     <string name="road_bright">Helderder</string>
     <string name="road_stop">Stoppen</string>

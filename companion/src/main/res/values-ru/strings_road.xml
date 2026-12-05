@@ -42,6 +42,7 @@
     <string name="road_hud_left">Руль влево</string>
     <string name="road_hud_right">Руль вправо</string>
     <string name="road_view_seat">Из салона</string>
+    <string name="road_view_map">Карта 3D</string>
     <string name="road_view_camera">Камера</string>
     <string name="road_bright">Ярче</string>
     <string name="road_stop">Стоп</string>

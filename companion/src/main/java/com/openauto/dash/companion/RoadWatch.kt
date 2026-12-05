@@ -95,7 +95,9 @@ data class RoadView(
     val outlines: List<com.openauto.dash.roadwatch.Outline> = emptyList(),
     val carX: Float = 0.5f,
     /** The road as the 3D road draws it ([DrawnScene]), while the car's Experimental features are on. */
-    val picture: RoadPicture = RoadPicture()
+    val picture: RoadPicture = RoadPicture(),
+    /** Where the phone is and which way the car heads (latitude, longitude, degrees from north), for the 3D map; null while not known. */
+    val place: DoubleArray? = null
 )
 
 class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
@@ -188,6 +190,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     /** Where the GPS last put the car, for the map under the 3D road, and the way it was last heading. */
     @Volatile private var fix: Location? = null
     @Volatile private var bearing: Float? = null
+    /** How far the gyroscope had turned ([PhoneHeading.radians]) when the GPS last gave [bearing]. */
+    @Volatile private var bearingTurn: Float? = null
     /** What the detector saw beside the vehicles in the last frame, and those things followed from frame to frame. */
     private val beside = ArrayList<Seen>()
     private val composer = com.openauto.dash.roadwatch.RoadComposer()
@@ -210,7 +214,10 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             speedKmh = if (location.hasSpeed()) location.speed * 3.6f else null
             speedAt = SystemClock.elapsedRealtime()
             // The heading only while the car moves: standing still, the GPS's is noise.
-            if (location.hasBearing() && location.speed > MOVING_MPS) bearing = location.bearing
+            if (location.hasBearing() && location.speed > MOVING_MPS) {
+                bearing = location.bearing
+                bearingTurn = PhoneHeading.radians
+            }
             fix = location
             recorder?.location(location)
         }
@@ -508,6 +515,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             // At a desk the speed is a guess, and the video's car may well drive slower: half of it, so a car that comes is not
             // taken for a parked one.
             val ownMps = (speed ?: 0f) / 3.6f * if (desk) 0.5f else 1f
+            place = carried(speed, now)
             val mapNow = mapAround(speed, now)
             val around = mapNow?.let { map ->
                 val half = Math.tan(Math.toRadians(hfov / 2.0)).toFloat()
@@ -604,7 +612,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             pillar = pillar,
             dark = dark,
             placed = placed,
-            picture = picture
+            picture = picture,
+            place = place
         )
     }
 
@@ -621,12 +630,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         if (dark && lightSince >= 0 && now - lightSince >= NIGHT_FOR_MS) dark = false
     }
 
-    /**
-     * The map about the car, in its frame. The GPS says where once a second:
-     * between two fixes the car is carried on along its heading at its speed,
-     * so the buildings pass smoothly.
-     */
-    private fun mapAround(speedKmh: Float?, now: Long): Surroundings? {
+    /** Where the car is now, as [RoadView.place]: the last fix carried on along the heading; null at a desk or with no fresh fix. */
+    private fun carried(speedKmh: Float?, now: Long): DoubleArray? {
         // At a desk the map is not the video's road.
         if (desk) return null
         val at = fix ?: return null
@@ -637,13 +642,30 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         if (age > (if (stood) STOOD_FIX_MS else FIX_FRESH_MS)) return null
         var lat = at.latitude
         var lon = at.longitude
-        val heading = bearing
+        // The 3D map turns as the phone does: the GPS's last heading, turned on by the gyroscope since; the compass before any.
+        val turn = PhoneHeading.radians?.let { r -> bearingTurn?.let { Math.toDegrees((r - it).toDouble()).toFloat() } } ?: 0f
+        val heading = bearing?.let { (it + turn + 360f) % 360f } ?: PhoneHeading.compassDeg
         if (heading != null && speedKmh != null) {
             val moved = speedKmh / 3.6 * (age.coerceAtMost(2_000L) / 1000.0)
             val rad = Math.toRadians(heading.toDouble())
             lat += moved * Math.cos(rad) / 110_574.0
             lon += moved * Math.sin(rad) / (111_320.0 * Math.cos(Math.toRadians(lat)))
         }
+        return doubleArrayOf(lat, lon, heading?.toDouble() ?: Double.NaN)
+    }
+
+    /** The car's place this frame ([carried]). */
+    private var place: DoubleArray? = null
+
+    /**
+     * The map about the car, in its frame. The GPS says where once a second:
+     * between two fixes the car is carried on along its heading at its speed,
+     * so the buildings pass smoothly.
+     */
+    private fun mapAround(speedKmh: Float?, now: Long): Surroundings? {
+        val (lat, lon) = place ?: return null
+        val heading = bearing
+        val at = fix ?: return null
         val map = RoadTiles.around(app, lat, lon) ?: return null
         val on = map.around(lat, lon, heading)
         // Off the road: slow, and further from any road than the GPS can be wrong, for a moment. Back on it as soon as the car is near one.
