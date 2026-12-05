@@ -46,6 +46,16 @@ object MapServers {
     private const val KEY_LIGHT = "style_light"
     private const val KEY_ROUTING = "routing"
     private const val KEY_OVERPASS = "overpass"
+    private const val KEY_COLOURS = "colours"
+
+    private val _colours = MutableStateFlow(MapColours.CLEAR)
+    /** How the dark map is coloured (Settings, Driving): issue 190. */
+    val colours: StateFlow<MapColours> = _colours
+
+    fun saveColours(context: Context, colours: MapColours) {
+        _colours.value = colours
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_COLOURS, colours.name).apply()
+    }
 
     private val _current = MutableStateFlow(Servers())
     val current: StateFlow<Servers> = _current
@@ -62,6 +72,7 @@ object MapServers {
             routing = p.getString(KEY_ROUTING, null)?.takeIf(::usable) ?: DEFAULT_ROUTING,
             overpass = p.getString(KEY_OVERPASS, null)?.takeIf(::usable) ?: DEFAULT_OVERPASS
         )
+        _colours.value = MapColours.entries.firstOrNull { it.name == p.getString(KEY_COLOURS, null) } ?: MapColours.CLEAR
     }
 
     /** Keeps [servers], each blank or unusable address falling back to its default. */
@@ -84,6 +95,15 @@ object MapServers {
         val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return false
         return (u.scheme == "https" || u.scheme == "http") && !u.host.isNullOrBlank()
     }
+}
+
+/** The dark map's colour sets: its style's own, its streets in clear or bright greys, in colour, a city at dusk. */
+enum class MapColours(val label: Int) {
+    ORIGINAL(R.string.map_colours_original),
+    CLEAR(R.string.map_colours_clear),
+    BRIGHT(R.string.map_colours_bright),
+    COLOURFUL(R.string.map_colours_colourful),
+    DUSK(R.string.map_colours_dusk)
 }
 
 /** Settings → Expert → Map and route servers: the four addresses, and the free defaults back. */

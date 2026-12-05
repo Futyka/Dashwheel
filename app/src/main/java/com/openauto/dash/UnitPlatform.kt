@@ -135,7 +135,7 @@ object UnitPlatform {
         _override.value = value
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
             if (value == null) remove(KEY_OVERRIDE) else putString(KEY_OVERRIDE, value.name)
-        }.apply()
+        }.commit() // not apply(): restart() ends the process right after, before an async write lands
     }
 
     /** Starts the launcher over, so a new override takes effect: the process ends and Android starts Home again. */

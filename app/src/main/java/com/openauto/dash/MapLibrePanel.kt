@@ -360,13 +360,20 @@ fun MapLibrePanel(modifier: Modifier = Modifier, wallpaper: Boolean = false) {
     MapServers.load(context)
     val servers by MapServers.current.collectAsState()
     val styleUrl = if (lightMap) servers.styleLight else servers.styleDark
-    // Experimental (Settings, Lab): the dark map as a city at dusk.
-    val dusk = Experiments.active() && !lightMap
-    LaunchedEffect(mapRef, styleUrl, dusk) {
+    // The dark map's colours (Settings, Driving); dusk is also what Lab's experiments show.
+    val colours by MapServers.colours.collectAsState()
+    val palette = when {
+        lightMap -> null
+        colours == MapColours.COLOURFUL -> Colourful
+        colours == MapColours.DUSK || Experiments.active() -> Dusk
+        else -> null
+    }
+    LaunchedEffect(mapRef, styleUrl, palette, colours) {
         val map = mapRef ?: return@LaunchedEffect
         map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
             add3dBuildings(style, lightMap)
-            if (dusk) duskCity(style)
+            if (palette != null) paint(style, palette)
+            else if (!lightMap && colours != MapColours.ORIGINAL) clearerRoads(style, bright = colours == MapColours.BRIGHT)
             if (navRoute == null) {
                 navRoute = NavigationMapRoute(mapView, map)
                 // A destination is set by a long press, not a tap: a tap while
@@ -784,32 +791,56 @@ private fun add3dBuildings(style: Style, light: Boolean) {
 }
 
 /**
- * Experimental (issue 177): the dark map as a city at dusk. Deep blue ground
- * and water, the big roads in sodium light, the buildings blue and paler the
- * taller they stand, shaded down their sides. Only colours of layers the
- * style already has (OpenMapTiles' source layers), so a style of the
- * driver's own with other layers is left as it is.
+ * A whole look for the dark map: ground, water, green, buildings and each
+ * class of road. Only colours of layers the style already has (OpenMapTiles'
+ * source layers), so a style of the driver's own with other layers is left as it is.
  */
-private fun duskCity(style: Style) {
+private class MapPalette(
+    val ground: String, val water: String, val green: String, val building: String,
+    val road: String, val secondary: String, val primary: String, val trunk: String, val motorway: String,
+    val towerLow: String, val towerMid: String, val towerHigh: String
+)
+
+/** Issue 177: a city at dusk. Deep blue, the big roads in sodium light, the towers paler the taller they stand. */
+private val Dusk = MapPalette(
+    ground = "#070B16", water = "#0B2A4D", green = "#0B1A20", building = "#141C30",
+    road = "#33405E", secondary = "#6F7FA6", primary = "#B58A5E", trunk = "#D49A5A", motorway = "#E0A35A",
+    towerLow = "#1B2540", towerMid = "#2E3F6E", towerHigh = "#5A6FB5"
+)
+
+/**
+ * Issue 190: in colour, after the night navigation maps drivers know: slate
+ * ground, blue water, green parks, every building lit enough to tell apart,
+ * and the roads told apart by colour as well as width.
+ */
+private val Colourful = MapPalette(
+    ground = "#1D2531", water = "#1F4E79", green = "#24412F", building = "#38455A",
+    road = "#66768C", secondary = "#C9D3E0", primary = "#F2D27A", trunk = "#F5B54A", motorway = "#F08A3C",
+    towerLow = "#3A485E", towerMid = "#4D5F7D", towerHigh = "#6F86AD"
+)
+
+private fun paint(style: Style, p: MapPalette) {
     fun c(hex: String) = Expression.color(android.graphics.Color.parseColor(hex))
     runCatching {
         for (layer in style.layers) when (layer) {
-            is BackgroundLayer -> layer.setProperties(PropertyFactory.backgroundColor(c("#070B16")))
+            is BackgroundLayer -> layer.setProperties(PropertyFactory.backgroundColor(c(p.ground)))
             is FillLayer -> when (layer.sourceLayer) {
-                "water" -> layer.setProperties(PropertyFactory.fillColor(c("#0B2A4D")))
-                "park", "landcover", "landuse" -> layer.setProperties(PropertyFactory.fillColor(c("#0B1A20")))
+                "water" -> layer.setProperties(PropertyFactory.fillColor(c(p.water)))
+                "park", "landcover", "landuse" -> layer.setProperties(PropertyFactory.fillColor(c(p.green)))
+                // Below zoom 14 the flat buildings are the only ones drawn: near black, they were not seen.
+                "building" -> layer.setProperties(PropertyFactory.fillColor(c(p.building)))
             }
             is LineLayer -> when (layer.sourceLayer) {
-                "waterway" -> layer.setProperties(PropertyFactory.lineColor(c("#0B2A4D")))
+                "waterway" -> layer.setProperties(PropertyFactory.lineColor(c(p.water)))
                 "transportation" -> {
                     layer.setProperties(
                         PropertyFactory.lineColor(
                             Expression.match(
-                                Expression.get("class"), c("#33405E"),
-                                Expression.stop("motorway", c("#E0A35A")),
-                                Expression.stop("trunk", c("#D49A5A")),
-                                Expression.stop("primary", c("#B58A5E")),
-                                Expression.stop("secondary", c("#6F7FA6"))
+                                Expression.get("class"), c(p.road),
+                                Expression.stop("motorway", c(p.motorway)),
+                                Expression.stop("trunk", c(p.trunk)),
+                                Expression.stop("primary", c(p.primary)),
+                                Expression.stop("secondary", c(p.secondary))
                             )
                         )
                     )
@@ -821,14 +852,35 @@ private fun duskCity(style: Style) {
                 PropertyFactory.fillExtrusionColor(
                     Expression.interpolate(
                         Expression.linear(), Expression.toNumber(Expression.coalesce(Expression.get("render_height"), Expression.literal(0))),
-                        Expression.stop(0, c("#1B2540")), Expression.stop(40, c("#2E3F6E")), Expression.stop(150, c("#5A6FB5"))
+                        Expression.stop(0, c(p.towerLow)), Expression.stop(40, c(p.towerMid)), Expression.stop(150, c(p.towerHigh))
                     )
                 ),
                 PropertyFactory.fillExtrusionVerticalGradient(true),
                 PropertyFactory.fillExtrusionOpacity(0.95f)
             )
         }
-    }.onFailure { Log.w("MapLibrePanel", "dusk look not applied: ${it.message}") }
+    }.onFailure { Log.w("MapLibrePanel", "map palette not applied: ${it.message}") }
+}
+
+/**
+ * Issue 190: OpenFreeMap's dark style draws the streets near black (#181818)
+ * on black, too faint to read at a glance. Its road layers, by id, in greys
+ * that stand out, [bright] ones nearly white; a style of the driver's own,
+ * with other layer ids, is left as it is.
+ */
+private fun clearerRoads(style: Style, bright: Boolean) {
+    val (path, minor, major, motorway) =
+        if (bright) listOf("#5A5E64", "#7C8189", "#A9AEB6", "#D2D6DC") else listOf("#34373C", "#44474D", "#5A5E66", "#767B84")
+    val casing = if (bright) "#3A3D42" else "#2A2C30"
+    val greys = mapOf(
+        "highway_path" to path, "highway_minor" to minor,
+        "highway_major_inner" to major, "highway_major_subtle" to major, "highway_major_casing" to casing,
+        "highway_motorway_inner" to motorway, "highway_motorway_subtle" to motorway, "highway_motorway_casing" to casing
+    )
+    runCatching {
+        for ((id, hex) in greys) style.getLayerAs<LineLayer>(id)
+            ?.setProperties(PropertyFactory.lineColor(android.graphics.Color.parseColor(hex)))
+    }.onFailure { Log.w("MapLibrePanel", "clearer roads not applied: ${it.message}") }
 }
 
 private fun hasLocationPerm(context: Context): Boolean =

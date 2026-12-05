@@ -153,6 +153,7 @@ open class MainActivity : ComponentActivity() {
         SafeMode.dashboardStarting(this)
         MainScreenCover.attach(this)
         StartSplash.load(this)
+        Thread { Wallpaper.load(applicationContext) }.start()
         // The tile displays' owner (the system user, through root): started first,
         // so the tiles' apps open on displays that keep every screen they open.
         SystemDisplays.start(this)

@@ -396,4 +396,11 @@
     <string name="alerts_group_road">Sur la route</string>
     <string name="alerts_group_start">Au départ</string>
     <string name="settings_system_app_on">Installée. Les widgets Android s\'ajoutent sans demande.</string>
+    <string name="map_colours_title">Couleurs de la carte</string>
+    <string name="map_colours_detail">Comment la carte sombre dessine ses rues</string>
+    <string name="map_colours_original">D’origine</string>
+    <string name="map_colours_clear">Rues claires</string>
+    <string name="map_colours_bright">Rues lumineuses</string>
+    <string name="map_colours_colourful">En couleurs</string>
+    <string name="map_colours_dusk">Crépuscule</string>
 </resources>

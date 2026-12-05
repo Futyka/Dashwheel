@@ -91,6 +91,8 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layoutId
@@ -396,7 +398,11 @@ private fun DrawScope.drawBackdrop(b: Backdrop) {
 @Composable
 internal fun cockpitBackground(): Modifier = Modifier.drawWithCache {
     val backdrop = Backdrop(size, density)
-    onDrawBehind { drawBackdrop(backdrop) }
+    // An embedded app redraws the whole window at each of its frames (some 50 a second with
+    // Waze and music): the backdrop is one texture then, not four full-screen fills and the stitching.
+    val layer = obtainGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen }
+    layer.record { drawBackdrop(backdrop) }
+    onDrawBehind { drawLayer(layer) }
 }
 
 // --- Top bar ------------------------------------------------------------------------

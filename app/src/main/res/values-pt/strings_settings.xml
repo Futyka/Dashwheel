@@ -396,4 +396,11 @@
     <string name="alerts_group_road">Na estrada</string>
     <string name="alerts_group_start">Ao arrancar</string>
     <string name="settings_system_app_on">Instalada. Os widgets Android são adicionados sem perguntar.</string>
+    <string name="map_colours_title">Cores do mapa</string>
+    <string name="map_colours_detail">Como o mapa escuro desenha as ruas</string>
+    <string name="map_colours_original">Original</string>
+    <string name="map_colours_clear">Ruas nítidas</string>
+    <string name="map_colours_bright">Ruas claras</string>
+    <string name="map_colours_colourful">Colorido</string>
+    <string name="map_colours_dusk">Crepúsculo</string>
 </resources>

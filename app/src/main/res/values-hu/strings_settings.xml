@@ -393,4 +393,11 @@
     <string name="alerts_group_road">Útközben</string>
     <string name="alerts_group_start">Induláskor</string>
     <string name="settings_system_app_on">Telepítve. Az Android-widgetek kérdés nélkül hozzáadhatók.</string>
+    <string name="map_colours_title">Térkép színei</string>
+    <string name="map_colours_detail">Hogyan rajzolja a sötét térkép az utcákat</string>
+    <string name="map_colours_original">Eredeti</string>
+    <string name="map_colours_clear">Tiszta utcák</string>
+    <string name="map_colours_bright">Világos utcák</string>
+    <string name="map_colours_colourful">Színes</string>
+    <string name="map_colours_dusk">Alkonyat</string>
 </resources>

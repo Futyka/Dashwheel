@@ -30,4 +30,11 @@
     <string name="start_greet_morning">Bonjour</string>
     <string name="start_greet_afternoon">Bon après-midi</string>
     <string name="start_greet_evening">Bonsoir</string>
+    <!-- Settings, Look: the driver's own photo behind the dashboard (Wallpaper.kt) -->
+    <string name="wallpaper_title">Fond d\'écran</string>
+    <string name="wallpaper_detail">Votre propre photo derrière le tableau de bord, assombrie pour que les jauges restent lisibles. Canvas et Liquid gardent leur propre image.</string>
+    <string name="wallpaper_choose">Choisir une photo</string>
+    <string name="wallpaper_remove">Retirer</string>
+    <string name="wallpaper_failed">Impossible de lire cette image</string>
+    <string name="wallpaper_no_picker">Pas de sélecteur de fichiers sur cet appareil</string>
 </resources>

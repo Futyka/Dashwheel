@@ -637,6 +637,7 @@ private val SETTINGS_INDEX: List<SettingsEntry> by lazy {
         SettingsEntry(R.string.settings_appearance_title, SettingsTab.LOOK, detail = R.string.settings_appearance_detail),
         SettingsEntry(R.string.dash_effects_title, SettingsTab.LOOK),
         SettingsEntry(R.string.dash_motion_driving, SettingsTab.LOOK, detail = R.string.dash_motion_driving_detail),
+        SettingsEntry(R.string.wallpaper_title, SettingsTab.LOOK, detail = R.string.wallpaper_detail),
         SettingsEntry(R.string.start_anim_title, SettingsTab.LOOK, detail = R.string.start_anim_detail),
 
         SettingsEntry(R.string.dash_bar_auto_hide, SettingsTab.DASHBOARD, detail = R.string.dash_bar_auto_hide_detail),
@@ -703,6 +704,7 @@ private val SETTINGS_INDEX: List<SettingsEntry> by lazy {
         SettingsEntry(R.string.templates_button, SettingsTab.DASHBOARD),
         SettingsEntry(R.string.api_keys_title, SettingsTab.DEVICES, listOf(Deep.API_KEYS), detail = R.string.api_keys_search_detail),
         SettingsEntry(R.string.map_servers_title, SettingsTab.DRIVING, listOf(Deep.MAP_SERVERS)),
+        SettingsEntry(R.string.map_colours_title, SettingsTab.DRIVING, detail = R.string.map_colours_detail),
         SettingsEntry(R.string.explore_title, SettingsTab.DIAGNOSTICS, listOf(Deep.EXPLORER), detail = R.string.explore_settings_detail),
         SettingsEntry(R.string.dead_strip_title, SettingsTab.LOOK, detail = R.string.dead_strip_detail),
         SettingsEntry(R.string.settings_sleep_title, SettingsTab.HEAD_UNIT, offered = { CarPower.available }),

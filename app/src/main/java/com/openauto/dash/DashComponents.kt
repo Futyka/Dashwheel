@@ -292,6 +292,7 @@ internal fun glassPanel(shape: RoundedCornerShape): Modifier {
  */
 @Composable
 internal fun dashBackground(): Modifier {
+    wallpaperBackground()?.let { return it }
     if (DashColors.Skin != DashSkin.STANDARD) return skinBackground()
     val stops = DashColors.BackgroundStops
     val glass = DashColors.Glass

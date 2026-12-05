@@ -30,4 +30,11 @@
     <string name="start_greet_morning">Goedemorgen</string>
     <string name="start_greet_afternoon">Goedemiddag</string>
     <string name="start_greet_evening">Goedenavond</string>
+    <!-- Settings, Look: the driver's own photo behind the dashboard (Wallpaper.kt) -->
+    <string name="wallpaper_title">Achtergrond</string>
+    <string name="wallpaper_detail">Je eigen foto achter het dashboard, verduisterd zodat de meters leesbaar blijven. Canvas en Liquid houden hun eigen afbeelding.</string>
+    <string name="wallpaper_choose">Kies een foto</string>
+    <string name="wallpaper_remove">Verwijderen</string>
+    <string name="wallpaper_failed">Die afbeelding kon niet worden gelezen</string>
+    <string name="wallpaper_no_picker">Geen bestandskiezer op dit toestel</string>
 </resources>
