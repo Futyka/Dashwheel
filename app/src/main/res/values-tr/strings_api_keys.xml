@@ -13,6 +13,7 @@
     <string name="api_keys_gemini_uses">Yapay zeka tamirci, sesli yanıtlar ve asistan</string>
     <string name="api_keys_tankerkoenig">Tankerkönig anahtarı</string>
     <string name="api_keys_tankerkoenig_uses">Almanya\'da yakıt fiyatları</string>
+    <string name="api_keys_mapbox_uses">Mapbox harita stilleri (harita sunucuları sayfasındaki mapbox:// adresleri)</string>
     <string name="fuel_needs_tankerkoenig">Almanya\'daki fiyatlar için Tankerkönig anahtarı gerekir: Ayarlar, Uzman, API anahtarlarınız</string>
     <string name="map_servers_overpass">Overpass sunucusu</string>
     <string name="map_servers_overpass_detail">Hız limitleri, hız kameraları ve istasyon adları için. Herkese açık sunucular için boş bırakın.</string>

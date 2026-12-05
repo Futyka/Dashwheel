@@ -14,6 +14,7 @@
     <string name="api_keys_gemini_uses">Mécanicien IA, réponses parlées et assistant</string>
     <string name="api_keys_tankerkoenig">Clé Tankerkönig</string>
     <string name="api_keys_tankerkoenig_uses">Prix des carburants en Allemagne</string>
+    <string name="api_keys_mapbox_uses">Styles de carte Mapbox (adresses mapbox:// sur la page des serveurs de carte)</string>
     <string name="fuel_needs_tankerkoenig">Les prix en Allemagne demandent une clé Tankerkönig : Réglages, Expert, Vos clés API</string>
     <string name="map_servers_overpass">Serveur Overpass</string>
     <string name="map_servers_overpass_detail">Pour les limitations, les radars et les noms de stations. Laissez vide pour les serveurs publics.</string>

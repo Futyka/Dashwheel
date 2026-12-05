@@ -86,6 +86,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.maplibre.android.MapLibre
+import org.maplibre.android.WellKnownTileServer
 import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -163,7 +164,9 @@ fun MapLibrePanel(modifier: Modifier = Modifier, wallpaper: Boolean = false) {
     // The fixes the puck follows are Dashwheel's own feed (enableLocation): held while the map shows.
     UseLocationFeed()
     val mapView = remember {
-        MapLibre.getInstance(context)
+        // A Mapbox token lets mapbox:// styles, sprites and fonts load; without one, MapLibre's own defaults.
+        val mapbox = ApiKeys.get(context, ApiService.MAPBOX)
+        if (mapbox.isBlank()) MapLibre.getInstance(context) else MapLibre.getInstance(context, mapbox, WellKnownTileServer.Mapbox)
         val options = MapLibreMapOptions.createFromAttributes(context, null).textureMode(true)
         MapView(context, options).also { if (wallpaper) it.setMaximumFps(WALLPAPER_FPS) }
     }

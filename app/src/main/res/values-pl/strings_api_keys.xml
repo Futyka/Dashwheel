@@ -14,6 +14,7 @@
     <string name="api_keys_gemini_uses">Mechanik AI, odpowiedzi głosowe i asystent</string>
     <string name="api_keys_tankerkoenig">Klucz Tankerkönig</string>
     <string name="api_keys_tankerkoenig_uses">Ceny paliw w Niemczech</string>
+    <string name="api_keys_mapbox_uses">Style map Mapbox (adresy mapbox:// na stronie serwerów mapy)</string>
     <string name="fuel_needs_tankerkoenig">Ceny w Niemczech wymagają klucza Tankerkönig: Ustawienia, Zaawansowane, Twoje klucze API</string>
     <string name="map_servers_overpass">Serwer Overpass</string>
     <string name="map_servers_overpass_detail">Do ograniczeń prędkości, fotoradarów i nazw stacji. Zostaw puste dla serwerów publicznych.</string>
