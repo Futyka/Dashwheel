@@ -280,7 +280,11 @@ class RoadComposer {
                 // its bearing (the lane's lines run on to where it is put it in the car's lane until 15 m off: of those that
                 // came, 25 to 40 m off, the lines put 65 in 100 left of the lane and the bearing 84).
                 val frontLeft = lamp > 0 && bearing < -RoadPicture.LANE_M / 2
-                val leads = p.lead && !frontLeft && abs(bend) <= OFF_BEND_M && (lined != null || abs(bearing) < LEAD_WITHIN_M + LEAD_WITHIN_SHARE * p.aheadM)
+                // Standing at the kerb, it is not the vehicle ahead on the warnings' word: on a bend they take up a parked row
+                // the car is heading at (the map's bend comes late there), and it was drawn in the car's lane until passed.
+                // Its own place brings it back into a lane, as any parked one's does.
+                val kerbed = slots[p.id] == KERB && oncoming.stands(p.id, ownMps)
+                val leads = p.lead && !frontLeft && !kerbed && abs(bend) <= OFF_BEND_M && (lined != null || abs(bearing) < LEAD_WITHIN_M + LEAD_WITHIN_SHARE * p.aheadM)
                 // (Near and well aside it is drawn where it stands: a car parked at the kerb that the warnings took up was
                 // drawn in the car's way, under its bonnet as it was passed.)
                 val side = lined?.takeUnless { frontLeft } ?: if (leads && !(p.aheadM < LEAD_ASIDE_WITHIN_M && abs(bearing) > LEAD_ASIDE_M)) 0f else bearing
