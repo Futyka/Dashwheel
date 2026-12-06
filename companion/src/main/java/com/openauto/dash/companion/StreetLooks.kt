@@ -9,6 +9,7 @@ import com.openauto.dash.link.PhotoAnswer
 import com.openauto.dash.link.PhotoQuestion
 import com.openauto.dash.roadwatch.BuildingStyle
 import com.openauto.dash.roadwatch.FacadeMatch
+import com.openauto.dash.roadwatch.Props
 import com.openauto.dash.roadwatch.RoadMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +41,8 @@ internal object StreetLooks {
     private val byId = HashMap<Long, BuildingLook>()
     private var idFile: File? = null
     private var pendingSeen: List<FacadeMatch.InView> = emptyList()
+    /** The photo's middle line across it, and the tangent of half its angle across: where its props stand ([Props.onKerb]). */
+    private var pendingView = floatArrayOf(0.5f, 0.6f)
     private val ids = AtomicLong(System.currentTimeMillis())
     private var pending: Long? = null
     private var pendingPlace: DoubleArray? = null
@@ -53,6 +56,7 @@ internal object StreetLooks {
     @Synchronized
     fun load(context: Context) {
         if (file != null) return
+        StreetProps.load(context)
         val f = File(context.applicationContext.filesDir, "street_looks.txt")
         file = f
         runCatching {
@@ -89,9 +93,9 @@ internal object StreetLooks {
 
     /**
      * Sends the camera's frame (RGBA, as Road watch reads it) about [place] to the car; [inView], where the map's
-     * buildings fall across it, to tell which Gemini describes.
+     * buildings fall across it, to tell which Gemini describes; [carX] and [half], the photo's middle line and angle.
      */
-    fun ask(context: Context, rgba: ByteBuffer, w: Int, h: Int, rowStride: Int, rotation: Int, place: DoubleArray, inView: List<FacadeMatch.InView>) {
+    fun ask(context: Context, rgba: ByteBuffer, w: Int, h: Int, rowStride: Int, rotation: Int, place: DoubleArray, inView: List<FacadeMatch.InView>, carX: Float, half: Float) {
         load(context)
         val jpeg = runCatching { jpeg(rgba, w, h, rowStride, rotation) }.getOrNull()?.takeIf { it.size <= PhotoQuestion.MAX_BYTES } ?: return
         val id = ids.incrementAndGet()
@@ -99,6 +103,7 @@ internal object StreetLooks {
             pending = id
             pendingPlace = place.copyOf()
             pendingSeen = inView
+            pendingView = floatArrayOf(carX, half)
             askedAt = SystemClock.elapsedRealtime()
         }
         LinkServer.send(PhotoQuestion(id, PhotoQuestion.BUILDINGS, Base64.getEncoder().encodeToString(jpeg)))
@@ -124,6 +129,17 @@ internal object StreetLooks {
             spots += new
             while (spots.size > MAX_SPOTS) spots.removeAt(0)
             regrid()
+            // The lamps, benches and plants it saw, on the pavement at the angle it saw them.
+            StreetProps.seen(answer.props.flatMap { p ->
+                (0 until p.count).mapNotNull { k ->
+                    val u = p.x0 + (k + 0.5f) / p.count * (p.x1 - p.x0)
+                    Props.onKerb(u, pendingView[0], pendingView[1])?.let { (x, z) ->
+                        val (lat, lon) = StreetGeo.offset(place[0], place[1], place[2], z.toDouble(), x.toDouble())
+                        // Turned to face the road.
+                        Props.Point(p.kind, lat, lon, place[2] + if (x > 0) -90.0 else 90.0)
+                    }
+                }
+            })
             new to matched
         }.let { (spotsAdded, matched) ->
             runCatching {

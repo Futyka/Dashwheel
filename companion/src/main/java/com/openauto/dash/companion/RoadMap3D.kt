@@ -22,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.openauto.dash.roadwatch.Block
 import com.openauto.dash.roadwatch.MapCamera
+import com.openauto.dash.roadwatch.Props
 import com.openauto.dash.roadwatch.rebuilt
 import org.maplibre.android.MapLibre
 import org.maplibre.android.WellKnownTileServer
@@ -34,6 +35,7 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.FillExtrusionLayer
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.light.Position
@@ -42,6 +44,7 @@ import org.maplibre.android.style.sources.VectorSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.MultiPolygon
+import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 import kotlin.math.cos
 import kotlin.math.ln
@@ -108,14 +111,15 @@ internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, mod
     var loaded by remember { mutableStateOf<Style?>(null) }
     LaunchedEffect(map, style) {
         loaded = null
-        map?.setStyle(Style.Builder().fromUri(style)) { addBuildings(it, dark); loaded = it }
+        map?.setStyle(Style.Builder().fromUri(style)) { addBuildings(it, dark); addProps(it); loaded = it }
     }
     // The buildings again as the car goes, and as Gemini describes new streets.
     val looks by StreetLooks.version.collectAsState()
+    val props by StreetProps.version.collectAsState()
     // Where and when the buildings were last taken, and how many: none yet, the tiles are loading, so again soon.
     val refreshedAt = remember { DoubleArray(4) { Double.NaN } }
     LaunchedEffect(Unit) { StreetLooks.load(context) }
-    LaunchedEffect(loaded, looks) { refreshedAt[0] = Double.NaN }
+    LaunchedEffect(loaded, looks, props) { refreshedAt[0] = Double.NaN }
     loaded?.let { s ->
         val now = android.os.SystemClock.elapsedRealtime().toDouble()
         val stale = refreshedAt[0].isNaN() || StreetGeo.metres(refreshedAt[0], refreshedAt[1], place[0], place[1]) > REFRESH_M ||
@@ -125,6 +129,8 @@ internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, mod
             refreshedAt[1] = place[1]
             refreshedAt[2] = now
             refreshedAt[3] = refreshBuildings(s, dark).toDouble()
+            StreetProps.need(context, place[0], place[1])
+            refreshProps(s, place[0], place[1], dark)
         }
     }
     val m = map
@@ -265,6 +271,101 @@ private fun facadePattern(wall: Int, night: Boolean): Bitmap {
     }
     return bitmap
 }
+
+/** The street's lamps, benches and plants, as our own source: shapes raised, and lamps' light on the ground at night. */
+private fun addProps(style: Style) {
+    runCatching {
+        style.addSource(GeoJsonSource(PROPS_SOURCE))
+        style.addLayer(
+            FillLayer(GLOW_LAYER, PROPS_SOURCE).withProperties(
+                PropertyFactory.fillColor(Expression.toColor(Expression.get("c"))),
+                PropertyFactory.fillOpacity(0.3f)
+            ).withFilter(Expression.has("glow"))
+        )
+        style.addLayer(
+            FillExtrusionLayer(PROPS_LAYER, PROPS_SOURCE).withProperties(
+                PropertyFactory.fillExtrusionColor(Expression.toColor(Expression.get("c"))),
+                PropertyFactory.fillExtrusionHeight(Expression.get("h")),
+                PropertyFactory.fillExtrusionBase(Expression.get("b"))
+            ).withFilter(Expression.not(Expression.has("glow")))
+        )
+    }
+}
+
+/**
+ * The props about ([lat], [lon]) in our source ([StreetProps]): lamps, benches, trees, shrubs and flowers where they
+ * stand, flower beds, shrubberies and hedges as their outlines, trees along tree rows and over the tiles' woods and parks.
+ */
+private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean) {
+    runCatching {
+        val ours = style.getSourceAs<GeoJsonSource>(PROPS_SOURCE) ?: return
+        val k = cos(Math.toRadians(lat)) * METRES_PER_DEGREE
+        fun east(x: Double) = (x - lon) * k
+        fun north(y: Double) = (y - lat) * METRES_PER_DEGREE
+        fun polygon(ring: List<Double>, base: Float, top: Float, colour: Int, glow: Boolean = false) = Feature.fromGeometry(
+            Polygon.fromLngLats(listOf((ring.chunked(2) + listOf(ring.take(2))).map { (e, n) -> Point.fromLngLat(lon + e / k, lat + n / METRES_PER_DEGREE) }))
+        ).apply {
+            addNumberProperty("b", base)
+            addNumberProperty("h", maxOf(top, base + 0.05f))
+            addStringProperty("c", String.format("#%06X", colour and 0xFFFFFF))
+            if (glow) addBooleanProperty("glow", true)
+        }
+        val out = ArrayList<Feature>()
+        fun prop(kind: String, e: Double, n: Double, turn: Double) {
+            val seed = (e * 7.0 + n * 13.0).toInt()
+            for (p in Props.parts(kind, turn, seed, dark)) out += polygon(p.ring.chunked(2).flatMap { (a, b) -> listOf(e + a, n + b) }, p.base, p.top, p.colour, p.glow)
+        }
+        val (points, outlines) = StreetProps.around(lat, lon, PROPS_RADIUS_M)
+        for (p in points) prop(p.kind, east(p.lon), north(p.lat), p.turnDeg)
+        for (o in outlines) {
+            val line = o.latLon.chunked(2).flatMap { (y, x) -> listOf(east(x), north(y)) }
+            if (line.chunked(2).none { (e, n) -> kotlin.math.hypot(e, n) < PROPS_RADIUS_M }) continue
+            val seed = o.latLon.first().hashCode()
+            when (o.kind) {
+                Props.TREE_ROW -> Props.along(line, TREE_ROW_M).forEach { (e, n) -> prop(Props.TREE, e, n, 0.0) }
+                Props.HEDGE -> Props.strip(line).forEach { out += polygon(it, 0f, Props.area(Props.HEDGE, seed)!!.first, Props.area(Props.HEDGE, seed)!!.second) }
+                else -> Props.area(o.kind, seed)?.let { (top, colour) -> out += polygon(line, 0f, top, colour) }
+            }
+        }
+        // Trees over woods and parks, on squares of the whole world's, so the same trees stand there as the car moves.
+        val tiles = style.sources.firstOrNull { it is VectorSource } as? VectorSource
+        val green = Expression.any(
+            Expression.eq(Expression.get("class"), "wood"), Expression.eq(Expression.get("class"), "forest"), Expression.eq(Expression.get("class"), "park")
+        )
+        var trees = 0
+        val kw = cos(Math.toRadians(kotlin.math.round(lat))) * METRES_PER_DEGREE
+        tiles?.querySourceFeatures(arrayOf("landcover", "landuse", "park"), green)?.forEach { f ->
+            val wood = f.getStringProperty("class") != "park"
+            val rings = when (val g = f.geometry()) {
+                is Polygon -> listOfNotNull(g.coordinates().firstOrNull())
+                is MultiPolygon -> g.coordinates().mapNotNull { it.firstOrNull() }
+                else -> emptyList()
+            }
+            for (ring in rings) {
+                if (trees >= MAX_TREES) return@forEach
+                val world = ring.flatMap { listOf(it.longitude() * kw, it.latitude() * METRES_PER_DEGREE) }
+                val here = lon * kw to lat * METRES_PER_DEGREE
+                Props.scatter(world, if (wood) WOOD_SPACING_M else PARK_SPACING_M, MAX_TREES - trees) { e, n ->
+                    kotlin.math.hypot(e - here.first, n - here.second) < TREES_RADIUS_M
+                }.forEach { (e, n) ->
+                    prop(Props.TREE, east(e / kw), north(n / METRES_PER_DEGREE), 0.0)
+                    trees++
+                }
+            }
+        }
+        ours.setGeoJson(FeatureCollection.fromFeatures(out))
+    }
+}
+
+private const val PROPS_SOURCE = "road-props"
+private const val PROPS_LAYER = "road-3d-props"
+private const val GLOW_LAYER = "road-props-glow"
+private const val PROPS_RADIUS_M = 250.0
+private const val TREES_RADIUS_M = 200.0
+private const val MAX_TREES = 1_200
+private const val WOOD_SPACING_M = 9.0
+private const val PARK_SPACING_M = 16.0
+private const val TREE_ROW_M = 8.0
 
 private const val BUILDINGS_SOURCE = "road-looks"
 private const val BUILDINGS_LAYER = "road-3d-buildings"
