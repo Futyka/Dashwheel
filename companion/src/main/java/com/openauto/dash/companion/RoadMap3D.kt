@@ -334,6 +334,18 @@ private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean) 
         )
         var trees = 0
         val kw = cos(Math.toRadians(kotlin.math.round(lat))) * METRES_PER_DEGREE
+        val here = lon * kw to lat * METRES_PER_DEGREE
+        // Not on the buildings a park holds.
+        val roofs = Props.Footprints(
+            tiles?.querySourceFeatures(arrayOf("building"), null).orEmpty().flatMap { f ->
+                when (val g = f.geometry()) {
+                    is Polygon -> listOfNotNull(g.coordinates().firstOrNull())
+                    is MultiPolygon -> g.coordinates().mapNotNull { it.firstOrNull() }
+                    else -> emptyList()
+                }
+            }.map { ring -> ring.flatMap { listOf(it.longitude() * kw, it.latitude() * METRES_PER_DEGREE) } }
+                .filter { r -> kotlin.math.hypot(r[0] - here.first, r[1] - here.second) < TREES_RADIUS_M + 100 }
+        )
         tiles?.querySourceFeatures(arrayOf("landcover", "landuse", "park"), green)?.forEach { f ->
             val wood = f.getStringProperty("class") != "park"
             val rings = when (val g = f.geometry()) {
@@ -344,9 +356,8 @@ private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean) 
             for (ring in rings) {
                 if (trees >= MAX_TREES) return@forEach
                 val world = ring.flatMap { listOf(it.longitude() * kw, it.latitude() * METRES_PER_DEGREE) }
-                val here = lon * kw to lat * METRES_PER_DEGREE
                 Props.scatter(world, if (wood) WOOD_SPACING_M else PARK_SPACING_M, MAX_TREES - trees) { e, n ->
-                    kotlin.math.hypot(e - here.first, n - here.second) < TREES_RADIUS_M
+                    kotlin.math.hypot(e - here.first, n - here.second) < TREES_RADIUS_M && !roofs.covers(e, n)
                 }.forEach { (e, n) ->
                     prop(Props.TREE, east(e / kw), north(n / METRES_PER_DEGREE), 0.0)
                     trees++

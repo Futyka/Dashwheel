@@ -60,9 +60,10 @@ object Props {
                 )
             }
             LAMP -> listOfNotNull(
-                Part(circle(0.09f, 6), 0f, 6f, POLE),
-                Part(box(0.1f, 1.2f, b = 0.6f), 5.8f, 5.92f, POLE),
-                Part(box(0.45f, 0.35f, b = 1.2f), 5.55f, 5.85f, if (night) LIT else UNLIT),
+                // Some thicker than a real one's: seen from the map's 70 m, a real pole is a pixel.
+                Part(circle(0.18f, 6), 0f, 6f, POLE),
+                Part(box(0.2f, 1.3f, b = 0.65f), 5.8f, 6f, POLE),
+                Part(box(0.7f, 0.5f, b = 1.3f), 5.5f, 5.85f, if (night) LIT else UNLIT),
                 if (night) Part(circle(4.5f).chunked(2).flatMap { (e, n) -> turned(0f, 1.2f).let { o -> listOf(e + o[0], n + o[1]) } }, 0f, 0f, LIT, glow = true) else null
             )
             BENCH -> listOf(
@@ -148,6 +149,22 @@ object Props {
             i++
         }
         return out
+    }
+
+    /** Buildings' outlines (pairs of metres), to tell where a tree spread over a park would stand on a roof ([covers]). */
+    class Footprints(rings: List<List<Double>>) {
+        private val boxes = rings.filter { it.size >= 6 }.map { r ->
+            doubleArrayOf(
+                r.filterIndexed { i, _ -> i % 2 == 0 }.min(), r.filterIndexed { i, _ -> i % 2 == 1 }.min(),
+                r.filterIndexed { i, _ -> i % 2 == 0 }.max(), r.filterIndexed { i, _ -> i % 2 == 1 }.max()
+            ) to r
+        }
+
+        /** Whether a building, or [marginM] about it, covers ([e], [n]). */
+        fun covers(e: Double, n: Double, marginM: Double = 2.0): Boolean = boxes.any { (b, r) ->
+            e >= b[0] - marginM && e <= b[2] + marginM && n >= b[1] - marginM && n <= b[3] + marginM &&
+                (inside(r, e, n) || (0 until 8).any { k -> val a = Math.PI * k / 4; inside(r, e + marginM * cos(a), n + marginM * sin(a)) })
+        }
     }
 
     /** Whether ([e], [n]) lies inside [ring] (pairs), by the crossings of a line from it. */

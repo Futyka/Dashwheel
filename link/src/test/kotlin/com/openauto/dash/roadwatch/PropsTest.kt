@@ -30,6 +30,14 @@ class PropsTest {
     }
 
     @Test
+    fun noTreeStandsOnABuilding() {
+        val house = Props.Footprints(listOf(listOf(10.0, 10.0, 20.0, 10.0, 20.0, 20.0, 10.0, 20.0)))
+        assertTrue(house.covers(15.0, 15.0))
+        assertTrue(house.covers(21.0, 15.0))
+        assertTrue(!house.covers(25.0, 15.0))
+    }
+
+    @Test
     fun aRowOfTreesIsEvenlySpaced() {
         val row = Props.along(listOf(0.0, 0.0, 30.0, 0.0, 30.0, 30.0), 10.0)
         assertEquals(listOf(5.0 to 0.0, 15.0 to 0.0, 25.0 to 0.0, 30.0 to 5.0, 30.0 to 15.0, 30.0 to 25.0), row)
