@@ -1,0 +1,100 @@
+package com.openauto.dash.replay
+
+import com.openauto.dash.roadwatch.Props
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * The 3D map's props along a recorded drive, as GeoJSON for a MapLibre page: OpenStreetMap's (an Overpass answer)
+ * and those read off the film the way the car's Gemini reads them (lines `seconds,kind,left,right,count`), placed by
+ * the app's own code ([Props.onKerb], [Props.parts]).
+ *
+ * Usage: PropsGeoJson <clip.json> <readings.csv> <osm.json> <half> <out.geojson> [greens.json: woods and parks, as the
+ * map page found them: [{"wood": true, "ring": [lon, lat, ...]}]]
+ */
+fun main(args: Array<String>) {
+    val (clipPath, readingsPath, osmPath, halfText, outPath) = args
+    val half = halfText.toFloat()
+    val samples = Json.parseToJsonElement(File(clipPath).readText()).jsonObject["samples"]!!.jsonArray.map {
+        val o = it.jsonObject
+        Triple(o["offsetMs"]!!.jsonPrimitive.double / 1000, o["lat"]!!.jsonPrimitive.double, o["lng"]!!.jsonPrimitive.double)
+    }
+    val m = 111_320.0
+    fun at(t: Double) = samples.minBy { kotlin.math.abs(it.first - t) }
+    // The way the car heads at [t]: from where it was a second before to a second after.
+    fun heading(t: Double): Double {
+        val a = at(t - 1.5)
+        val b = at(t + 1.5)
+        return Math.toDegrees(atan2((b.third - a.third) * cos(Math.toRadians(a.second)), b.second - a.second))
+    }
+    fun offset(lat: Double, lon: Double, deg: Double, ahead: Double, right: Double): Pair<Double, Double> {
+        val r = Math.toRadians(deg)
+        val n = ahead * cos(r) - right * sin(r)
+        val e = ahead * sin(r) + right * cos(r)
+        return (lat + n / m) to (lon + e / (m * cos(Math.toRadians(lat))))
+    }
+    val points = ArrayList<Props.Point>()
+    File(readingsPath).readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
+        val p = line.split(',').map { it.trim() }
+        val t = p[0].toDouble()
+        val (x0, x1, count) = Triple(p[2].toFloat(), p[3].toFloat(), p[4].toInt())
+        val (_, lat, lon) = at(t)
+        val h = heading(t)
+        for (k in 0 until count) {
+            val u = x0 + (k + 0.5f) / count * (x1 - x0)
+            Props.onKerb(u, 0.5f, half)?.let { (x, z) ->
+                val (plat, plon) = offset(lat, lon, h, z.toDouble(), x.toDouble())
+                points += Props.Point(p[1], plat, plon, h + if (x > 0) -90.0 else 90.0)
+            }
+        }
+    }
+    val (osm, outlines) = Props.parseOverpass(File(osmPath).readText())
+    val features = ArrayList<String>()
+    fun polygon(lat: Double, lon: Double, ring: List<Double>, base: Float, top: Float, colour: Int) {
+        val k = cos(Math.toRadians(lat)) * m
+        val coords = (ring.chunked(2) + listOf(ring.take(2))).joinToString(",") { (e, n) -> "[${lon + e / k},${lat + n / m}]" }
+        features += """{"type":"Feature","properties":{"b":$base,"h":${maxOf(top, base + 0.05f)},"c":"#%06X"},"geometry":{"type":"Polygon","coordinates":[[$coords]]}}""".format(colour)
+    }
+    for (p in osm + points) Props.parts(p.kind, p.turnDeg, ((p.lat * 1e5).toInt() + (p.lon * 1e5).toInt()), night = false).forEach {
+        polygon(p.lat, p.lon, it.ring.map(Float::toDouble), it.base, it.top, it.colour)
+    }
+    for (o in outlines) {
+        val (lat0, lon0) = o.latLon[0] to o.latLon[1]
+        val k = cos(Math.toRadians(lat0)) * m
+        val line = o.latLon.chunked(2).flatMap { (y, x) -> listOf((x - lon0) * k, (y - lat0) * m) }
+        when (o.kind) {
+            Props.TREE_ROW -> Props.along(line, 8.0).forEach { (e, n) ->
+                Props.parts(Props.TREE, 0.0, (e * 7 + n * 13).toInt(), false).forEach { polygon(lat0, lon0, it.ring.chunked(2).flatMap { (a, b) -> listOf(e + a, n + b) }, it.base, it.top, it.colour) }
+            }
+            Props.HEDGE -> Props.strip(line).forEach { polygon(lat0, lon0, it, 0f, 1.6f, Props.area(Props.HEDGE, 0)!!.second) }
+            else -> Props.area(o.kind, o.latLon[0].hashCode())?.let { (top, colour) -> polygon(lat0, lon0, line, 0f, top, colour) }
+        }
+    }
+    // Trees over woods and parks near the drive, as the app spreads them.
+    var trees = 0
+    args.getOrNull(5)?.let { greensPath ->
+        val lat0 = samples[0].second
+        val kw = cos(Math.toRadians(kotlin.math.round(lat0))) * m
+        val track = samples.map { it.third * kw to it.second * m }
+        val all = Json.parseToJsonElement(File(greensPath).readText()).jsonArray.map { it.jsonObject }
+        fun ring(g: kotlinx.serialization.json.JsonObject) = g["ring"]!!.jsonArray.map { it.jsonPrimitive.double }.chunked(2).flatMap { (x, y) -> listOf(x * kw, y * m) }
+        val roofs = Props.Footprints(all.filter { "building" in it }.map(::ring))
+        for (g in all.filter { "wood" in it }) {
+            val wood = g["wood"]!!.jsonPrimitive.content == "true"
+            Props.scatter(ring(g), if (wood) 9.0 else 16.0, 4000) { e, n -> track.any { (te, tn) -> kotlin.math.hypot(e - te, n - tn) < 200 } && !roofs.covers(e, n) }.forEach { (e, n) ->
+                val (lat, lon) = n / m to e / kw
+                Props.parts(Props.TREE, 0.0, (e * 7.0 + n * 13.0).toInt(), false).forEach { polygon(lat, lon, it.ring.map(Float::toDouble), it.base, it.top, it.colour) }
+                trees++
+            }
+        }
+    }
+    File(outPath).writeText("""{"type":"FeatureCollection","features":[${features.joinToString(",")}]}""")
+    println("${points.size} seen, ${osm.size} mapped, ${outlines.size} outlines, $trees trees in woods and parks, ${features.size} shapes")
+}

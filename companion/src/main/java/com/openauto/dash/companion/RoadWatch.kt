@@ -522,8 +522,9 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             // with where each map building shows on the photo, so each takes its own description.
             place?.let { p ->
                 if (!desk && !dark && RoadTelemetry.experimental.value && (speed ?: 0f) >= LOOK_KMH && StreetLooks.also { it.load(app) }.due(p, now)) {
-                    val inView = mapNow?.let { FacadeMatch.inView(it.buildings, lanes.carX, Math.tan(Math.toRadians(hfov / 2.0)).toFloat()) }.orEmpty()
-                    StreetLooks.ask(app, buffer, w, h, rowStride, rotation, p, inView)
+                    val half = Math.tan(Math.toRadians(hfov / 2.0)).toFloat()
+                    val inView = mapNow?.let { FacadeMatch.inView(it.buildings, lanes.carX, half) }.orEmpty()
+                    StreetLooks.ask(app, buffer, w, h, rowStride, rotation, p, inView, lanes.carX, half)
                 }
             }
             val around = mapNow?.let { map ->
