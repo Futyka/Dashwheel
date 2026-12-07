@@ -46,6 +46,20 @@ class RoadMapTest {
     }
 
     @Test
+    fun nearTheCarTheRoadFollowsTheCurveTheCarDrives() {
+        // The map straight on; the car turning right on a 50 m radius.
+        val s = Surroundings(path = listOf(0f, 0f, 0f, 100f), halfWidth = 3f).turning(1f / 50f + 0.002f)
+        // Near: on the car's own arc.
+        assertEquals(50f - Math.sqrt(2500.0 - 25.0).toFloat(), s.bendAt(5f), 0.1f)
+        // Further on, the map's line again.
+        assertEquals(0f, s.bendAt(40f), 0.05f)
+        assertEquals(100f, s.path.last(), 0f)
+        // Going straight: the map as it is.
+        val straight = Surroundings(path = listOf(0f, 0f, 0f, 100f))
+        assertEquals(straight, straight.turning(0.003f))
+    }
+
+    @Test
     fun onABendTheRoadCurvesAndTheCarHeadsAlongIt() {
         // The map's points 50 m apart round a bend to the right, as on a country lane: its middle through them, smooth.
         val lane = RoadMap(listOf(MapRoad(xs(0.0, 0.0, 15.0, 50.0), ys(-50.0, 0.0, 45.0, 75.0), 2f)), emptyList())

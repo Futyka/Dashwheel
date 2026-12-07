@@ -108,6 +108,33 @@ data class Surroundings(
     }
 
     /**
+     * The same map with its road's near end bent to the curve the car is driving: [curvature] (1/m, right positive) from
+     * the phone's gyroscope and speed. The map's line through a bend is often gentler than the road (its points 50 m
+     * apart on a country lane): within [TURN_NEAR_M] the road follows the car's own arc, by [TURN_FAR_M] the map's again.
+     */
+    fun turning(curvature: Float): Surroundings {
+        if (path.size < 4 || abs(curvature) < MIN_CURVATURE) return this
+        // Less a little: steering within the lane is not the road's curve.
+        val k = (curvature - kotlin.math.sign(curvature) * STEER_CURVATURE).coerceIn(-MAX_CURVATURE, MAX_CURVATURE)
+        // The road's middle every few metres as far as the arc reaches, then the map's own points.
+        val near = (1..(TURN_FAR_M / TURN_STEP_M).toInt()).map { it * TURN_STEP_M }
+        val far = path.chunked(2).filter { it[1] > TURN_FAR_M }
+        val out = arrayListOf(path[0], path[1])
+        for (z in near) {
+            val mapX = bendAt(z)
+            // The car's arc z metres on, the road's middle as far aside from the car as at its start.
+            val kz = (k * z).coerceIn(-0.95f, 0.95f)
+            val arcX = (1 - kotlin.math.sqrt(1 - kz * kz)) / k + path[0]
+            // Eased in and out: the arc holds the road's curve only near, where the car drives it.
+            val lin = ((TURN_FAR_M - z) / (TURN_FAR_M - TURN_NEAR_M)).coerceIn(0f, 1f)
+            val w = lin * lin * (3 - 2 * lin)
+            out += arcX * w + mapX * (1 - w); out += z
+        }
+        far.forEach { out += it[0]; out += it[1] }
+        return copy(path = out)
+    }
+
+    /**
      * The same map once the car has driven [m] metres on: for the moment the map drops out (the GPS between two
      * roads at a junction, a tile still coming), so the road keeps its bend rather than snapping straight.
      */
@@ -123,6 +150,15 @@ data class Surroundings(
     }
 
     companion object {
+        /** Gentler than a 250 m radius: going straight, or steering within the lane. */
+        private const val MIN_CURVATURE = 0.004f
+        private const val STEER_CURVATURE = 0.002f
+        /** Tighter than a 12 m radius is a gyroscope's jolt, not a road. */
+        private const val MAX_CURVATURE = 1f / 12f
+        private const val TURN_NEAR_M = 6f
+        private const val TURN_FAR_M = 28f
+        private const val TURN_STEP_M = 2.5f
+
         /**
          * The road ahead as the camera alone shows it, when there is no map: bending the way the lane's two lines
          * lean. [slope]: how far aside the lines meet, as metres aside a metre ahead (from [LaneLine]s: where they

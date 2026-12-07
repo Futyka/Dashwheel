@@ -661,7 +661,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         val turn = PhoneHeading.radians?.let { r -> bearingTurn?.let { Math.toDegrees((r - it).toDouble()).toFloat() } } ?: 0f
         val heading = bearing?.let { (it + turn + 360f) % 360f } ?: PhoneHeading.compassDeg
         if (heading != null && speedKmh != null) {
-            val moved = speedKmh / 3.6 * (age.coerceAtMost(2_000L) / 1000.0)
+            // The fix is late as well as old: by the film's turn against the GPS's, 0.6 s on 29 drives (2026-12-07).
+            val moved = speedKmh / 3.6 * ((age.coerceAtMost(2_000L) + GPS_LATE_MS) / 1000.0)
             val rad = Math.toRadians(heading.toDouble())
             lat += moved * Math.cos(rad) / 110_574.0
             lon += moved * Math.sin(rad) / (111_320.0 * Math.cos(Math.toRadians(lat)))
@@ -695,7 +696,11 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             farSince = 0L
             if (!far) offRoad = false
         }
-        return if (offRoad) map.around(lat, lon, heading, off = true, props = props) else on
+        if (offRoad) return map.around(lat, lon, heading, off = true, props = props)
+        // On a bend the map's line is often gentler than the road: near the car, the curve it is driving.
+        val mps = (speedKmh ?: 0f) / 3.6f
+        val rate = PhoneHeading.yawRate
+        return if (on != null && rate != null && mps > TURN_MIN_MPS) on.turning(rate / mps) else on
     }
 
     /** No car linked: the phone beeps for itself as a warning comes up. A linked car sounds its own. */
@@ -743,6 +748,10 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         /** The speed a test at a desk is taken to be driven at: enough for the lane and the horizon to be learned. */
         const val TEST_KMH = 70f
         const val TEST_HFOV = 115f
+        /** How late the phone's GPS says where the car is: [carried] carries it on that much more. */
+        private const val GPS_LATE_MS = 600L
+        /** Slower than this, the gyroscope's turn says little of the road's curve (the car turning on the spot). */
+        private const val TURN_MIN_MPS = 4f
         /** A place older than this is no place to draw a map around. */
         const val FIX_FRESH_MS = 5_000L
         /** And standing still, this much older. */
