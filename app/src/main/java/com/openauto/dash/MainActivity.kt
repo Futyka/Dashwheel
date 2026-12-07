@@ -3,6 +3,10 @@ package com.openauto.dash
 import android.annotation.SuppressLint
 import android.content.Context
 import com.openauto.dash.vehicle.Computed
+import androidx.lifecycle.lifecycleScope
+import com.openauto.dash.vehicle.K
+import com.openauto.dash.vehicle.Vehicle
+import kotlinx.coroutines.launch
 import android.content.res.Configuration
 import android.content.Intent
 import android.os.Bundle
@@ -158,11 +162,16 @@ open class MainActivity : ComponentActivity() {
         // so the tiles' apps open on displays that keep every screen they open.
         SystemDisplays.start(this)
 
-        // Keep the screen on and turn it on while the vehicle is running.
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-        )
+        // The screen kept on while the car runs, and only then. Never "turn the screen on": Home is started again at
+        // switch-off (the firmware kills it, an app was in front) and woke the screen as the unit went to sleep, which
+        // it then lost to a full power-off (testers, 2026-12-07). The firmware lights the screen at ignition on itself.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        lifecycleScope.launch {
+            Vehicle.bus.value(K.IGNITION).collect { on ->
+                if (on == false) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
 
         inMultiWindow.value = isInMultiWindowMode
         // Upright or wide, as chosen in Settings (Auto leaves the unit's own way).
