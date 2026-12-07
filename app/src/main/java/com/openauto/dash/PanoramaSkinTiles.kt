@@ -547,6 +547,7 @@ private fun BandSpeed(env: SkinTileEnv, h: Dp) {
         Box(Modifier.size(sign), contentAlignment = Alignment.Center) {
             limit?.let { PanoLimitSign(units.speed(it), sign) }
         }
+        RoadSignBadges(sign * 0.8f, Modifier.padding(start = 8.dp))
         Spacer(Modifier.width(18.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val text = speed?.let { units.speed(it).toString() } ?: "–"
@@ -658,7 +659,10 @@ private fun PanoSpeedCard(env: SkinTileEnv) {
         val glow = softTextShadow(if (over) DashColors.Warning.copy(alpha = 0.6f) else DashColors.Accent.copy(alpha = 0.5f), 26f)
         Box(Modifier.fillMaxSize().padding(pad)) {
             if (corners) {
-                limit?.let { Box(Modifier.align(Alignment.TopStart)) { PanoLimitSign(units.speed(it), corner) } }
+                Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
+                    limit?.let { PanoLimitSign(units.speed(it), corner) }
+                    RoadSignBadges(corner * 0.8f, Modifier.padding(start = 6.dp))
+                }
                 Box(Modifier.align(Alignment.TopEnd)) { CardGear(corner * 0.86f) }
             }
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -9,7 +9,8 @@ import java.nio.ByteOrder
 /**
  * What a round red sign's face shows, from a small network trained on the
  * German sign benchmark and drawn French limits (`tools/roadwatch-replay/signs_model.py`):
- * a limit (20 to 130 km/h), the end of a limit, another sign, or no sign at
+ * a limit (20 to 130 km/h), the end of a limit, a ban on overtaking or on
+ * entering ([com.openauto.dash.roadwatch.RoadSign]), another sign, or no sign at
  * all. It reads a face half the size the text recognizer needs, in under a
  * millisecond, so a sign is read from twice as far and on every frame it is
  * in view. The text recognizer stays for the faces it isn't sure of.
@@ -56,7 +57,11 @@ class SignClassifier(context: Context) {
         const val MODEL = "sign_faces.tflite"
         const val SIDE = 32
         /** In the network's order (signs_model.py CLASSES). */
-        val CLASSES = listOf("20", "30", "40", "50", "60", "70", "80", "90", "100", "110", "120", "130", "end", "other", "nothing")
+        val CLASSES = listOf(
+            "20", "30", "40", "50", "60", "70", "80", "90", "100", "110", "120", "130", "end", "other", "nothing",
+            // The other round red signs: link's RoadSign labels.
+            "no_overtaking", "no_overtaking_trucks", "end_no_overtaking", "no_entry", "no_vehicles", "no_trucks"
+        )
         /** Surer than this, the reading stands on its own; else the text recognizer has a look. */
         const val SURE = 0.8f
     }

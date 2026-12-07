@@ -6,6 +6,7 @@ import android.os.SystemClock
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.openauto.dash.roadwatch.RoadSign
 import com.openauto.dash.roadwatch.SignConfirm
 import com.openauto.dash.roadwatch.SignSpot
 import com.openauto.dash.roadwatch.Upright
@@ -42,6 +43,7 @@ class SignReader(context: Context, private val dir: File) {
             keep(bitmap, "c" + reading.label)
             reading.kmh?.let { kmh -> synchronized(confirm) { confirm.read(kmh, SystemClock.elapsedRealtime()) }?.let { RoadSigns.seen(it) } }
             if (reading.label == "end") sawEnd()
+            RoadSign.of(reading.label)?.let { sign -> synchronized(confirm) { confirm.read(sign, SystemClock.elapsedRealtime()) }?.let { RoadSigns.seen(it) } }
             busy.set(false)
             return
         }
@@ -134,6 +136,20 @@ object RoadSigns {
     @Volatile var endAt = 0L
         private set
 
+    /** The last sign other than a limit read (no overtaking, no entry...), and when; 0 for never. */
+    @Volatile var sign: RoadSign? = null
+        private set
+    @Volatile var signAt = 0L
+        private set
+
+    fun seen(sign: RoadSign) {
+        this.sign = sign
+        signAt = SystemClock.elapsedRealtime()
+    }
+
+    /** The sign other than a limit read in the last [withinMs], or null. */
+    fun signFresh(withinMs: Long, now: Long = SystemClock.elapsedRealtime()): RoadSign? = sign?.takeIf { now - signAt < withinMs }
+
     fun seen(kmh: Int) {
         this.kmh = kmh
         at = SystemClock.elapsedRealtime()
@@ -155,6 +171,8 @@ object RoadSigns {
     fun endFresh(withinMs: Long, now: Long = SystemClock.elapsedRealtime()): Boolean = endAt != 0L && now - endAt < withinMs
 
     fun clear() {
+        sign = null
+        signAt = 0L
         kmh = null
         at = 0L
         endAt = 0L

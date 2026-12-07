@@ -286,7 +286,11 @@ private fun LqSpeed(env: SkinTileEnv) {
             val a = Math.toRadians(-33.5)
             val cx = left + r + (cos(a) * r * 1.19f).toFloat()
             val cy = top + r + (sin(a) * r * 1.19f).toFloat()
-            LqLimitSign(units.speed(it), sign.dp, Modifier.offset((cx - sign / 2f).dp, (cy - sign / 2f).coerceAtLeast(0f).dp))
+            Column(Modifier.offset((cx - sign / 2f).dp, (cy - sign / 2f).coerceAtLeast(0f).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                LqLimitSign(units.speed(it), sign.dp, Modifier)
+                // Under the limit, round the rim: there is no room beside it.
+                RoadSignBadges((sign * 0.6f).dp, Modifier.padding(top = 4.dp))
+            }
         }
     }
 }

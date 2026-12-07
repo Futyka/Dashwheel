@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_sign_no_overtaking">Überholverbot</string>
+    <string name="road_sign_no_overtaking_trucks">Überholverbot für Lkw</string>
+    <string name="road_sign_end_no_overtaking">Ende des Überholverbots</string>
+    <string name="road_sign_no_entry">Einfahrt verboten</string>
+    <string name="road_sign_no_vehicles">Verbot für Fahrzeuge aller Art</string>
+    <string name="road_sign_no_trucks">Verbot für Lkw</string>
+</resources>

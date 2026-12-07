@@ -49,7 +49,13 @@ data class RoadScene(
      * A traffic light ahead shows green and no more than one vehicle stands before the car ([RoadPicture.greenAhead]):
      * a car that stays put on it is told so (RoadWarning.GREEN_LIGHT). A car too old to know it says nothing.
      */
-    val greenAhead: Boolean = false
+    val greenAhead: Boolean = false,
+    /**
+     * A round red sign other than a limit just read (no overtaking, no entry...: a
+     * [com.openauto.dash.roadwatch.RoadSign.label]), sent for a couple of seconds after it is
+     * read, null otherwise. A car too old to know it, or a label it doesn't know, skips it.
+     */
+    val sign: String? = null
 ) : LinkMessage
 
 /**

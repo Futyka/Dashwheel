@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_sign_no_overtaking">Előzni tilos</string>
+    <string name="road_sign_no_overtaking_trucks">Tehergépkocsival előzni tilos</string>
+    <string name="road_sign_end_no_overtaking">Előzési tilalom vége</string>
+    <string name="road_sign_no_entry">Behajtani tilos</string>
+    <string name="road_sign_no_vehicles">Mindkét irányból behajtani tilos</string>
+    <string name="road_sign_no_trucks">Tehergépkocsival behajtani tilos</string>
+</resources>

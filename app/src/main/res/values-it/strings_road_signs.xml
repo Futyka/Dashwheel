@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_sign_no_overtaking">Divieto di sorpasso</string>
+    <string name="road_sign_no_overtaking_trucks">Divieto di sorpasso per autocarri</string>
+    <string name="road_sign_end_no_overtaking">Fine del divieto di sorpasso</string>
+    <string name="road_sign_no_entry">Senso vietato</string>
+    <string name="road_sign_no_vehicles">Divieto di transito</string>
+    <string name="road_sign_no_trucks">Transito vietato agli autocarri</string>
+</resources>

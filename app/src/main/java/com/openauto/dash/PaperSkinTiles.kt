@@ -516,7 +516,10 @@ private fun PaperSpeed(env: SkinTileEnv) {
                 )
                 PaperLine(if (speed != null) units.speedUnit else stringResource(R.string.info_speed_no_signal), paperText(unitSize, DashColors.TextSecondary))
             }
-            limit?.let { LimitBox(units.speed(it), over, box) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                limit?.let { LimitBox(units.speed(it), over, box) }
+                RoadSignBadges(box * 0.3f, Modifier.padding(top = 4.dp))
+            }
         }
     }
 }
