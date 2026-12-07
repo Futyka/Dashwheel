@@ -42,6 +42,7 @@ internal object StreetProps {
             f.takeIf { it.exists() }?.readLines()?.takeLast(MAX_SEEN)?.forEach { line ->
                 val p = line.split(',')
                 if (p.size == 4) seen += Props.Point(p[0], p[1].toDouble(), p[2].toDouble(), p[3].toDouble())
+                if (p.size == 6) seen += Props.Point(p[0], p[1].toDouble(), p[2].toDouble(), p[3].toDouble(), p[4].toDouble(), p[5].toInt())
             }
         }
     }
@@ -101,24 +102,32 @@ internal object StreetProps {
             }
         }
         if (added.isEmpty()) return
-        runCatching { seenFile?.appendText(added.joinToString("") { "${it.kind},${it.lat},${it.lon},${it.turnDeg}\n" }) }
+        runCatching { seenFile?.appendText(added.joinToString("") { "${it.kind},${it.lat},${it.lon},${it.turnDeg},${it.lenM},${it.colour}\n" }) }
         _version.value++
     }
 
     /**
-     * The props within [radiusM] of ([lat], [lon]), and the outlines of the squares about it: OpenStreetMap's, and
-     * Gemini's where OpenStreetMap has none of that kind within [OSM_FIRST_M] (or none of that kind in the square at all).
+     * The props within [radiusM] of ([lat], [lon]), and the flower beds' and shrubberies' outlines of the squares about
+     * it: OpenStreetMap's (its walls, fences and hedges as stretches, its tree rows as trees), and Gemini's where
+     * OpenStreetMap has none of that kind within [OSM_FIRST_M] (or none of that kind in the square at all).
      */
     @Synchronized
     fun around(lat: Double, lon: Double, radiusM: Double): Pair<List<Props.Point>, List<Props.Outline>> {
         val near = (-1..1).flatMap { dy -> (-1..1).mapNotNull { dx -> squares[key(lat + dy * SQUARE_DEG, lon + dx * SQUARE_DEG)] } }
-        val osm = near.flatMap { it.points }.filter { StreetGeo.metres(lat, lon, it.lat, it.lon) < radiusM }
+        val k = 111_320.0 * kotlin.math.cos(Math.toRadians(lat))
+        val lined = near.flatMap { it.outlines }.filter { it.kind in Props.LINES || it.kind == Props.TREE_ROW }.flatMap { o ->
+            val line = o.latLon.chunked(2).flatMap { (y, x) -> listOf((x - lon) * k, (y - lat) * 111_320.0) }
+            fun point(kind: String, e: Double, n: Double, turn: Double = 0.0, len: Double = 0.0) = Props.Point(kind, lat + n / 111_320.0, lon + e / k, turn, len)
+            if (o.kind == Props.TREE_ROW) Props.along(line, TREE_ROW_M).map { (e, n) -> point(Props.TREE, e, n) }
+            else Props.segments(line).map { s -> point(o.kind, s.e, s.n, s.turnDeg, s.lenM) }
+        }
+        val osm = (near.flatMap { it.points } + lined).filter { StreetGeo.metres(lat, lon, it.lat, it.lon) < radiusM }
         val mapped = osm.map { it.kind }.toSet()
         val ours = seen.filter { p ->
             StreetGeo.metres(lat, lon, p.lat, p.lon) < radiusM &&
                 (p.kind !in mapped || osm.none { it.kind == p.kind && StreetGeo.metres(it.lat, it.lon, p.lat, p.lon) < OSM_FIRST_M })
         }
-        return (osm + ours) to near.flatMap { it.outlines }
+        return (osm + ours) to near.flatMap { it.outlines }.filter { it.kind !in Props.LINES && it.kind != Props.TREE_ROW }
     }
 
     private fun key(lat: Double, lon: Double): Long = (floor(lat / SQUARE_DEG).toLong() shl 32) or (floor(lon / SQUARE_DEG).toLong() and 0xFFFF_FFFFL)
@@ -133,4 +142,5 @@ internal object StreetProps {
     private const val SAME_M = 4.0
     /** Gemini's are left out where OpenStreetMap has one of the same kind this close. */
     private const val OSM_FIRST_M = 15.0
+    private const val TREE_ROW_M = 8.0
 }

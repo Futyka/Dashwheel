@@ -30,10 +30,11 @@ class MapGreen(val xs: DoubleArray, val ys: DoubleArray, val wood: Boolean)
 
 /**
  * A street lamp, bench, tree, shrub or flowers ([Props]' kinds) at [x], [z] (as a [Block]'s ring), turned [turn]
- * degrees clockwise from the car's road ahead; [seed] gives its size and shade.
+ * degrees clockwise from the car's road ahead; [seed] gives its size and shade. A wall, fence or hedge's stretch runs
+ * [len] metres across the way it faces, of [colour] (RGB, 0 its usual one).
  */
 @Serializable
-data class PropSpot(val kind: String, val x: Float, val z: Float, val turn: Float = 0f, val seed: Int = 0)
+data class PropSpot(val kind: String, val x: Float, val z: Float, val turn: Float = 0f, val seed: Int = 0, val len: Float = 0f, val colour: Int = 0)
 
 /** A road meeting or passing the car's own: its middle [line] as x, z pairs (metres right of the car, metres ahead). */
 @Serializable
@@ -299,7 +300,7 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>, val gr
         for (p in props) {
             val wx = worldX(p.lon); val wy = worldY(p.lat)
             val x = carX(wx, wy); val z = carZ(wx, wy)
-            if (keep(x, z)) spots += hypot(x, z) to PropSpot(p.kind, round(x), round(z), round((p.turnDeg - roadDeg).toFloat()), seedOf(wx, wy))
+            if (keep(x, z)) spots += hypot(x, z) to PropSpot(p.kind, round(x), round(z), round((p.turnDeg - roadDeg).toFloat()), seedOf(wx, wy), round(p.lenM.toFloat()), p.colour)
         }
         if (greens.isNotEmpty()) {
             val k = EARTH_M * cos(Math.toRadians(kotlin.math.round(lat)))

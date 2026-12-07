@@ -129,8 +129,17 @@ internal object StreetLooks {
             spots += new
             while (spots.size > MAX_SPOTS) spots.removeAt(0)
             regrid()
-            // The lamps, benches and plants it saw, on the pavement at the angle it saw them.
+            // The lamps, benches and plants it saw, on the pavement at the angle it saw them; walls, fences and hedges along it.
             StreetProps.seen(answer.props.flatMap { p ->
+                if (p.kind in Props.LINES) {
+                    val colour = runCatching { android.graphics.Color.parseColor(p.colour) and 0xFFFFFF }.getOrDefault(0)
+                    val line = Props.kerbLine(p.x0, p.x1, pendingView[0], pendingView[1])?.map(Float::toDouble) ?: return@flatMap emptyList()
+                    // (In the car's frame: x right as east, z ahead as north; turned to the world's by the heading.)
+                    return@flatMap Props.segments(line).map { s ->
+                        val (lat, lon) = StreetGeo.offset(place[0], place[1], place[2], s.n, s.e)
+                        Props.Point(p.kind, lat, lon, place[2] + s.turnDeg, s.lenM, colour)
+                    }
+                }
                 (0 until p.count).mapNotNull { k ->
                     val u = p.x0 + (k + 0.5f) / p.count * (p.x1 - p.x0)
                     Props.onKerb(u, pendingView[0], pendingView[1])?.let { (x, z) ->

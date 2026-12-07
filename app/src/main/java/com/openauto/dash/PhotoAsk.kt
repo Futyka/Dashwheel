@@ -131,10 +131,11 @@ internal object PhotoPrompt {
         val prop = JSONObject().put("type", "OBJECT").put(
             "properties",
             JSONObject()
-                .put("kind", JSONObject().put("type", "STRING").put("enum", JSONArray(Props.KINDS)))
+                .put("kind", JSONObject().put("type", "STRING").put("enum", JSONArray(Props.ASKED)))
                 .put("left", JSONObject().put("type", "NUMBER"))
                 .put("right", JSONObject().put("type", "NUMBER"))
                 .put("count", JSONObject().put("type", "INTEGER"))
+                .put("colour", JSONObject().put("type", "STRING"))
         ).put("required", JSONArray(listOf("kind", "left", "right", "count")))
         return JSONObject().put("type", "OBJECT")
             .put(
@@ -159,10 +160,11 @@ internal object PhotoPrompt {
         appendLine("- shops: true when its ground floor is mostly shop fronts.")
         appendLine("- balconies: true when most of its windows above the ground floor have balconies.")
         appendLine("Leave out what is not a building (trees, walls, fences, cars) and buildings too far or too hidden to make out. None: an empty list.")
-        appendLine("Then list in props the street lamps, benches, trees, shrubs and flowers (beds, pots, planters) beside the street, at most $MAX_PROPS entries:")
-        appendLine("- kind: lamp, bench, tree, shrub or flowers.")
-        appendLine("- left, right: where it spans across the photo, as fractions of the photo's width, as for buildings.")
-        append("- count: how many: a row of 5 trees, or 3 lamps along the pavement, is one entry with count 5 or 3. None: an empty list.")
+        appendLine("Then list in props the street lamps, benches, trees, shrubs and flowers (beds, pots, planters) beside the street, and the walls, fences and hedges along the pavement (often in front of the houses), at most $MAX_PROPS entries:")
+        appendLine("- kind: lamp, bench, tree, shrub, flowers, wall, fence or hedge.")
+        appendLine("- left, right: where it spans across the photo, as fractions of the photo's width, as for buildings; for a wall, fence or hedge, where it begins and ends along the street.")
+        appendLine("- count: how many: a row of 5 trees, or 3 lamps along the pavement, is one entry with count 5 or 3; 1 for a wall, fence or hedge.")
+        append("- colour: for a wall or a fence, its main colour as #RRGGBB in daylight; otherwise empty. None: an empty list.")
     }
 
     /** The street's buildings one by one, colours, floors and places that make sense only; null when unusable. */
@@ -199,11 +201,12 @@ internal object PhotoPrompt {
         val list = jsonIn(text)?.optJSONArray("props") ?: return emptyList()
         return (0 until list.length()).mapNotNull { i ->
             val o = list.optJSONObject(i) ?: return@mapNotNull null
-            val kind = o.optString("kind").trim().lowercase().takeIf { it in Props.KINDS } ?: return@mapNotNull null
+            val kind = o.optString("kind").trim().lowercase().takeIf { it in Props.ASKED } ?: return@mapNotNull null
             val x0 = o.optDouble("left", -1.0).toFloat()
             val x1 = o.optDouble("right", -1.0).toFloat()
             if (x0 !in 0f..1f || x1 !in 0f..1f || x1 < x0) return@mapNotNull null
-            PropLook(kind, x0, x1, o.optInt("count", 1).coerceIn(1, MAX_COUNT))
+            val colour = o.optString("colour").trim().takeIf { Regex("#[0-9A-Fa-f]{6}").matches(it) }?.uppercase().orEmpty()
+            PropLook(kind, x0, x1, if (kind in Props.LINES) 1 else o.optInt("count", 1).coerceIn(1, MAX_COUNT), colour)
         }.take(MAX_PROPS)
     }
 

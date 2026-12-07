@@ -516,7 +516,7 @@ object RoadPainter {
          */
         private fun prop(s: PropSpot, fog: Float) {
             val z0 = s.z + ZC + CAR
-            for (part in Props.parts(s.kind, s.turn.toDouble(), s.seed, c.lit)) {
+            for (part in Props.parts(s.kind, s.turn.toDouble(), s.seed, c.lit, s.len, s.colour)) {
                 val col = mix(part.colour or OPAQUE, c.fog, fog)
                 val r = part.ring
                 val n = r.size / 2

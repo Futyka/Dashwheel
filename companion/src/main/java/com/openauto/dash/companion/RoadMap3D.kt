@@ -313,21 +313,16 @@ private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean) 
             if (glow) addBooleanProperty("glow", true)
         }
         val out = ArrayList<Feature>()
-        fun prop(kind: String, e: Double, n: Double, turn: Double) {
+        fun prop(kind: String, e: Double, n: Double, turn: Double, len: Double = 0.0, colour: Int = 0) {
             val seed = (e * 7.0 + n * 13.0).toInt()
-            for (p in Props.parts(kind, turn, seed, dark)) out += polygon(p.ring.chunked(2).flatMap { (a, b) -> listOf(e + a, n + b) }, p.base, p.top, p.colour, p.glow)
+            for (p in Props.parts(kind, turn, seed, dark, len.toFloat(), colour)) out += polygon(p.ring.chunked(2).flatMap { (a, b) -> listOf(e + a, n + b) }, p.base, p.top, p.colour, p.glow)
         }
         val (points, outlines) = StreetProps.around(lat, lon, PROPS_RADIUS_M)
-        for (p in points) prop(p.kind, east(p.lon), north(p.lat), p.turnDeg)
+        for (p in points) prop(p.kind, east(p.lon), north(p.lat), p.turnDeg, p.lenM, p.colour)
         for (o in outlines) {
             val line = o.latLon.chunked(2).flatMap { (y, x) -> listOf(east(x), north(y)) }
             if (line.chunked(2).none { (e, n) -> kotlin.math.hypot(e, n) < PROPS_RADIUS_M }) continue
-            val seed = o.latLon.first().hashCode()
-            when (o.kind) {
-                Props.TREE_ROW -> Props.along(line, TREE_ROW_M).forEach { (e, n) -> prop(Props.TREE, e, n, 0.0) }
-                Props.HEDGE -> Props.strip(line).forEach { out += polygon(it, 0f, Props.area(Props.HEDGE, seed)!!.first, Props.area(Props.HEDGE, seed)!!.second) }
-                else -> Props.area(o.kind, seed)?.let { (top, colour) -> out += polygon(line, 0f, top, colour) }
-            }
+            Props.area(o.kind, o.latLon.first().hashCode())?.let { (top, colour) -> out += polygon(line, 0f, top, colour) }
         }
         // Trees over woods and parks, on squares of the whole world's, so the same trees stand there as the car moves.
         val tiles = style.sources.firstOrNull { it is VectorSource } as? VectorSource
@@ -378,7 +373,6 @@ private const val TREES_RADIUS_M = 200.0
 private const val MAX_TREES = 1_200
 private const val WOOD_SPACING_M = 9.0
 private const val PARK_SPACING_M = 16.0
-private const val TREE_ROW_M = 8.0
 
 private const val BUILDINGS_SOURCE = "road-looks"
 private const val BUILDINGS_LAYER = "road-3d-buildings"

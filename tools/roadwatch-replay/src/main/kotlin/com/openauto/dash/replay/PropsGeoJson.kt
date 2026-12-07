@@ -47,6 +47,17 @@ fun main(args: Array<String>) {
         val (x0, x1, count) = Triple(p[2].toFloat(), p[3].toFloat(), p[4].toInt())
         val (_, lat, lon) = at(t)
         val h = heading(t)
+        // A wall, fence or hedge: along the pavement from one end to the other, as StreetLooks lays Gemini's.
+        if (p[1] in Props.LINES) {
+            val colour = p.getOrNull(5)?.removePrefix("#")?.toIntOrNull(16) ?: 0
+            Props.kerbLine(x0, x1, 0.5f, half)?.map(Float::toDouble)?.let { line ->
+                Props.segments(line).forEach { sg ->
+                    val (plat, plon) = offset(lat, lon, h, sg.n, sg.e)
+                    points += Props.Point(p[1], plat, plon, h + sg.turnDeg, sg.lenM, colour)
+                }
+            }
+            return@forEach
+        }
         for (k in 0 until count) {
             val u = x0 + (k + 0.5f) / count * (x1 - x0)
             Props.onKerb(u, 0.5f, half)?.let { (x, z) ->
@@ -62,23 +73,25 @@ fun main(args: Array<String>) {
         val coords = (ring.chunked(2) + listOf(ring.take(2))).joinToString(",") { (e, n) -> "[${lon + e / k},${lat + n / m}]" }
         features += """{"type":"Feature","properties":{"b":$base,"h":${maxOf(top, base + 0.05f)},"c":"#%06X"},"geometry":{"type":"Polygon","coordinates":[[$coords]]}}""".format(colour)
     }
-    for (p in osm + points) Props.parts(p.kind, p.turnDeg, ((p.lat * 1e5).toInt() + (p.lon * 1e5).toInt()), night = false).forEach {
+    // OpenStreetMap's walls, fences and hedges as stretches, its tree rows as trees, as StreetProps lays them.
+    val lined = outlines.filter { it.kind in Props.LINES || it.kind == Props.TREE_ROW }.flatMap { o ->
+        val (lat0, lon0) = o.latLon[0] to o.latLon[1]
+        val k = cos(Math.toRadians(lat0)) * m
+        val line = o.latLon.chunked(2).flatMap { (y, x) -> listOf((x - lon0) * k, (y - lat0) * m) }
+        if (o.kind == Props.TREE_ROW) Props.along(line, 8.0).map { (e, n) -> Props.Point(Props.TREE, lat0 + n / m, lon0 + e / k) }
+        else Props.segments(line).map { sg -> Props.Point(o.kind, lat0 + sg.n / m, lon0 + sg.e / k, sg.turnDeg, sg.lenM) }
+    }
+    for (p in osm + lined + points) Props.parts(p.kind, p.turnDeg, ((p.lat * 1e5).toInt() + (p.lon * 1e5).toInt()), false, p.lenM.toFloat(), p.colour).forEach {
         polygon(p.lat, p.lon, it.ring.map(Float::toDouble), it.base, it.top, it.colour)
     }
     for (o in outlines) {
         val (lat0, lon0) = o.latLon[0] to o.latLon[1]
         val k = cos(Math.toRadians(lat0)) * m
         val line = o.latLon.chunked(2).flatMap { (y, x) -> listOf((x - lon0) * k, (y - lat0) * m) }
-        when (o.kind) {
-            Props.TREE_ROW -> Props.along(line, 8.0).forEach { (e, n) ->
-                Props.parts(Props.TREE, 0.0, (e * 7 + n * 13).toInt(), false).forEach { polygon(lat0, lon0, it.ring.chunked(2).flatMap { (a, b) -> listOf(e + a, n + b) }, it.base, it.top, it.colour) }
-            }
-            Props.HEDGE -> Props.strip(line).forEach { polygon(lat0, lon0, it, 0f, 1.6f, Props.area(Props.HEDGE, 0)!!.second) }
-            else -> Props.area(o.kind, o.latLon[0].hashCode())?.let { (top, colour) -> polygon(lat0, lon0, line, 0f, top, colour) }
-        }
+        Props.area(o.kind, o.latLon[0].hashCode())?.let { (top, colour) -> polygon(lat0, lon0, line, 0f, top, colour) }
     }
     // Every prop as a point too (kind, lat, lon, turn), for the replay's drawn road (--props).
-    val everyProp = ArrayList<Props.Point>(osm + points)
+    val everyProp = ArrayList<Props.Point>(osm + lined + points)
     // Trees over woods and parks near the drive, as the app spreads them.
     var trees = 0
     args.getOrNull(5)?.let { greensPath ->
@@ -98,7 +111,7 @@ fun main(args: Array<String>) {
             }
         }
     }
-    File(outPath.removeSuffix(".geojson") + ".points.csv").writeText(everyProp.joinToString("") { "${it.kind},${it.lat},${it.lon},${it.turnDeg}\n" })
+    File(outPath.removeSuffix(".geojson") + ".points.csv").writeText(everyProp.joinToString("") { "${it.kind},${it.lat},${it.lon},${it.turnDeg},${it.lenM},${it.colour}\n" })
     File(outPath).writeText("""{"type":"FeatureCollection","features":[${features.joinToString(",")}]}""")
     println("${points.size} seen, ${osm.size} mapped, ${outlines.size} outlines, $trees trees in woods and parks, ${features.size} shapes")
 }
