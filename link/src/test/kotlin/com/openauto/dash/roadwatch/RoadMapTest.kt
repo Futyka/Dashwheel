@@ -5,7 +5,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 
 class RoadMapTest {
     private val lat = 48.0
@@ -34,10 +36,27 @@ class RoadMapTest {
         val s = assertNotNullAnd(around(0f))
         // From the car, on the road's middle whatever the GPS says across it.
         assertEquals(listOf(0f, 0f), s.path.take(2))
-        assertEquals(0f, s.path[2], 0.2f)
-        assertEquals(100f, s.path[3], 0.2f)
+        // Round the corner where the next road starts (0, 100), straight before it.
+        val points = s.path.chunked(2)
+        assertTrue(points.any { (x, z) -> hypot(x, z - 100f) < 2.5f })
+        assertTrue(points.filter { it[1] < 80f }.all { abs(it[0]) < 0.05f })
+        assertTrue(points.size > 10)
         assertEquals(40f, s.path[s.path.size - 2], 0.2f)
         assertEquals(200f, s.path.last(), 0.2f)
+    }
+
+    @Test
+    fun onABendTheRoadCurvesAndTheCarHeadsAlongIt() {
+        // The map's points 50 m apart round a bend to the right, as on a country lane: its middle through them, smooth.
+        val lane = RoadMap(listOf(MapRoad(xs(0.0, 0.0, 15.0, 50.0), ys(-50.0, 0.0, 45.0, 75.0), 2f)), emptyList())
+        val s = assertNotNullAnd(lane.around(lat, lon, 0f))
+        // Heading along the curve at the car, between the stretch behind and the one ahead: the road ahead already bends right.
+        assertTrue(s.path.chunked(2).first { it[1] > 15f }[0] > 0.5f)
+        // No corner: each step turns a little.
+        val dirs = s.path.chunked(2).zipWithNext().map { (a, b) -> Math.atan2((b[0] - a[0]).toDouble(), (b[1] - a[1]).toDouble()) }
+        assertTrue(dirs.zipWithNext().all { (a, b) -> abs(b - a) < 0.35 })
+        // And still to the map's last point (turned with the car, the same distance off).
+        assertEquals(hypot(50f, 75f), hypot(s.path[s.path.size - 2], s.path.last()), 0.3f)
     }
 
     @Test

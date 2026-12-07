@@ -329,8 +329,8 @@ object Props {
 
     /** A lamp stands on the pavement this far from the middle of the car's road. */
     const val KERB_M = 5.5f
-    /** Between a road's edge and what stands beside it: a pavement or a verge. */
-    const val VERGE_M = 1.5f
+    /** Between a road's edge and what stands beside it: a pavement or a verge (the map gives a country lane and a town street, both "minor", one width). */
+    const val VERGE_M = 2f
     private const val STEP_M = 0.5f
     private const val STEP_LINE_M = 4f
     private const val MAX_Z_M = 60f

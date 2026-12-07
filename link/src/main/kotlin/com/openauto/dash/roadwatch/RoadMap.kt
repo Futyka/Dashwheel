@@ -4,11 +4,13 @@ import kotlinx.serialization.Serializable
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.math.tan
 
 /*
@@ -218,6 +220,24 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>, val gr
             val t = -(east(own.xs[bestAt]) * (if (forwards) fx else -fx) + north(own.ys[bestAt]) * (if (forwards) fy else -fy))
             ox = east(own.xs[bestAt]) + (if (forwards) fx else -fx) * t.coerceIn(0f, len)
             oy = north(own.ys[bestAt]) + (if (forwards) fy else -fy) * t.coerceIn(0f, len)
+            // Heading along the road's curve there, not its stretch: the map's points lie far apart on a bend (50 m on a
+            // country lane), and a stretch's own heading would hold the road straight until the next, then jump.
+            fun along(m: Float, up: Boolean): Pair<Float, Float> {
+                var px = ox; var py = oy; var left = m
+                var i = if (up) bestAt + 1 else bestAt
+                while (i in own.xs.indices) {
+                    val qx = east(own.xs[i]); val qy = north(own.ys[i])
+                    val d = hypot(qx - px, qy - py)
+                    if (d >= left) return px + (qx - px) * (left / d) to py + (qy - py) * (left / d)
+                    left -= d; px = qx; py = qy
+                    i += if (up) 1 else -1
+                }
+                return px to py
+            }
+            val (ax, ay) = along(TANGENT_M, forwards)
+            val (bx, by) = along(TANGENT_M, !forwards)
+            val tl = hypot(ax - bx, ay - by)
+            if (tl > 1f) { fx = (ax - bx) / tl; fy = (ay - by) / tl }
         }
         fun carX(x: Double, y: Double) = (east(x) - ox) * fy - (north(y) - oy) * fx
         fun carZ(x: Double, y: Double) = (east(x) - ox) * fx + (north(y) - oy) * fy
@@ -318,7 +338,7 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>, val gr
         }
         val placed = spots.sortedBy { it.first }.take(MAX_PROPS).map { it.second }
 
-        return Surroundings(if (own == null) emptyList() else path.map(::round), sides, blocks, own?.halfWidthM ?: 0f, round(bestAway), own == null, own?.oneWay == true, placed)
+        return Surroundings(if (own == null) emptyList() else curve(path).map(::round), sides, blocks, own?.halfWidthM ?: 0f, round(bestAway), own == null, own?.oneWay == true, placed)
     }
 
     /** How far the car (at 0, 0) is from the stretch a..b, metres. */
@@ -353,6 +373,42 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>, val gr
         /** About one tree this often over a wood, and over a park. */
         private const val WOOD_TREES_M = 9.0
         private const val PARK_TREES_M = 16.0
+
+        /**
+         * The road's middle as a curve along the map's points ([line], x, z pairs from the car at 0, 0): each corner
+         * rounded over up to [ROUND_M] either side (half its stretches, no more), the straights kept straight, a point
+         * every [CURVE_STEP_M] or so round a bend. The map's points lie far apart on bends (50 m on a country lane):
+         * drawn as they are, the road runs straight on, then turns at once.
+         */
+        fun curve(line: List<Float>): List<Float> {
+            val pts = ArrayList<Pair<Float, Float>>()
+            for (q in line.chunked(2)) if (pts.isEmpty() || hypot(q[0] - pts.last().first, q[1] - pts.last().second) > 0.5f) pts += q[0] to q[1]
+            if (pts.size < 3) return pts.flatMap { listOf(it.first, it.second) }
+            val out = arrayListOf(pts[0].first, pts[0].second)
+            for (i in 1 until pts.size - 1) {
+                val (ax, az) = pts[i - 1]; val (vx, vz) = pts[i]; val (bx, bz) = pts[i + 1]
+                val la = hypot(vx - ax, vz - az); val lb = hypot(bx - vx, bz - vz)
+                // The first stretch from the car: all of it may round, the car is already on it.
+                val r = minOf(ROUND_M, if (i == 1) la else la / 2, lb / 2)
+                val sx = vx + (ax - vx) * r / la; val sz = vz + (az - vz) * r / la
+                val ex = vx + (bx - vx) * r / lb; val ez = vz + (bz - vz) * r / lb
+                out += sx; out += sz
+                val n = ceil(2 * r / CURVE_STEP_M).toInt().coerceIn(1, 20)
+                for (k in 1..n) {
+                    val t = k.toFloat() / n
+                    val u = 1 - t
+                    out += u * u * sx + 2 * u * t * vx + t * t * ex
+                    out += u * u * sz + 2 * u * t * vz + t * t * ez
+                }
+            }
+            out += pts.last().first; out += pts.last().second
+            return out
+        }
+        /** A corner of the map's road is rounded over this far either side of it. */
+        private const val ROUND_M = 25f
+        private const val CURVE_STEP_M = 5f
+        /** The car heads along the road from this far behind it to this far ahead: its curve's way there. */
+        private const val TANGENT_M = 10f
 
         /** To the decimetre: plenty for a drawing, and short to send to the car. */
         private fun round(v: Float): Float = (v * 10).roundToInt() / 10f
