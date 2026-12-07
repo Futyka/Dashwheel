@@ -184,7 +184,8 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boo
     // Over the 3D map once the GPS says where the car is; the drawn 3D road until then.
     val place = view.place?.takeIf { map }
     // Pinching nearer brings the map's camera nearer too.
-    val camera = place?.let { com.openauto.dash.roadwatch.MapCamera(distM = MAP_DIST_M / zoom) }
+    // From behind the car, as the 3D road: low on the screen, the road running away up it.
+    val camera = place?.let { com.openauto.dash.roadwatch.MapCamera(distM = MAP_DIST_M / zoom, aheadM = MAP_AHEAD_M, centreY = MAP_CENTRE_Y) }
     val solid = camera == null && RoadViewChoice.style.collectAsState().value == RoadStyle.SOLID
     // Painted in depth on the processor: at a share of the screen's size, less while a frame takes too long.
     var share by remember { mutableFloatStateOf(SOLID_SHARE) }
@@ -357,7 +358,9 @@ private val WALL_SQUARE = WallPhoto.SIZE.toFloat().let { floatArrayOf(0f, 0f, it
 private const val EASE_S = 0.12f
 private const val MIN_ZOOM = 0.6f
 /** How far the 3D map's camera stands from the road it looks at, unzoomed, metres. */
-private const val MAP_DIST_M = 70f
+private const val MAP_DIST_M = 20f
+private const val MAP_AHEAD_M = 2f
+private const val MAP_CENTRE_Y = 0.88f
 private const val MAX_ZOOM = 1.6f
 private const val HINT_MS = 6_000L
 private const val RED_WITHIN_M = 90f

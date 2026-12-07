@@ -680,7 +680,10 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         val heading = bearing
         val at = fix ?: return null
         val map = RoadTiles.around(app, lat, lon) ?: return null
-        val on = map.around(lat, lon, heading)
+        // The street's lamps, benches and plants, OpenStreetMap's asked for as the car goes.
+        StreetProps.need(app, lat, lon)
+        val props = StreetProps.around(lat, lon, PROPS_M).first
+        val on = map.around(lat, lon, heading, props = props)
         // Off the road: slow, and further from any road than the GPS can be wrong, for a moment. Back on it as soon as the car is near one.
         val far = on == null || on.away > on.halfWidth + OFF_ROAD_M + (at.takeIf { it.hasAccuracy() }?.accuracy ?: OFF_ROAD_M)
         if (far && (speedKmh ?: 0f) < OFF_ROAD_KMH) {
@@ -690,7 +693,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             farSince = 0L
             if (!far) offRoad = false
         }
-        return if (offRoad) map.around(lat, lon, heading, off = true) else on
+        return if (offRoad) map.around(lat, lon, heading, off = true, props = props) else on
     }
 
     /** No car linked: the phone beeps for itself as a warning comes up. A linked car sounds its own. */
@@ -728,6 +731,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val KEY_HFOV_TALL = "hfov_tall"
         /** A phone's main camera across its wide side, and its short one, near enough until the camera says. */
         const val DEFAULT_HFOV = 66f
+        /** The street's props this far about the car are drawn (RoadMap.around keeps those ahead and beside it). */
+        private const val PROPS_M = 160.0
         const val DEFAULT_HFOV_TALL = 51f
         /** The lane is looked for in a picture this wide: plenty for lines, and quick. */
         const val LUMA_WIDTH = 160

@@ -39,6 +39,23 @@ class RoadMapCameraTest {
     }
 
     @Test
+    fun theStreetsPropsAreDrawnOnTheRoadButLeftToAMap() {
+        val props = Surroundings(props = listOf(PropSpot(Props.TREE, 8f, 30f), PropSpot(Props.LAMP, -6f, 20f, 90f)))
+        fun count(around: Surroundings?, map: MapCamera?) =
+            RoadPainter.paint(RoadPicture(around = around), 1000f, 600f, RoadLook.DAY, map = map).filterIsInstance<RoadShape.Poly>().size
+        assertTrue(count(props, null) > count(Surroundings(), null) + 10)
+        assertEquals(count(Surroundings(), MapCamera()), count(props, MapCamera()))
+    }
+
+    @Test
+    fun aLowerCentreMovesTheMapsDrawingDown() {
+        val car = RoadPicture(around = Surroundings())
+        fun lowest(c: MapCamera) = RoadPainter.paint(car, 1000f, 600f, RoadLook.DAY, map = c).filterIsInstance<RoadShape.Poly>()
+            .maxOf { p -> p.points.filterIndexed { i, _ -> i % 2 == 1 }.max() }
+        assertTrue(lowest(MapCamera(distM = 20f, aheadM = 2f, centreY = 0.88f)) > lowest(MapCamera(distM = 20f, aheadM = 2f)) + 100f)
+    }
+
+    @Test
     fun underAMapOnlyRebuiltBuildingsAreDrawn() {
         // Two 10 x 20 m buildings 30 m ahead, either side of the road: one rebuilt, red brick under a gabled green roof.
         val left = listOf(-18f, 30f, -8f, 30f, -8f, 50f, -18f, 50f)

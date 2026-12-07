@@ -41,6 +41,29 @@ class RoadMapTest {
     }
 
     @Test
+    fun propsAndTreesOverAParkStandWhereTheyAreButNotOnTheHouse() {
+        // A lamp 5 m right of the road 20 m on, a bench behind the car: out; a park over the house, right of the road.
+        val lamp = Props.Point(Props.LAMP, lat + 20.0 / 111_320, lon + 5.0 * unit * 360, turnDeg = 270.0)
+        val bench = Props.Point(Props.BENCH, lat - 40.0 / 111_320, lon)
+        val park = MapGreen(xs(5.0, 40.0, 40.0, 5.0), ys(25.0, 25.0, 60.0, 60.0), wood = false)
+        val withPark = RoadMap(map.roads, map.buildings, listOf(park))
+        val s = assertNotNullAnd(withPark.around(lat, lon + unit * 360, 0f, props = listOf(lamp, bench)))
+        val l = s.props.single { it.kind == Props.LAMP }
+        assertEquals(5f, l.x, 0.3f)
+        assertEquals(20f, l.z, 0.3f)
+        // Facing the road: west, a quarter turn left of the road's north.
+        assertEquals(270f, l.turn, 0.5f)
+        assertTrue(s.props.none { it.kind == Props.BENCH })
+        val trees = s.props.filter { it.kind == Props.TREE }
+        assertTrue(trees.size in 3..12)
+        assertTrue(trees.all { it.x in 4f..41f && it.z in 24f..61f })
+        // None on the house (10..20 right, 30..40 on), nor within 2 m of it.
+        assertTrue(trees.none { it.x in 8f..22f && it.z in 28f..42f })
+        // The same trees frame after frame.
+        assertEquals(trees, withPark.around(lat, lon + unit * 360, 0f)!!.props)
+    }
+
+    @Test
     fun theSideRoadAndTheHouseAreWhereTheyStand() {
         val s = assertNotNullAnd(around(0f))
         val side = s.roads.single()

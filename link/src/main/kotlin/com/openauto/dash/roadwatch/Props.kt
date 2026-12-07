@@ -129,17 +129,21 @@ object Props {
     /**
      * Trees over a wood or a park whose outline is [ring] (world metres east, north in pairs): one about every
      * [spacingM], each nudged by a hash of its square so the same trees stand there at every refresh; only those
-     * [keep] wants, at most [max].
+     * [keep] wants, at most [max], and only within [box] (west, south, east, north) when given: a forest is kilometres.
      */
-    fun scatter(ring: List<Double>, spacingM: Double, max: Int, keep: (Double, Double) -> Boolean): List<Pair<Double, Double>> {
+    fun scatter(ring: List<Double>, spacingM: Double, max: Int, box: DoubleArray? = null, keep: (Double, Double) -> Boolean): List<Pair<Double, Double>> {
         if (ring.size < 6) return emptyList()
         val es = ring.filterIndexed { i, _ -> i % 2 == 0 }
         val ns = ring.filterIndexed { i, _ -> i % 2 == 1 }
+        val west = maxOf(es.min(), box?.get(0) ?: Double.NEGATIVE_INFINITY)
+        val south = maxOf(ns.min(), box?.get(1) ?: Double.NEGATIVE_INFINITY)
+        val east = minOf(es.max(), box?.get(2) ?: Double.POSITIVE_INFINITY)
+        val north = minOf(ns.max(), box?.get(3) ?: Double.POSITIVE_INFINITY)
         val out = ArrayList<Pair<Double, Double>>()
-        var i = floor(es.min() / spacingM).toLong()
-        while (i * spacingM <= es.max() && out.size < max) {
-            var j = floor(ns.min() / spacingM).toLong()
-            while (j * spacingM <= ns.max() && out.size < max) {
+        var i = floor(west / spacingM).toLong()
+        while (i * spacingM <= east && out.size < max) {
+            var j = floor(south / spacingM).toLong()
+            while (j * spacingM <= north && out.size < max) {
                 val h = (i * 73_856_093L) xor (j * 19_349_663L)
                 val e = (i + 0.2 + 0.6 * ((h and 0xFF) / 255.0)) * spacingM
                 val n = (j + 0.2 + 0.6 * (((h shr 8) and 0xFF) / 255.0)) * spacingM

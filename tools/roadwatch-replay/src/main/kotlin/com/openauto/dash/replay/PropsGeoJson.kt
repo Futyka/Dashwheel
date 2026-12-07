@@ -77,6 +77,8 @@ fun main(args: Array<String>) {
             else -> Props.area(o.kind, o.latLon[0].hashCode())?.let { (top, colour) -> polygon(lat0, lon0, line, 0f, top, colour) }
         }
     }
+    // Every prop as a point too (kind, lat, lon, turn), for the replay's drawn road (--props).
+    val everyProp = ArrayList<Props.Point>(osm + points)
     // Trees over woods and parks near the drive, as the app spreads them.
     var trees = 0
     args.getOrNull(5)?.let { greensPath ->
@@ -90,11 +92,13 @@ fun main(args: Array<String>) {
             val wood = g["wood"]!!.jsonPrimitive.content == "true"
             Props.scatter(ring(g), if (wood) 9.0 else 16.0, 4000) { e, n -> track.any { (te, tn) -> kotlin.math.hypot(e - te, n - tn) < 200 } && !roofs.covers(e, n) }.forEach { (e, n) ->
                 val (lat, lon) = n / m to e / kw
+                everyProp += Props.Point(Props.TREE, lat, lon)
                 Props.parts(Props.TREE, 0.0, (e * 7.0 + n * 13.0).toInt(), false).forEach { polygon(lat, lon, it.ring.map(Float::toDouble), it.base, it.top, it.colour) }
                 trees++
             }
         }
     }
+    File(outPath.removeSuffix(".geojson") + ".points.csv").writeText(everyProp.joinToString("") { "${it.kind},${it.lat},${it.lon},${it.turnDeg}\n" })
     File(outPath).writeText("""{"type":"FeatureCollection","features":[${features.joinToString(",")}]}""")
     println("${points.size} seen, ${osm.size} mapped, ${outlines.size} outlines, $trees trees in woods and parks, ${features.size} shapes")
 }

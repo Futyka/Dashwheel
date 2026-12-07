@@ -21,11 +21,11 @@ import kotlin.math.sin
  * the phone does: each takes the nearest within [NEAR_M]. A clip's buildings are placed by the GPS of its notes, the way
  * the car goes between two fixes, since the ids of older recordings do not say where a building stands.
  */
-internal class StreetLooksFile(looksFile: File, clipFile: File) {
+internal class StreetLooksFile(looksFile: File?, clipFile: File) {
     private class Spot(val lat: Double, val lon: Double, val style: BuildingStyle)
     private class Fix(val ms: Long, val lat: Double, val lon: Double)
 
-    private val spots = looksFile.readLines().mapNotNull { line ->
+    private val spots = looksFile?.readLines().orEmpty().mapNotNull { line ->
         val p = line.split(',')
         if (p.size != 11) return@mapNotNull null
         Spot(

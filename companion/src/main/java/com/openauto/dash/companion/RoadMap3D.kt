@@ -146,7 +146,9 @@ internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, mod
         if (heightDp > 0f) m.moveCamera(
             CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder().target(target).bearing(bearing).tilt(camera.pitchDeg.toDouble())
-                    .zoom(zoomFor(camera.distM, lat, heightDp)).build()
+                    .zoom(zoomFor(camera.distM, lat, heightDp))
+                    // The point looked at [MapCamera.centreY] down the screen: the middle of what is left under the padding.
+                    .padding(0.0, (mapView.height * (2 * camera.centreY - 1)).toDouble().coerceAtLeast(0.0), 0.0, 0.0).build()
             )
         )
     }
