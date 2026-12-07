@@ -395,6 +395,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         horizonLook = horizonLookAt(frameCount + 1)
         // Every other horizon look is the far look, on a frame fine enough for one: the square keeps its turn, for what is near.
         farLook = horizonLook && (frameCount + 1) % 4 == 3L && RoadDetector.hasFar(uprightW, uprightH)
+        RoadStats.frame = "${uprightW}x$uprightH"
+        RoadStats.hasFar = RoadDetector.hasFar(uprightW, uprightH)
         // For the HUD view only, every other frame: the lane model costs as much again as the rest of a frame.
         if (!hud) seenRoad = null
         else if (frameCount % 2 == 0L || seenRoad == null) {
@@ -797,6 +799,10 @@ object RoadStats {
     @Volatile private var cpuMs = 0f
     /** The camera's zoom. */
     @Volatile var zoom = 1f
+    /** The frame Road watch reads, upright ("1920x1440"): what the camera gave, which may be less than asked beside the recording. */
+    @Volatile var frame = ""
+    /** Whether that frame is fine enough for the far look (RoadDetector.hasFar). */
+    @Volatile var hasFar = false
     private val minutes = RoadMinutes()
 
     fun trial(gpuMs: Float, cpuMs: Float) {
@@ -827,6 +833,8 @@ object RoadStats {
         .put("trialGpuMs", gpuMs.toDouble())
         .put("trialCpuMs", cpuMs.toDouble())
         .put("zoom", zoom.toDouble())
+        .put("frame", frame)
+        .put("farLook", hasFar)
         .put("at", at)
         .put("minutes", org.json.JSONArray(minutes.all().map { m ->
             org.json.JSONObject()

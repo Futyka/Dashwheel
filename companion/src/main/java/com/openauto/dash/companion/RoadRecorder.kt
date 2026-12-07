@@ -601,6 +601,8 @@ class RoadRecorder(context: Context) {
             .put("durationMs", durationMs)
             .put("noSound", true)
             .put("zoom", RoadStats.zoom.toDouble())
+            .put("frame", RoadStats.frame)
+            .put("farLook", RoadStats.hasFar)
             .put("segments", JSONArray(parts.map { JSONObject().put("name", it.name).put("bytes", it.length()).put("sha256", sha256(it)) }))
             .put("samples", JSONArray(rows.map { s ->
                 JSONObject()
