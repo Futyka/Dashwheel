@@ -1,6 +1,7 @@
 package com.openauto.dash.roadwatch
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -71,7 +72,14 @@ data class Surroundings(
     /** The car's own road is driven one way only (one carriageway of two): every lane of it goes the car's way. */
     val oneWay: Boolean = false,
     /** The street's lamps, benches and plants about the car, nearest first. */
-    val props: List<PropSpot> = emptyList()
+    val props: List<PropSpot> = emptyList(),
+    /**
+     * Where this frame stands on the Earth, on the phone only (not sent): its origin, the car's road's middle by the car
+     * (latitude, longitude), and the way its z axis heads (degrees from north). NaN when not known.
+     */
+    @Transient val originLat: Double = Double.NaN,
+    @Transient val originLon: Double = Double.NaN,
+    @Transient val frameDeg: Double = Double.NaN
 ) {
     /** How far right the car's road has bent [ahead] metres on, along its [path]; none without one. */
     fun bendAt(ahead: Float): Float {
@@ -374,7 +382,10 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>, val gr
         }
         val placed = spots.sortedBy { it.first }.take(MAX_PROPS).map { it.second }
 
-        return Surroundings(if (own == null) emptyList() else curve(path).map(::round), sides, blocks, own?.halfWidthM ?: 0f, round(bestAway), own == null, own?.oneWay == true, placed)
+        return Surroundings(
+            if (own == null) emptyList() else curve(path).map(::round), sides, blocks, own?.halfWidthM ?: 0f, round(bestAway), own == null, own?.oneWay == true, placed,
+            originLat = lat + oy / METRES_PER_DEG, originLon = lon + ox / (METRES_PER_DEG * cos(Math.toRadians(lat))), frameDeg = Math.toDegrees(atan2(fx.toDouble(), fy.toDouble()))
+        )
     }
 
     /** How far the car (at 0, 0) is from the stretch a..b, metres. */
@@ -445,6 +456,8 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>, val gr
         private const val CURVE_STEP_M = 5f
         /** The car heads along the road from this far behind it to this far ahead: its curve's way there. */
         private const val TANGENT_M = 10f
+
+        private const val METRES_PER_DEG = 111_320.0
 
         /** To the decimetre: plenty for a drawing, and short to send to the car. */
         private fun round(v: Float): Float = (v * 10).roundToInt() / 10f

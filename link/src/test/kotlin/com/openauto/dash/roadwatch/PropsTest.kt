@@ -40,6 +40,9 @@ class PropsTest {
         // A narrow lane's pavement is nearer than a town street's.
         val lane = Surroundings(path = listOf(0f, 0f, 0f, 100f), halfWidth = 2f)
         assertEquals(-1f + 2f + Props.VERGE_M, Props.onKerb(0.8f, 0.5f, half, lane)!!.first, 0.01f)
+        // With houses beside it, a town street: a pavement before the walls.
+        val street = lane.copy(buildings = listOf(Block(listOf(6f, 20f, 15f, 20f, 15f, 30f, 6f, 30f), 9f)))
+        assertEquals(-1f + 2f + Props.PAVEMENT_M, Props.onKerb(0.8f, 0.5f, half, street)!!.first, 0.01f)
         // A wall along the bend follows it.
         val wall = Props.kerbLine(0.45f, 0.55f, 0.5f, half, road)!!
         val xs = wall.filterIndexed { i, _ -> i % 2 == 0 }

@@ -36,6 +36,9 @@ class RoadMapTest {
         val s = assertNotNullAnd(around(0f))
         // From the car, on the road's middle whatever the GPS says across it.
         assertEquals(listOf(0f, 0f), s.path.take(2))
+        // Its origin on the road's middle (the GPS a metre east of it), heading north.
+        assertEquals(lon, s.originLon, 1e-7)
+        assertEquals(0.0, s.frameDeg, 0.01)
         // Round the corner where the next road starts (0, 100), straight before it.
         val points = s.path.chunked(2)
         assertTrue(points.any { (x, z) -> hypot(x, z - 100f) < 2.5f })

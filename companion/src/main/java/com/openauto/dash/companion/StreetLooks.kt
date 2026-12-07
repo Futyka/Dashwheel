@@ -134,6 +134,13 @@ internal object StreetLooks {
             while (spots.size > MAX_SPOTS) spots.removeAt(0)
             regrid()
             // The lamps, benches and plants it saw, on the pavement at the angle it saw them; walls, fences and hedges along it.
+            // From the map's road where it is known, not the GPS's place: a few metres off across the road, and
+            // heading as the car does rather than as the road runs.
+            val road = pendingRoad?.takeIf { !it.originLat.isNaN() && it.path.size >= 4 }
+            val heading = road?.frameDeg ?: place[2]
+            fun world(x: Float, z: Float): Pair<Double, Double> =
+                if (road != null) StreetGeo.offset(road.originLat, road.originLon, road.frameDeg, z.toDouble(), (x + Props.fromMiddle(road)).toDouble())
+                else StreetGeo.offset(place[0], place[1], place[2], z.toDouble(), x.toDouble())
             StreetProps.seen(answer.props.flatMap { p ->
                 val side = when (p.side) { BuildingLook.SIDE_LEFT -> -1; BuildingLook.SIDE_RIGHT -> 1; else -> 0 }
                 if (p.kind in Props.LINES) {
@@ -141,16 +148,16 @@ internal object StreetLooks {
                     val line = Props.kerbLine(p.x0, p.x1, pendingView[0], pendingView[1], pendingRoad, side)?.map(Float::toDouble) ?: return@flatMap emptyList()
                     // (In the car's frame: x right as east, z ahead as north; turned to the world's by the heading.)
                     return@flatMap Props.segments(line).map { s ->
-                        val (lat, lon) = StreetGeo.offset(place[0], place[1], place[2], s.n, s.e)
-                        Props.Point(p.kind, lat, lon, place[2] + s.turnDeg, s.lenM, colour)
+                        val (lat, lon) = world(s.e.toFloat(), s.n.toFloat())
+                        Props.Point(p.kind, lat, lon, heading + s.turnDeg, s.lenM, colour)
                     }
                 }
                 (0 until p.count).mapNotNull { k ->
                     val u = p.x0 + (k + 0.5f) / p.count * (p.x1 - p.x0)
                     Props.onKerb(u, pendingView[0], pendingView[1], pendingRoad, side)?.let { (x, z) ->
-                        val (lat, lon) = StreetGeo.offset(place[0], place[1], place[2], z.toDouble(), x.toDouble())
+                        val (lat, lon) = world(x, z)
                         // Turned to face the road.
-                        Props.Point(p.kind, lat, lon, place[2] + if ((if (side != 0) side.toFloat() else x) > 0) -90.0 else 90.0)
+                        Props.Point(p.kind, lat, lon, heading + if ((if (side != 0) side.toFloat() else x) > 0) -90.0 else 90.0)
                     }
                 }
             })

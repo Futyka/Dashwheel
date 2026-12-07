@@ -140,10 +140,23 @@ object Props {
 
     /** The middle of the car's [road] [z] metres ahead, from the car: the car drives on its right half unless one way. */
     private fun middle(road: Surroundings?, z: Float): Float =
-        if (road == null || road.path.size < 4) 0f else road.bendAt(z) - if (road.oneWay) 0f else road.halfWidth / 2
+        if (road == null || road.path.size < 4) 0f else road.bendAt(z) - fromMiddle(road)
 
-    /** How far from its road's middle the pavement is: the map's width and a verge, or a 7 m road's without one. */
-    private fun kerbOf(road: Surroundings?): Float = if (road == null || road.halfWidth <= 0f) KERB_M else road.halfWidth + VERGE_M
+    /** How far right of its [road]'s middle the camera is, in the car's frame: on the right half unless one way. */
+    fun fromMiddle(road: Surroundings?): Float = if (road == null || road.path.size < 4 || road.oneWay) 0f else road.halfWidth / 2
+
+    /**
+     * How far from its road's middle the pavement is: the map's width and a verge, or a 7 m road's without one. The map
+     * gives a country lane and a town street one width ("minor"): houses beside the road make it a street, with a
+     * pavement before its walls; none, a lane with a grass verge.
+     */
+    private fun kerbOf(road: Surroundings?): Float {
+        if (road == null || road.halfWidth <= 0f) return KERB_M
+        val town = road.path.size >= 4 && road.buildings.any { b ->
+            b.ring.chunked(2).any { (x, z) -> z in 0f..TOWN_AHEAD_M && abs(x - road.bendAt(z)) < road.halfWidth + TOWN_M }
+        }
+        return road.halfWidth + if (town) PAVEMENT_M else VERGE_M
+    }
 
     /**
      * Where a line of sight [across] metres aside a metre ahead leaves the car's [road] for its pavement: x (on the
@@ -329,8 +342,13 @@ object Props {
 
     /** A lamp stands on the pavement this far from the middle of the car's road. */
     const val KERB_M = 5.5f
-    /** Between a road's edge and what stands beside it: a pavement or a verge (the map gives a country lane and a town street, both "minor", one width). */
-    const val VERGE_M = 2f
+    /** Between a country road's edge and what stands beside it: a grass verge. */
+    const val VERGE_M = 1f
+    /** Between a town street's edge and its walls, lamps and trees: a pavement. */
+    const val PAVEMENT_M = 3f
+    /** A house this near the road's edge, this far ahead, makes it a town street. */
+    private const val TOWN_M = 20f
+    private const val TOWN_AHEAD_M = 60f
     private const val STEP_M = 0.5f
     private const val STEP_LINE_M = 4f
     private const val MAX_Z_M = 60f
