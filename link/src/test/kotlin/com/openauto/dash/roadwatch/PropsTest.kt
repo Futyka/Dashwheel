@@ -20,6 +20,34 @@ class PropsTest {
     }
 
     @Test
+    fun onABendAPropStandsOnThePavementTheRoadTurnsAwayFrom() {
+        // A road 6 m wide bending left: from 20 m on it runs off to the left, a metre aside for two ahead.
+        val road = Surroundings(path = listOf(0f, 0f, 0f, 20f, -20f, 60f, -40f, 100f), halfWidth = 3f)
+        // Seen straight ahead: a straight road would never reach the pavement; this one leaves it on the right.
+        val (x, z) = Props.onKerb(0.5f, 0.5f, half, road)!!
+        assertTrue(z in 20f..40f)
+        assertEquals(road.bendAt(z) - 1.5f + 3f + Props.VERGE_M, x, 0.01f)
+        // Slightly left of the middle: still on the right-hand pavement, further on.
+        val (x2, z2) = Props.onKerb(0.47f, 0.5f, half, road)!!
+        assertTrue(x2 > road.bendAt(z2) - 1.5f && z2 > z)
+        // A rock face Gemini says is on the right, inside a bend to the right sharper than its line of sight: still on the
+        // right, where that line comes nearest it; not across the road.
+        val right = Surroundings(path = listOf(0f, 0f, 0f, 5f, 10f, 25f, 30f, 35f), halfWidth = 3f)
+        val (rx, rz) = Props.onKerb(0.9f, 0.5f, half, right, side = 1)!!
+        assertEquals(right.bendAt(rz) - 1.5f + 3f + Props.VERGE_M, rx, 0.01f)
+        assertTrue(rz < 15f)
+        assertNull(Props.onKerb(0.2f, 0.5f, half, null, side = 1))
+        // A narrow lane's pavement is nearer than a town street's.
+        val lane = Surroundings(path = listOf(0f, 0f, 0f, 100f), halfWidth = 2f)
+        assertEquals(-1f + 2f + Props.VERGE_M, Props.onKerb(0.8f, 0.5f, half, lane)!!.first, 0.01f)
+        // A wall along the bend follows it.
+        val wall = Props.kerbLine(0.45f, 0.55f, 0.5f, half, road)!!
+        val xs = wall.filterIndexed { i, _ -> i % 2 == 0 }
+        assertTrue(xs.max() - xs.min() > 2f)
+        wall.chunked(2).forEach { (wx, wz) -> assertEquals(road.bendAt(wz) - 1.5f + 3f + Props.VERGE_M, wx, 0.01f) }
+    }
+
+    @Test
     fun treesSpreadOverAWoodStayPutAndInsideIt() {
         val square = listOf(1000.0, 2000.0, 1100.0, 2000.0, 1100.0, 2100.0, 1000.0, 2100.0)
         val trees = Props.scatter(square, 10.0, 1000) { _, _ -> true }

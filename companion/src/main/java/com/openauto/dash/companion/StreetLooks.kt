@@ -43,6 +43,8 @@ internal object StreetLooks {
     private var pendingSeen: List<FacadeMatch.InView> = emptyList()
     /** The photo's middle line across it, and the tangent of half its angle across: where its props stand ([Props.onKerb]). */
     private var pendingView = floatArrayOf(0.5f, 0.6f)
+    /** The map about the car when the photo was taken: its road's width and bend, along which the props stand. */
+    private var pendingRoad: com.openauto.dash.roadwatch.Surroundings? = null
     private val ids = AtomicLong(System.currentTimeMillis())
     private var pending: Long? = null
     private var pendingPlace: DoubleArray? = null
@@ -93,9 +95,10 @@ internal object StreetLooks {
 
     /**
      * Sends the camera's frame (RGBA, as Road watch reads it) about [place] to the car; [inView], where the map's
-     * buildings fall across it, to tell which Gemini describes; [carX] and [half], the photo's middle line and angle.
+     * buildings fall across it, to tell which Gemini describes; [carX] and [half], the photo's middle line and angle;
+     * [road], the map about the car, so what it sees stands along its road's bend and width.
      */
-    fun ask(context: Context, rgba: ByteBuffer, w: Int, h: Int, rowStride: Int, rotation: Int, place: DoubleArray, inView: List<FacadeMatch.InView>, carX: Float, half: Float) {
+    fun ask(context: Context, rgba: ByteBuffer, w: Int, h: Int, rowStride: Int, rotation: Int, place: DoubleArray, inView: List<FacadeMatch.InView>, carX: Float, half: Float, road: com.openauto.dash.roadwatch.Surroundings?) {
         load(context)
         val jpeg = runCatching { jpeg(rgba, w, h, rowStride, rotation) }.getOrNull()?.takeIf { it.size <= PhotoQuestion.MAX_BYTES } ?: return
         val id = ids.incrementAndGet()
@@ -104,6 +107,7 @@ internal object StreetLooks {
             pendingPlace = place.copyOf()
             pendingSeen = inView
             pendingView = floatArrayOf(carX, half)
+            pendingRoad = road
             askedAt = SystemClock.elapsedRealtime()
         }
         LinkServer.send(PhotoQuestion(id, PhotoQuestion.BUILDINGS, Base64.getEncoder().encodeToString(jpeg)))
@@ -131,9 +135,10 @@ internal object StreetLooks {
             regrid()
             // The lamps, benches and plants it saw, on the pavement at the angle it saw them; walls, fences and hedges along it.
             StreetProps.seen(answer.props.flatMap { p ->
+                val side = when (p.side) { BuildingLook.SIDE_LEFT -> -1; BuildingLook.SIDE_RIGHT -> 1; else -> 0 }
                 if (p.kind in Props.LINES) {
                     val colour = runCatching { android.graphics.Color.parseColor(p.colour) and 0xFFFFFF }.getOrDefault(0)
-                    val line = Props.kerbLine(p.x0, p.x1, pendingView[0], pendingView[1])?.map(Float::toDouble) ?: return@flatMap emptyList()
+                    val line = Props.kerbLine(p.x0, p.x1, pendingView[0], pendingView[1], pendingRoad, side)?.map(Float::toDouble) ?: return@flatMap emptyList()
                     // (In the car's frame: x right as east, z ahead as north; turned to the world's by the heading.)
                     return@flatMap Props.segments(line).map { s ->
                         val (lat, lon) = StreetGeo.offset(place[0], place[1], place[2], s.n, s.e)
@@ -142,10 +147,10 @@ internal object StreetLooks {
                 }
                 (0 until p.count).mapNotNull { k ->
                     val u = p.x0 + (k + 0.5f) / p.count * (p.x1 - p.x0)
-                    Props.onKerb(u, pendingView[0], pendingView[1])?.let { (x, z) ->
+                    Props.onKerb(u, pendingView[0], pendingView[1], pendingRoad, side)?.let { (x, z) ->
                         val (lat, lon) = StreetGeo.offset(place[0], place[1], place[2], z.toDouble(), x.toDouble())
                         // Turned to face the road.
-                        Props.Point(p.kind, lat, lon, place[2] + if (x > 0) -90.0 else 90.0)
+                        Props.Point(p.kind, lat, lon, place[2] + if ((if (side != 0) side.toFloat() else x) > 0) -90.0 else 90.0)
                     }
                 }
             })

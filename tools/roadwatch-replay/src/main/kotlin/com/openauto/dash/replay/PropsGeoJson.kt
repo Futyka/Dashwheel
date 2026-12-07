@@ -16,8 +16,9 @@ import kotlin.math.sin
  * and those read off the film the way the car's Gemini reads them (lines `seconds,kind,left,right,count`), placed by
  * the app's own code ([Props.onKerb], [Props.parts]).
  *
- * Usage: PropsGeoJson <clip.json> <readings.csv> <osm.json> <half> <out.geojson> [greens.json: woods and parks, as the
- * map page found them: [{"wood": true, "ring": [lon, lat, ...]}]]
+ * Usage: PropsGeoJson <clip.json> <readings.csv: seconds,kind,left,right,count[,colour[,side]]> <osm.json> <half> <out.geojson> [greens.json: woods and parks, as the
+ * map page found them: [{"wood": true, "ring": [lon, lat, ...]}], or -] [road.jsonl: the map the phone recorded, so
+ * the props stand along its road's bend and width as on the phone]
  */
 fun main(args: Array<String>) {
     val (clipPath, readingsPath, osmPath, halfText, outPath) = args
@@ -40,6 +41,16 @@ fun main(args: Array<String>) {
         val e = ahead * sin(r) + right * cos(r)
         return (lat + n / m) to (lon + e / (m * cos(Math.toRadians(lat))))
     }
+    // The map about the car at each moment, as the phone had it.
+    val lenient = Json { ignoreUnknownKeys = true }
+    val maps = args.getOrNull(6)?.let { File(it).readLines() }.orEmpty().mapNotNull { line ->
+        runCatching {
+            val o = Json.parseToJsonElement(line).jsonObject
+            val around = o["sketch"]!!.jsonObject["picture"]!!.jsonObject["around"] ?: return@runCatching null
+            o["offsetMs"]!!.jsonPrimitive.double / 1000 to lenient.decodeFromJsonElement(com.openauto.dash.roadwatch.Surroundings.serializer(), around)
+        }.getOrNull()
+    }
+    fun road(t: Double) = maps.minByOrNull { kotlin.math.abs(it.first - t) }?.takeIf { kotlin.math.abs(it.first - t) < 1.0 }?.second
     val points = ArrayList<Props.Point>()
     File(readingsPath).readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
         val p = line.split(',').map { it.trim() }
@@ -47,10 +58,12 @@ fun main(args: Array<String>) {
         val (x0, x1, count) = Triple(p[2].toFloat(), p[3].toFloat(), p[4].toInt())
         val (_, lat, lon) = at(t)
         val h = heading(t)
+        // Optional last column: the street's side, as Gemini now says it.
+        val side = when (p.getOrNull(6)) { "left" -> -1; "right" -> 1; else -> 0 }
         // A wall, fence or hedge: along the pavement from one end to the other, as StreetLooks lays Gemini's.
         if (p[1] in Props.LINES) {
             val colour = p.getOrNull(5)?.removePrefix("#")?.toIntOrNull(16) ?: 0
-            Props.kerbLine(x0, x1, 0.5f, half)?.map(Float::toDouble)?.let { line ->
+            Props.kerbLine(x0, x1, 0.5f, half, road(t), side)?.map(Float::toDouble)?.let { line ->
                 Props.segments(line).forEach { sg ->
                     val (plat, plon) = offset(lat, lon, h, sg.n, sg.e)
                     points += Props.Point(p[1], plat, plon, h + sg.turnDeg, sg.lenM, colour)
@@ -60,9 +73,9 @@ fun main(args: Array<String>) {
         }
         for (k in 0 until count) {
             val u = x0 + (k + 0.5f) / count * (x1 - x0)
-            Props.onKerb(u, 0.5f, half)?.let { (x, z) ->
+            Props.onKerb(u, 0.5f, half, road(t), side)?.let { (x, z) ->
                 val (plat, plon) = offset(lat, lon, h, z.toDouble(), x.toDouble())
-                points += Props.Point(p[1], plat, plon, h + if (x > 0) -90.0 else 90.0)
+                points += Props.Point(p[1], plat, plon, h + if ((if (side != 0) side.toFloat() else x) > 0) -90.0 else 90.0)
             }
         }
     }
@@ -94,7 +107,7 @@ fun main(args: Array<String>) {
     val everyProp = ArrayList<Props.Point>(osm + lined + points)
     // Trees over woods and parks near the drive, as the app spreads them.
     var trees = 0
-    args.getOrNull(5)?.let { greensPath ->
+    args.getOrNull(5)?.takeIf { it != "-" }?.let { greensPath ->
         val lat0 = samples[0].second
         val kw = cos(Math.toRadians(kotlin.math.round(lat0))) * m
         val track = samples.map { it.third * kw to it.second * m }

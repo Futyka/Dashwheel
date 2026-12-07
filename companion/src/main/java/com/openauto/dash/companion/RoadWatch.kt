@@ -524,7 +524,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                 if (!desk && !dark && RoadTelemetry.experimental.value && (speed ?: 0f) >= LOOK_KMH && StreetLooks.also { it.load(app) }.due(p, now)) {
                     val half = Math.tan(Math.toRadians(hfov / 2.0)).toFloat()
                     val inView = mapNow?.let { FacadeMatch.inView(it.buildings, lanes.carX, half) }.orEmpty()
-                    StreetLooks.ask(app, buffer, w, h, rowStride, rotation, p, inView, lanes.carX, half)
+                    StreetLooks.ask(app, buffer, w, h, rowStride, rotation, p, inView, lanes.carX, half, mapNow)
                 }
             }
             val around = mapNow?.let { map ->

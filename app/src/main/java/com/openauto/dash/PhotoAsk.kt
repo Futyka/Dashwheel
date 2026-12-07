@@ -136,7 +136,8 @@ internal object PhotoPrompt {
                 .put("right", JSONObject().put("type", "NUMBER"))
                 .put("count", JSONObject().put("type", "INTEGER"))
                 .put("colour", JSONObject().put("type", "STRING"))
-        ).put("required", JSONArray(listOf("kind", "left", "right", "count")))
+                .put("side", JSONObject().put("type", "STRING").put("enum", JSONArray(listOf("left", "right"))))
+        ).put("required", JSONArray(listOf("kind", "side", "left", "right", "count")))
         return JSONObject().put("type", "OBJECT")
             .put(
                 "properties", JSONObject()
@@ -162,6 +163,7 @@ internal object PhotoPrompt {
         appendLine("Leave out what is not a building (trees, walls, fences, cars) and buildings too far or too hidden to make out. None: an empty list.")
         appendLine("Then list in props the street lamps, benches, trees, shrubs and flowers (beds, pots, planters) beside the street, and the walls, fences and hedges along the pavement (often in front of the houses), at most $MAX_PROPS entries:")
         appendLine("- kind: lamp, bench, tree, shrub, flowers, wall, fence or hedge.")
+        appendLine("- side: which side of the street it stands on, left or right (on a bend, of the street, not of the photo).")
         appendLine("- left, right: where it spans across the photo, as fractions of the photo's width, as for buildings; for a wall, fence or hedge, where it begins and ends along the street.")
         appendLine("- count: how many: a row of 5 trees, or 3 lamps along the pavement, is one entry with count 5 or 3; 1 for a wall, fence or hedge.")
         append("- colour: for a wall or a fence, its main colour as #RRGGBB in daylight; otherwise empty. None: an empty list.")
@@ -206,7 +208,8 @@ internal object PhotoPrompt {
             val x1 = o.optDouble("right", -1.0).toFloat()
             if (x0 !in 0f..1f || x1 !in 0f..1f || x1 < x0) return@mapNotNull null
             val colour = o.optString("colour").trim().takeIf { Regex("#[0-9A-Fa-f]{6}").matches(it) }?.uppercase().orEmpty()
-            PropLook(kind, x0, x1, if (kind in Props.LINES) 1 else o.optInt("count", 1).coerceIn(1, MAX_COUNT), colour)
+            val side = o.optString("side").trim().lowercase().takeIf { it == "left" || it == "right" }.orEmpty()
+            PropLook(kind, x0, x1, if (kind in Props.LINES) 1 else o.optInt("count", 1).coerceIn(1, MAX_COUNT), colour, side)
         }.take(MAX_PROPS)
     }
 

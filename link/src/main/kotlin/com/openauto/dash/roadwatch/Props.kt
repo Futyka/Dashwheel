@@ -138,30 +138,72 @@ object Props {
         return out
     }
 
+    /** The middle of the car's [road] [z] metres ahead, from the car: the car drives on its right half unless one way. */
+    private fun middle(road: Surroundings?, z: Float): Float =
+        if (road == null || road.path.size < 4) 0f else road.bendAt(z) - if (road.oneWay) 0f else road.halfWidth / 2
+
+    /** How far from its road's middle the pavement is: the map's width and a verge, or a 7 m road's without one. */
+    private fun kerbOf(road: Surroundings?): Float = if (road == null || road.halfWidth <= 0f) KERB_M else road.halfWidth + VERGE_M
+
     /**
-     * Where a prop Gemini saw at [u] across the photo stands, in the car's frame (x right, z ahead): on the pavement,
-     * [kerbM] to the side, so its distance follows from its angle off the photo's middle line ([carX], [half] the
-     * tangent of half the photo's angle across). Null near the middle line, where that angle says too little.
+     * Where a line of sight [across] metres aside a metre ahead leaves the car's [road] for its pavement: x (on the
+     * pavement) and z, or null when it stays on the road as far as [MAX_Z_M]. Along the map's bend, so a lamp seen
+     * straight ahead on a bend stands on the pavement the road turns away from. With a [side] (-1 left, 1 right) that
+     * pavement only; where the road turns that way faster than the line of sight, where the line comes nearest it.
      */
-    /**
-     * Where a wall, fence or hedge Gemini saw from [u0] to [u1] across the photo runs along the pavement, its two ends
-     * in the car's frame as [onKerb] places them, the far one no further than it can tell; null across the middle line.
-     */
-    fun kerbLine(u0: Float, u1: Float, carX: Float, half: Float, kerbM: Float = KERB_M): List<Float>? {
-        if ((u0 - carX) * (u1 - carX) <= 0f) return null
-        fun end(u: Float): List<Float> {
-            val across = abs(u - carX) * 2 * half
-            return listOf(sign(u - carX) * kerbM, (kerbM / across).coerceIn(MIN_Z_M, MAX_Z_M))
+    private fun leaves(across: Float, road: Surroundings?, side: Int): Pair<Float, Float>? {
+        val kerb = kerbOf(road)
+        fun off(z: Float) = across * z - middle(road, z)
+        // How far past the pavement's edge: 0 or more once on it.
+        fun out(o: Float) = (if (side == 0) abs(o) else side * o) - kerb
+        fun edge(o: Float) = (if (side == 0) sign(o) else side.toFloat()) * kerb
+        var z0 = MIN_Z_M
+        var nearest = z0
+        if (out(off(z0)) >= 0f) return middle(road, z0) + edge(off(z0)) to z0
+        while (z0 < MAX_Z_M) {
+            val z1 = minOf(z0 + STEP_M, MAX_Z_M)
+            val o1 = off(z1)
+            if (out(o1) >= 0f) {
+                // Where it crosses between the two steps: exact on a straight road.
+                val o0 = off(z0)
+                val e = edge(o1)
+                val z = z0 + (z1 - z0) * ((e - o0) / (o1 - o0)).coerceIn(0f, 1f)
+                return middle(road, z) + e to z
+            }
+            if (out(o1) > out(off(nearest))) nearest = z1
+            z0 = z1
         }
-        return end(u0) + end(u1)
+        // On the side it was said to be, at least: as near its pavement as the line of sight goes.
+        return if (side != 0 && side * off(nearest) > 0f) middle(road, nearest) + side * kerb to nearest else null
     }
 
-    fun onKerb(u: Float, carX: Float, half: Float, kerbM: Float = KERB_M): Pair<Float, Float>? {
-        // shortcut: every road taken as some 7 m wide with a pavement; the road's own width would place them better.
-        val across = (u - carX) * 2 * half
-        if (abs(across) < 1e-3f) return null
-        val z = kerbM / abs(across)
-        return if (z > MAX_Z_M) null else sign(across) * kerbM to maxOf(z, MIN_Z_M)
+    /**
+     * Where a prop Gemini saw at [u] across the photo stands, in the car's frame (x right, z ahead): on the pavement
+     * of the car's [road] as the map has it (its width, its bend), at the angle off the photo's middle line ([carX],
+     * [half] the tangent of half the photo's angle across). Null where that line of sight stays on the road.
+     */
+    fun onKerb(u: Float, carX: Float, half: Float, road: Surroundings? = null, side: Int = 0): Pair<Float, Float>? =
+        leaves((u - carX) * 2 * half, road, side)
+
+    /**
+     * Where a wall, fence or hedge Gemini saw from [u0] to [u1] across the photo runs along the pavement, as x, z
+     * pairs in the car's frame following the road's bend, the far end no further than it can tell; null when its two
+     * ends fall on either side of the road.
+     */
+    fun kerbLine(u0: Float, u1: Float, carX: Float, half: Float, road: Surroundings? = null, side: Int = 0): List<Float>? {
+        val a = onKerb(u0, carX, half, road, side)
+        val b = onKerb(u1, carX, half, road, side)
+        fun side(p: Pair<Float, Float>) = sign(p.first - middle(road, p.second))
+        val sideOf = (a ?: b)?.let(::side) ?: return null
+        if (a != null && b != null && side(a) != side(b)) return null
+        val kerb = kerbOf(road)
+        val za = a?.second ?: MAX_Z_M
+        val zb = b?.second ?: MAX_Z_M
+        val n = maxOf(1, (abs(zb - za) / STEP_LINE_M).toInt())
+        return (0..n).flatMap { i ->
+            val z = za + (zb - za) * i / n
+            listOf(middle(road, z) + sideOf * kerb, z)
+        }
     }
 
     /**
@@ -287,6 +329,10 @@ object Props {
 
     /** A lamp stands on the pavement this far from the middle of the car's road. */
     const val KERB_M = 5.5f
+    /** Between a road's edge and what stands beside it: a pavement or a verge. */
+    const val VERGE_M = 1.5f
+    private const val STEP_M = 0.5f
+    private const val STEP_LINE_M = 4f
     private const val MAX_Z_M = 60f
     private const val MIN_Z_M = 3f
     private const val TRUNK = 0x6B4F3A

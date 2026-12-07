@@ -42,10 +42,10 @@ class PhotoAskTest {
                 {"kind":"car","left":0.1,"right":0.2,"count":1},
                 {"kind":"lamp","left":0.4,"right":1.3,"count":2},
                 {"kind":"bench","left":0.1,"right":0.15,"count":99},
-                {"kind":"wall","left":0.7,"right":1.0,"count":3,"colour":"#c9b99a"}
+                {"kind":"wall","left":0.7,"right":1.0,"count":3,"colour":"#c9b99a","side":"Right"}
             ]}"""
         )
-        assertEquals(listOf(com.openauto.dash.link.PropLook("tree", 0.6f, 0.95f, 5), com.openauto.dash.link.PropLook("bench", 0.1f, 0.15f, 12), com.openauto.dash.link.PropLook("wall", 0.7f, 1f, 1, "#C9B99A")), props)
+        assertEquals(listOf(com.openauto.dash.link.PropLook("tree", 0.6f, 0.95f, 5), com.openauto.dash.link.PropLook("bench", 0.1f, 0.15f, 12), com.openauto.dash.link.PropLook("wall", 0.7f, 1f, 1, "#C9B99A", "right")), props)
         assertEquals(emptyList<Any>(), PhotoPrompt.parseProps("""{"buildings":[]}"""))
     }
 
