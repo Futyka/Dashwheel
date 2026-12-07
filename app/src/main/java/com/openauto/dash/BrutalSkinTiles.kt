@@ -429,6 +429,7 @@ private fun SpeedFoot(limit: Int?, units: UnitSystem, sign: Dp, source: String, 
         } else {
             BrLabel(source, ink)
         }
+        RoadSignBadges(sign, Modifier.padding(start = 12.dp))
     }
 }
 

@@ -471,6 +471,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             vehicles = vehicles != null,
             signKmh = RoadSigns.fresh(SIGN_SEND_MS, now),
             signEnd = RoadSigns.endFresh(SIGN_SEND_MS, now),
+            sign = RoadSigns.signFresh(SIGN_SEND_MS, now)?.label,
             // By the frame before's picture: the lights are read after the scene is made.
             greenAhead = _view.value.picture.greenAhead
         )

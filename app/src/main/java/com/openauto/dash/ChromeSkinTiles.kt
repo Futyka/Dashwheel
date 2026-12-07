@@ -437,6 +437,7 @@ private fun ChromeSpeed(env: SkinTileEnv) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChromeLabel(units.speedUnit, size = labelSize)
                 if (limitWord != null) ChromeLabel(DOT + limitWord, size = labelSize, color = if (over) DashColors.Warning else DashColors.TextSecondary)
+                RoadSignBadges((labelSize * 1.5f).dp, Modifier.padding(start = 6.dp))
             }
             Spacer(Modifier.height(8.dp))
             ChromeText(

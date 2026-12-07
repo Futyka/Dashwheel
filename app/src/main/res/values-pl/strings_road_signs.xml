@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_sign_no_overtaking">Zakaz wyprzedzania</string>
+    <string name="road_sign_no_overtaking_trucks">Zakaz wyprzedzania przez ciężarówki</string>
+    <string name="road_sign_end_no_overtaking">Koniec zakazu wyprzedzania</string>
+    <string name="road_sign_no_entry">Zakaz wjazdu</string>
+    <string name="road_sign_no_vehicles">Zakaz ruchu</string>
+    <string name="road_sign_no_trucks">Zakaz wjazdu ciężarówek</string>
+</resources>

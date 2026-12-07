@@ -4,6 +4,7 @@ import android.content.Context
 import android.location.Location
 import android.os.SystemClock
 import android.util.Log
+import com.openauto.dash.roadwatch.RoadSign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -190,6 +191,12 @@ internal object SpeedLimit {
     private val _limit = MutableStateFlow<Int?>(null)
     val limit: StateFlow<Int?> = _limit
 
+    /** The camera's other signs (no overtaking, no entry...), each where it was read: held for its [RoadSign.holdM]. */
+    private val heldAt = mutableMapOf<RoadSign, Location?>()
+    private val _signs = MutableStateFlow<Set<RoadSign>>(emptySet())
+    /** The signs shown beside the limit, in [RoadSign]'s order. */
+    val signs: StateFlow<Set<RoadSign>> = _signs
+
     @Synchronized
     fun start(context: Context) {
         val app = context.applicationContext
@@ -209,6 +216,17 @@ internal object SpeedLimit {
         if (users > 0) _limit.value = kmh
     }
 
+    /** Road watch read [sign] here, sent again for a couple of seconds: it holds from its last reading. */
+    fun roadSign(sign: RoadSign) {
+        val shown = synchronized(heldAt) {
+            heldAt.keys.retainAll(RoadSign.after(heldAt.keys.toSet(), sign))
+            // Held from where it was read; with no fix yet, from the next one.
+            if (sign != RoadSign.END_NO_OVERTAKING) heldAt[sign] = LocationFeed.location.value
+            heldAt.keys.sorted().toSet()
+        }
+        if (users > 0) _signs.value = shown
+    }
+
     /** Road watch passed the sign that ends the limit: the map's limit again, from here. */
     fun endSign() {
         signKmh = null
@@ -223,6 +241,8 @@ internal object SpeedLimit {
         job = null
         // Nobody reads the road any more: a kept limit would go stale under the speed colours.
         _limit.value = null
+        synchronized(heldAt) { heldAt.clear() }
+        _signs.value = emptySet()
     }
 
     private suspend fun onLocation(context: Context, loc: Location, kmh: Int) {
@@ -260,6 +280,11 @@ internal object SpeedLimit {
         if (sign == null) signKmh = null
         val limit = sign ?: road?.limitKmh
         _limit.value = limit
+        _signs.value = synchronized(heldAt) {
+            for (e in heldAt.entries) if (e.value == null) e.setValue(loc)
+            heldAt.entries.removeAll { it.value!!.distanceTo(loc) >= it.key.holdM }
+            heldAt.keys.sorted().toSet()
+        }
         // A clock that only goes forward: GPS sets the unit's time mid-drive, which would say the limit at once or never again.
         if (nag.step(limit, kmh, SystemClock.elapsedRealtime()) && limit != null && SpokenEvents.isOn(context, SpokenEvent.SPEED_LIMIT)) {
             val app = AppLanguage.wrap(context)
@@ -317,6 +342,7 @@ internal fun SpeedLimitCard(modifier: Modifier = Modifier) {
                     color = Color.Black, fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineMedium
                 )
             }
+            RoadSignBadges(DashSize.Touch)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     stringResource(

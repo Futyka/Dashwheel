@@ -66,7 +66,7 @@ python -I eval/score.py eval-dir --models lite2
 
 ## The sign classifier
 
-`signs_model.py` trains the companion's `sign_faces.tflite` (what a round red sign's face shows: a limit, the end of one, another sign, no sign) on GTSRB and tests it on the faces the phone kept (`GET /signs`); its docstring says what it needs. Run it again after changing the classes or the drawn signs, and copy the model into `companion/src/main/assets/`.
+`signs_model.py` trains the companion's `sign_faces.tflite` (what a round red sign's face shows: a limit, the end of one, a ban on overtaking or entering, another sign, no sign) on GTSRB and tests it on the faces the phone kept (`GET /signs`); its docstring says what it needs. Run it again after changing the classes or the drawn signs, and copy the model into `companion/src/main/assets/`.
 
 ## Label frames to measure errors
 

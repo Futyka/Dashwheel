@@ -528,13 +528,17 @@ private fun ClaySpeed(env: SkinTileEnv) {
                 }
             }
             val sign = (d * 0.27f).coerceIn(40.dp, 76.dp)
-            if (!wide) limit?.let {
-                Box(Modifier.align(Alignment.TopEnd).offset(x = sign * 0.12f, y = -sign * 0.08f)) { ClayLimitSign(units.speed(it), sign) }
+            if (!wide) Row(Modifier.align(Alignment.TopEnd).offset(x = sign * 0.12f, y = -sign * 0.08f), verticalAlignment = Alignment.CenterVertically) {
+                RoadSignBadges(sign * 0.8f, Modifier.padding(end = 6.dp))
+                limit?.let { ClayLimitSign(units.speed(it), sign) }
             }
         }
-        if (wide) limit?.let {
+        if (wide) {
             val sign = (d * 0.3f).coerceIn(44.dp, 84.dp)
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = margin)) { ClayLimitSign(units.speed(it), sign) }
+            Row(Modifier.align(Alignment.CenterEnd).padding(end = margin), verticalAlignment = Alignment.CenterVertically) {
+                RoadSignBadges(sign * 0.8f, Modifier.padding(end = 6.dp))
+                limit?.let { ClayLimitSign(units.speed(it), sign) }
+            }
         }
     }
 }

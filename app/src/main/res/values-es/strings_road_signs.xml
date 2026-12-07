@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_sign_no_overtaking">Prohibido adelantar</string>
+    <string name="road_sign_no_overtaking_trucks">Prohibido adelantar a camiones</string>
+    <string name="road_sign_end_no_overtaking">Fin de prohibición de adelantar</string>
+    <string name="road_sign_no_entry">Dirección prohibida</string>
+    <string name="road_sign_no_vehicles">Circulación prohibida</string>
+    <string name="road_sign_no_trucks">Prohibido a camiones</string>
+</resources>

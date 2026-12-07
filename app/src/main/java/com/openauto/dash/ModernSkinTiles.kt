@@ -409,6 +409,7 @@ internal fun ModernSpeed(env: SkinTileEnv) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(head), verticalAlignment = Alignment.CenterVertically) {
                 Caps(stringResource(R.string.info_speed_title), capsSize, Modifier.weight(1f))
+                RoadSignBadges(head * 0.8f, Modifier.padding(end = 8.dp))
                 if (lim != null) LimitSign(units.speed(lim), sign)
             }
             Spacer(Modifier.weight(1f))

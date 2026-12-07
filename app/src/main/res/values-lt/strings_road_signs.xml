@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_sign_no_overtaking">Lenkti draudžiama</string>
+    <string name="road_sign_no_overtaking_trucks">Sunkvežimiams lenkti draudžiama</string>
+    <string name="road_sign_end_no_overtaking">Draudimo lenkti pabaiga</string>
+    <string name="road_sign_no_entry">Įvažiuoti draudžiama</string>
+    <string name="road_sign_no_vehicles">Eismas draudžiamas</string>
+    <string name="road_sign_no_trucks">Sunkvežimiams įvažiuoti draudžiama</string>
+</resources>

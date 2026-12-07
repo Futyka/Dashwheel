@@ -465,8 +465,11 @@ private fun ExSpeed(env: SkinTileEnv) {
                 Spacer(Modifier.height(8.dp))
                 ExLine(units.speedUnit, exText(18f, ink.copy(alpha = 0.72f), FontWeight.Medium))
                 Spacer(Modifier.height((boxH.value * 0.05f).coerceIn(10f, 28f).dp))
-                Box(Modifier.size(sign), contentAlignment = Alignment.Center) {
-                    limit?.let { ExLimitSign(units.speed(it), sign) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(sign), contentAlignment = Alignment.Center) {
+                        limit?.let { ExLimitSign(units.speed(it), sign) }
+                    }
+                    RoadSignBadges(sign * 0.8f, Modifier.padding(start = 8.dp))
                 }
             }
         } else {
@@ -485,6 +488,7 @@ private fun ExSpeed(env: SkinTileEnv) {
                     Spacer(Modifier.width(16.dp))
                     ExLimitSign(units.speed(limit!!), sign)
                 }
+                if (boxW >= 260.dp) RoadSignBadges(sign * 0.8f, Modifier.padding(start = 8.dp))
             }
         }
     }
