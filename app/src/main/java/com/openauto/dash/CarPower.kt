@@ -62,6 +62,8 @@ object CarPower {
     private fun setIgnition(on: Boolean?) {
         ignition = on
         busPublisher.put(K.IGNITION, on)
+        // Unknown (a firmware that hasn't spoken yet) keeps the GPS: only a car known off stops it.
+        LocationFeed.setParked(on == false)
     }
 
     /** When this process saw the car switched on (elapsedRealtime), 0 if it hasn't. */
