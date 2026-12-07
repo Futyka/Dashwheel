@@ -98,7 +98,13 @@ data class RoadView(
     /** The road as the 3D road draws it ([DrawnScene]), while the car's Experimental features are on. */
     val picture: RoadPicture = RoadPicture(),
     /** Where the phone is and which way the car heads (latitude, longitude, degrees from north), for the 3D map; null while not known. */
-    val place: DoubleArray? = null
+    val place: DoubleArray? = null,
+    /**
+     * The car's road as the 3D road draws it, its corners rounded and bent to the curve the car drives (latitude,
+     * longitude pairs, from behind the car on ahead), and half its width: the 3D map draws it over the map's own.
+     */
+    val road: List<Double>? = null,
+    val roadHalfM: Float = 0f
 )
 
 class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
@@ -520,6 +526,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             val ownMps = (speed ?: 0f) / 3.6f * if (desk) 0.5f else 1f
             place = carried(speed, now)
             val mapNow = mapAround(speed, now)
+            drawnMap = mapNow
             // The 3D map's buildings: now and then, by day and on the move, the street ahead for the car's Gemini to describe,
             // with where each map building shows on the photo, so each takes its own description.
             place?.let { p ->
@@ -628,7 +635,9 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             dark = dark,
             placed = placed,
             picture = picture,
-            place = place
+            place = onRoad?.first ?: place,
+            road = onRoad?.second,
+            roadHalfM = onRoad?.let { drawnMap?.halfWidth } ?: 0f
         )
     }
 
@@ -672,6 +681,22 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
 
     /** The car's place this frame ([carried]). */
     private var place: DoubleArray? = null
+
+    /** The map about the car this frame, as the 3D road has it. */
+    private var drawnMap: Surroundings? = null
+
+    /**
+     * Where the car is on its road and which way it heads along it, and the road's line on the Earth: for the 3D map,
+     * so it follows the road the 3D road draws rather than the GPS's place and heading. Null without a road.
+     */
+    private val onRoad: Pair<DoubleArray, List<Double>>?
+        get() {
+            val m = drawnMap?.takeIf { !it.originLat.isNaN() && it.path.size >= 4 && !it.offRoad } ?: return null
+            fun at(x: Float, z: Float) = StreetGeo.offset(m.originLat, m.originLon, m.frameDeg, z.toDouble(), x.toDouble())
+            val (lat, lon) = at(com.openauto.dash.roadwatch.Props.fromMiddle(m), 0f)
+            val line = (listOf(0f, -ROAD_BEHIND_M) + m.path).chunked(2).flatMap { (x, z) -> at(x, z).toList() }
+            return doubleArrayOf(lat, lon, m.frameDeg) to line
+        }
 
     /**
      * The map about the car, in its frame. The GPS says where once a second:
@@ -748,6 +773,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         /** The speed a test at a desk is taken to be driven at: enough for the lane and the horizon to be learned. */
         const val TEST_KMH = 70f
         const val TEST_HFOV = 115f
+        /** The 3D map draws the car's road from this far behind it. */
+        private const val ROAD_BEHIND_M = 40f
         /** How late the phone's GPS says where the car is: [carried] carries it on that much more. */
         private const val GPS_LATE_MS = 600L
         /** Slower than this, the gyroscope's turn says little of the road's curve (the car turning on the spot). */

@@ -204,7 +204,7 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boo
     }
 
     Box(modifier) {
-        if (place != null && camera != null) RoadMap3D(place, camera, view.dark, Modifier.fillMaxSize())
+        if (place != null && camera != null) RoadMap3D(place, camera, view.dark, Modifier.fillMaxSize(), view.road, view.roadHalfM)
         val path = remember { Path() }
         Canvas(
             Modifier.fillMaxSize().pointerInput(Unit) {
