@@ -36,6 +36,7 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.FillExtrusionLayer
 import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.light.Position
@@ -43,6 +44,7 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.sources.VectorSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
 import org.maplibre.geojson.MultiPolygon
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
@@ -70,7 +72,7 @@ internal object MapboxTokenStore {
  * The road painter draws what the camera sees over it by the same camera ([MapCamera]).
  */
 @Composable
-internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, modifier: Modifier = Modifier) {
+internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, modifier: Modifier = Modifier, road: List<Double>? = null, roadHalfM: Float = 0f) {
     val context = LocalContext.current
     val token = remember { MapboxTokenStore.get(context) }
     val mapView = remember {
@@ -111,7 +113,7 @@ internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, mod
     var loaded by remember { mutableStateOf<Style?>(null) }
     LaunchedEffect(map, style) {
         loaded = null
-        map?.setStyle(Style.Builder().fromUri(style)) { addBuildings(it, dark); addProps(it); loaded = it }
+        map?.setStyle(Style.Builder().fromUri(style)) { addBuildings(it, dark); addProps(it); addOwnRoad(it, dark); loaded = it }
     }
     // The buildings again as the car goes, and as Gemini describes new streets.
     val looks by StreetLooks.version.collectAsState()
@@ -133,6 +135,8 @@ internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, mod
             refreshProps(s, place[0], place[1], dark)
         }
     }
+    // The car's road over the map's: its corners rounded, bent as the car drives it, as the 3D road draws it.
+    loaded?.let { s -> SideEffect { ownRoad(s, road, roadHalfM, place[0]) } }
     val m = map
     if (m != null) SideEffect {
         val (lat, lon, heading) = place
@@ -146,7 +150,9 @@ internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, mod
         if (heightDp > 0f) m.moveCamera(
             CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder().target(target).bearing(bearing).tilt(camera.pitchDeg.toDouble())
-                    .zoom(zoomFor(camera.distM, lat, heightDp)).build()
+                    .zoom(zoomFor(camera.distM, lat, heightDp))
+                    // The point looked at [MapCamera.centreY] down the screen: the middle of what is left under the padding.
+                    .padding(0.0, (mapView.height * (2 * camera.centreY - 1)).toDouble().coerceAtLeast(0.0), 0.0, 0.0).build()
             )
         )
     }
@@ -311,21 +317,16 @@ private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean) 
             if (glow) addBooleanProperty("glow", true)
         }
         val out = ArrayList<Feature>()
-        fun prop(kind: String, e: Double, n: Double, turn: Double) {
+        fun prop(kind: String, e: Double, n: Double, turn: Double, len: Double = 0.0, colour: Int = 0) {
             val seed = (e * 7.0 + n * 13.0).toInt()
-            for (p in Props.parts(kind, turn, seed, dark)) out += polygon(p.ring.chunked(2).flatMap { (a, b) -> listOf(e + a, n + b) }, p.base, p.top, p.colour, p.glow)
+            for (p in Props.parts(kind, turn, seed, dark, len.toFloat(), colour)) out += polygon(p.ring.chunked(2).flatMap { (a, b) -> listOf(e + a, n + b) }, p.base, p.top, p.colour, p.glow)
         }
         val (points, outlines) = StreetProps.around(lat, lon, PROPS_RADIUS_M)
-        for (p in points) prop(p.kind, east(p.lon), north(p.lat), p.turnDeg)
+        for (p in points) prop(p.kind, east(p.lon), north(p.lat), p.turnDeg, p.lenM, p.colour)
         for (o in outlines) {
             val line = o.latLon.chunked(2).flatMap { (y, x) -> listOf(east(x), north(y)) }
             if (line.chunked(2).none { (e, n) -> kotlin.math.hypot(e, n) < PROPS_RADIUS_M }) continue
-            val seed = o.latLon.first().hashCode()
-            when (o.kind) {
-                Props.TREE_ROW -> Props.along(line, TREE_ROW_M).forEach { (e, n) -> prop(Props.TREE, e, n, 0.0) }
-                Props.HEDGE -> Props.strip(line).forEach { out += polygon(it, 0f, Props.area(Props.HEDGE, seed)!!.first, Props.area(Props.HEDGE, seed)!!.second) }
-                else -> Props.area(o.kind, seed)?.let { (top, colour) -> out += polygon(line, 0f, top, colour) }
-            }
+            Props.area(o.kind, o.latLon.first().hashCode())?.let { (top, colour) -> out += polygon(line, 0f, top, colour) }
         }
         // Trees over woods and parks, on squares of the whole world's, so the same trees stand there as the car moves.
         val tiles = style.sources.firstOrNull { it is VectorSource } as? VectorSource
@@ -368,6 +369,47 @@ private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean) 
     }
 }
 
+private const val OWN_ROAD_SOURCE = "road-own"
+private const val OWN_ROAD_LAYER = "road-own-line"
+
+/** The car's road, drawn over the map's own (whose corners on a bend are as sharp as its points are far apart). */
+private fun addOwnRoad(style: Style, dark: Boolean) {
+    runCatching {
+        style.addSource(GeoJsonSource(OWN_ROAD_SOURCE))
+        val line = LineLayer(OWN_ROAD_LAYER, OWN_ROAD_SOURCE).withProperties(
+            PropertyFactory.lineColor(if (dark) "#4A4D52" else "#FFFFFF"),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
+        )
+        // Over the map's roads, under its names and the buildings, which stand in front of it.
+        val names = style.layers.firstOrNull { it is org.maplibre.android.style.layers.SymbolLayer }?.id
+        when {
+            names != null -> style.addLayerBelow(line, names)
+            style.getLayer(BUILDINGS_LAYER) != null -> style.addLayerBelow(line, BUILDINGS_LAYER)
+            else -> style.addLayer(line)
+        }
+    }
+}
+
+/** The car's [road] (latitude, longitude pairs) in its layer, [halfM] either side of its middle; none: hidden. */
+private fun ownRoad(style: Style, road: List<Double>?, halfM: Float, lat: Double) {
+    val source = style.getSourceAs<GeoJsonSource>(OWN_ROAD_SOURCE) ?: return
+    val layer = style.getLayer(OWN_ROAD_LAYER) ?: return
+    if (road == null || road.size < 4 || halfM <= 0f) {
+        layer.setProperties(PropertyFactory.visibility(Property.NONE))
+        return
+    }
+    source.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(road.chunked(2).map { (la, lo) -> Point.fromLngLat(lo, la) })))
+    // Its width in metres at every zoom: a 512-wide tile spans the world at zoom 0, the line's width is in density pixels.
+    fun width(zoom: Double) = 2.0 * halfM * 512.0 * Math.pow(2.0, zoom) / (EARTH_M * cos(Math.toRadians(lat)))
+    layer.setProperties(
+        PropertyFactory.visibility(Property.VISIBLE),
+        PropertyFactory.lineWidth(
+            Expression.interpolate(Expression.exponential(2), Expression.zoom(), Expression.stop(10, width(10.0)), Expression.stop(22, width(22.0)))
+        )
+    )
+}
+
 private const val PROPS_SOURCE = "road-props"
 private const val PROPS_LAYER = "road-3d-props"
 private const val GLOW_LAYER = "road-props-glow"
@@ -376,7 +418,6 @@ private const val TREES_RADIUS_M = 200.0
 private const val MAX_TREES = 1_200
 private const val WOOD_SPACING_M = 9.0
 private const val PARK_SPACING_M = 16.0
-private const val TREE_ROW_M = 8.0
 
 private const val BUILDINGS_SOURCE = "road-looks"
 private const val BUILDINGS_LAYER = "road-3d-buildings"

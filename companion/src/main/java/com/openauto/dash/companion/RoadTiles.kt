@@ -65,7 +65,7 @@ object RoadTiles {
         if (have.isEmpty()) return null
         joined?.takeIf { it.first == have }?.let { return it.second }
         val maps = have.map { read.getValue(it) }
-        return (if (maps.size == 1) maps[0] else RoadMap(maps.flatMap { it.roads }, maps.flatMap { it.buildings })).also { joined = have to it }
+        return (if (maps.size == 1) maps[0] else RoadMap(maps.flatMap { it.roads }, maps.flatMap { it.buildings }, maps.flatMap { it.greens })).also { joined = have to it }
     }
 
     private fun key(x: Int, y: Int): Long = x.toLong() shl 32 or y.toLong()

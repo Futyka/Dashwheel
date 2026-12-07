@@ -16,8 +16,10 @@ enum class OwnCar { HIDDEN, DRAWN, PICTURE }
  * A map drawn under the road ([RoadPainter.paint]'s `map`): its camera, as MapLibre's, looks [pitchDeg] down from
  * straight down (MapLibre's tilt) at the ground [aheadM] metres ahead of the phone, from [distM] metres away, with
  * MapLibre's field of view. Only what the camera sees is painted then, the map draws the ground, roads and buildings.
+ * [centreY]: where on the screen, from its top (0) to its foot (1), that point is (MapLibre's padding moves it): low,
+ * the car sits low and the road runs away up the screen, as if from behind it, MapLibre's tilt going no further than 60°.
  */
-data class MapCamera(val pitchDeg: Float = 60f, val distM: Float = 70f, val aheadM: Float = 20f) {
+data class MapCamera(val pitchDeg: Float = 60f, val distM: Float = 70f, val aheadM: Float = 20f, val centreY: Float = 0.5f) {
     companion object {
         /** MapLibre's camera is 1.5 screen heights from the point it looks at: its field of view, 36.87° tall. */
         const val FOCAL_HEIGHTS = 1.5f
@@ -258,7 +260,7 @@ object RoadPainter {
         private fun sx(x: Float, z: Float, y: Float = 0f) =
             if (map != null) w / 2 + mapF * (x + bend(z) + shift - aside) / depth(y, z) else w / 2 + f * (x + bend(z) + shift - aside) / (z - back)
         private fun sy(y: Float, z: Float) =
-            if (map != null) h / 2 - mapF * ((y - eye) * sinP + (z - back) * cosP) / depth(y, z) else horizon + f * (eye - y) / (z - back)
+            if (map != null) h * map.centreY - mapF * ((y - eye) * sinP + (z - back) * cosP) / depth(y, z) else horizon + f * (eye - y) / (z - back)
         /** How far ahead of the eye, along the way it looks, a point is; level, its distance up the road. */
         private fun depth(y: Float, z: Float) = if (map != null) (z - back) * sinP - (y - eye) * cosP else z - back
         /** Pixels a metre measures [z] up the road. */
@@ -506,6 +508,48 @@ object RoadPainter {
             poly(shade(col, -0.28f), xs, y0, z0, xs, y0, z1, xs, y1, z1, xs, y1, z0)
             poly(shade(top, 0.12f), x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1)
             poly(shade(col, -0.1f), x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0)
+        }
+
+        /**
+         * A street lamp, bench or plant ([Props.parts]): each part's sides that face the eye, the farthest first, and its
+         * top (or its underside, above the eye); a lamp's light a pool on the ground.
+         */
+        private fun prop(s: PropSpot, fog: Float) {
+            val z0 = s.z + ZC + CAR
+            for (part in Props.parts(s.kind, s.turn.toDouble(), s.seed, c.lit, s.len, s.colour)) {
+                val col = mix(part.colour or OPAQUE, c.fog, fog)
+                val r = part.ring
+                val n = r.size / 2
+                if (part.glow) {
+                    val pool = FloatArray(n * 3) { i -> when (i % 3) { 0 -> s.x + r[i / 3 * 2]; 1 -> 0.02f; else -> z0 + r[i / 3 * 2 + 1] } }
+                    poly(alpha(col, 0.28f * (1f - fog)), *pool)
+                    continue
+                }
+                var area = 0f
+                for (i in 0 until n) { val j = (i + 1) % n; area += r[i * 2] * r[j * 2 + 1] - r[j * 2] * r[i * 2 + 1] }
+                val turn = if (area > 0) 1f else -1f
+                val sides = ArrayList<Pair<Float, FloatArray>>()
+                for (i in 0 until n) {
+                    val j = (i + 1) % n
+                    val ax = s.x + r[i * 2]; val az = z0 + r[i * 2 + 1]
+                    val bx = s.x + r[j * 2]; val bz = z0 + r[j * 2 + 1]
+                    val len = hypot(bx - ax, bz - az)
+                    if (len < 0.01f) continue
+                    val nx = (bz - az) / len * turn
+                    val nz = -(bx - ax) / len * turn
+                    val mx = (ax + bx) / 2
+                    val mz = (az + bz) / 2
+                    if (nx * (aside - mx) + nz * (back - mz) <= 0f) continue
+                    sides += hypot(mx - aside, mz - back) to floatArrayOf(ax, az, bx, bz, nx)
+                }
+                for ((_, sd) in sides.sortedByDescending { it.first }) {
+                    val side = shade(col, -0.18f + 0.12f * abs(sd[4]))
+                    shaded(shade(side, 0.08f), shade(side, -0.12f), sd[0], part.base, sd[1], sd[2], part.base, sd[3], sd[2], part.top, sd[3], sd[0], part.top, sd[1])
+                }
+                val cap = if (part.top < eye) part.top else if (part.base > eye) part.base else continue
+                val lid = FloatArray(n * 3) { i -> when (i % 3) { 0 -> s.x + r[i / 3 * 2]; 1 -> cap; else -> z0 + r[i / 3 * 2 + 1] } }
+                poly(shade(col, if (cap == part.top) 0.14f else -0.25f), *lid)
+            }
         }
 
         /** A slice's outline at [z]: ten corners, up its right side, over the roof, down its left. */
@@ -846,6 +890,12 @@ object RoadPainter {
                     else -> (0.25f + depth / 160f).coerceIn(0.25f, 0.8f)
                 }
                 standing += depth to { bent = false; block(b, fog); bent = true }
+            }
+            // The street's lamps, benches and plants: under a map, the map draws them.
+            if (ground) for (s in p.around?.props.orEmpty()) {
+                if (s.z > MAX_AHEAD) continue
+                val fog = (0.04f + s.z / 300f).coerceIn(0.04f, 0.5f)
+                standing += s.z to { bent = false; prop(s, fog); bent = true }
             }
             // In open country (no building on the map about the car), marker posts along the road's edges, passing by.
             if (onRoad && ground && back == 0f && p.around?.buildings.isNullOrEmpty()) {
