@@ -112,7 +112,15 @@ object PhoneHeading {
     private fun tilt(now: FloatArray?, placed: FloatArray?): Float? =
         if (now != null && placed != null) Mount.turnedDeg(placed, now) else null
 
+    /**
+     * Road watches listening: a new screen's starts before the old one's stops (an activity over another), and the old
+     * one's stop then left the new one with no gyroscope, compass nor tilt for the whole drive.
+     */
+    private var users = 0
+
+    @Synchronized
     fun start(context: Context) {
+        if (users++ > 0) return
         val sensors = context.getSystemService(SensorManager::class.java) ?: return
         val gyro = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE) ?: return
         val gravity = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: return
@@ -121,7 +129,10 @@ object PhoneHeading {
         sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sensors.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
     }
 
+    @Synchronized
     fun stop(context: Context) {
+        users = (users - 1).coerceAtLeast(0)
+        if (users > 0) return
         context.getSystemService(SensorManager::class.java)?.unregisterListener(listener)
         radians = null
         yawRate = null

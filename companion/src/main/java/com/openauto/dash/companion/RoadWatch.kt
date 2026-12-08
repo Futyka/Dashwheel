@@ -605,7 +605,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             drawn
         }
         // To the recorder, for a clip to hold the drawing beside the video.
-        if (RoadTelemetry.experimental.value) recorder?.picture(picture, band.horizonY, lanes.carX, hfov)
+        if (RoadTelemetry.experimental.value) recorder?.picture(picture, band.horizonY, lanes.carX, hfov, RoadStats.noMap.takeIf { drawnMap == null })
         // To the linked car's Drawn road tile, a few times a second.
         if (RoadTelemetry.experimental.value && now - sketchAt >= SKETCH_EVERY_MS && LinkServer.state.value is LinkState.Connected && !sketchWaiting.get()) {
             sketchAt = now
@@ -705,10 +705,16 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
      * so the buildings pass smoothly.
      */
     private fun mapAround(speedKmh: Float?, now: Long): Surroundings? {
-        val (lat, lon) = place ?: return null
+        val (lat, lon) = place ?: run {
+            RoadStats.noMap = if (desk) "desk" else if (fix == null) "no GPS fix" else "GPS fix too old"
+            return null
+        }
         val heading = bearing
         val at = fix ?: return null
-        val map = RoadTiles.around(app, lat, lon) ?: return null
+        val map = RoadTiles.around(app, lat, lon) ?: run {
+            RoadStats.noMap = "no tile read" + (RoadTiles.lastError?.let { ": $it" } ?: ", loading")
+            return null
+        }
         // The street's lamps, benches and plants, OpenStreetMap's asked for as the car goes.
         StreetProps.need(app, lat, lon)
         val props = StreetProps.around(lat, lon, PROPS_M).first
@@ -722,6 +728,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
             farSince = 0L
             if (!far) offRoad = false
         }
+        RoadStats.noMap = if (on == null && !offRoad) "no road matches, heading " + (heading?.let { kotlin.math.round(it).toInt() } ?: "unknown") else null
         if (offRoad) return map.around(lat, lon, heading, off = true, props = props)
         // On a bend the map's line is often gentler than the road: near the car, the curve it is driving.
         val mps = (speedKmh ?: 0f) / 3.6f
@@ -840,6 +847,8 @@ object RoadStats {
     @Volatile var frame = ""
     /** Whether that frame is fine enough for the far look (RoadDetector.hasFar). */
     @Volatile var hasFar = false
+    /** Why the 3D road has no map this frame (no GPS fix, no tile read and why, no road matched); null with one. */
+    @Volatile var noMap: String? = null
     private val minutes = RoadMinutes()
 
     fun trial(gpuMs: Float, cpuMs: Float) {
@@ -872,6 +881,7 @@ object RoadStats {
         .put("zoom", zoom.toDouble())
         .put("frame", frame)
         .put("farLook", hasFar)
+        .put("noMap", noMap)
         .put("at", at)
         .put("minutes", org.json.JSONArray(minutes.all().map { m ->
             org.json.JSONObject()
