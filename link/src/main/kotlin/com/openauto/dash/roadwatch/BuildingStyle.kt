@@ -101,6 +101,57 @@ object Roofs {
         return (ux to uz) to (-uz to ux)
     }
 
+    /** One step of a roof built of flat slabs (a map that draws only upright walls): its outline, x and z pairs, from and to how far above the walls' top. */
+    class Slice(val ring: FloatArray, val from: Float, val to: Float)
+
+    /**
+     * A [shape] roof on the outline [xs], [zs] as [steps] slabs, each narrower than the one under it, as [faces] would
+     * cut it: a pitched roof over the outline's span along its longest wall, a mansard's steep part drawn in towards its
+     * middle and its flat top. None for a flat roof.
+     */
+    fun slices(xs: FloatArray, zs: FloatArray, shape: String, steps: Int = 4): List<Slice> {
+        val n = xs.size
+        if (n < 3) return emptyList()
+        val (u, v) = axes(xs, zs)
+        val (ux, uz) = u
+        val (vx, vz) = v
+        var u0 = Float.MAX_VALUE; var u1 = -Float.MAX_VALUE; var v0 = Float.MAX_VALUE; var v1 = -Float.MAX_VALUE
+        for (i in 0 until n) {
+            val a = xs[i] * ux + zs[i] * uz
+            val b = xs[i] * vx + zs[i] * vz
+            u0 = min(u0, a); u1 = max(u1, a); v0 = min(v0, b); v1 = max(v1, b)
+        }
+        val half = (v1 - v0) / 2
+        val vc = (v0 + v1) / 2
+        return when (shape) {
+            BuildingStyle.GABLED, BuildingStyle.HIPPED -> {
+                val rise = min(half * PITCH, MAX_RISE_M)
+                val inset = if (shape == BuildingStyle.HIPPED) min(half, (u1 - u0) / 2) else 0f
+                (0 until steps).map { k ->
+                    val f = k.toFloat() / steps
+                    val ua = u0 + inset * f; val ub = u1 - inset * f
+                    val va = vc - half * (1 - f); val vb = vc + half * (1 - f)
+                    val ring = FloatArray(8)
+                    listOf(ua to va, ub to va, ub to vb, ua to vb).forEachIndexed { i, (a, b) ->
+                        ring[i * 2] = a * ux + b * vx; ring[i * 2 + 1] = a * uz + b * vz
+                    }
+                    Slice(ring, rise * k / steps, rise * (k + 1) / steps)
+                }
+            }
+            BuildingStyle.MANSARD -> {
+                val cx = xs.average().toFloat()
+                val cz = zs.average().toFloat()
+                val inner = (1f - MANSARD_IN_M / max(half, MANSARD_IN_M * 2)).coerceIn(0.3f, 1f)
+                (0 until steps).map { k ->
+                    val scale = 1f - (1f - inner) * (k + 1f) / steps
+                    val ring = FloatArray(n * 2) { i -> if (i % 2 == 0) cx + (xs[i / 2] - cx) * scale else cz + (zs[i / 2] - cz) * scale }
+                    Slice(ring, MANSARD_RISE_M * k / steps, MANSARD_RISE_M * (k + 1) / steps)
+                }
+            }
+            else -> emptyList()
+        }
+    }
+
     /** The faces of a [shape] roof on the outline [xs], [zs] (corners in order) whose walls stop at [top]. */
     fun faces(xs: FloatArray, zs: FloatArray, top: Float, shape: String): List<FloatArray> {
         val n = xs.size
