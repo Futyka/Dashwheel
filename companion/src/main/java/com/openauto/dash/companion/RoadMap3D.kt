@@ -21,8 +21,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.openauto.dash.roadwatch.Block
+import com.openauto.dash.roadwatch.Facades
 import com.openauto.dash.roadwatch.MapCamera
 import com.openauto.dash.roadwatch.Props
+import com.openauto.dash.roadwatch.RoadMap
 import com.openauto.dash.roadwatch.rebuilt
 import org.maplibre.android.MapLibre
 import org.maplibre.android.WellKnownTileServer
@@ -122,7 +124,7 @@ internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, mod
     val props by StreetProps.version.collectAsState()
     // Where and when the buildings were last taken, and how many: none yet, the tiles are loading, so again soon.
     val refreshedAt = remember { DoubleArray(4) { Double.NaN } }
-    LaunchedEffect(Unit) { StreetLooks.load(context) }
+    LaunchedEffect(Unit) { StreetLooks.load(context); BuildingLooks.load(context) }
     LaunchedEffect(loaded, looks, props) { refreshedAt[0] = Double.NaN }
     loaded?.let { s ->
         val now = android.os.SystemClock.elapsedRealtime().toDouble()
@@ -230,13 +232,13 @@ private fun refreshBuildings(style: Style, dark: Boolean): Int =
             // A building cut by two tiles comes twice: once is enough.
             if (!seen.add(geometry.toJson().hashCode().toString())) return@mapNotNull null
             fun num(vararg keys: String) = keys.firstNotNullOfOrNull { k -> f.getNumberProperty(k)?.toDouble() }
+            val outer = when (geometry) {
+                is Polygon -> geometry.coordinates().firstOrNull()
+                is MultiPolygon -> geometry.coordinates().firstOrNull()?.firstOrNull()
+                else -> null
+            }.orEmpty()
             // The street's look on its buildings only, as the road's painter has it ([rebuilt]): a shed keeps the map's.
             val look = StreetLooks.near(first.latitude(), first.longitude())?.takeIf { l ->
-                val outer = when (geometry) {
-                    is Polygon -> geometry.coordinates().firstOrNull()
-                    is MultiPolygon -> geometry.coordinates().firstOrNull()?.firstOrNull()
-                    else -> null
-                }.orEmpty()
                 val k = 111_320.0
                 val ring = outer.flatMap { p ->
                     listOf(((p.longitude() - first.longitude()) * k * kotlin.math.cos(Math.toRadians(first.latitude()))).toFloat(), ((p.latitude() - first.latitude()) * k).toFloat())
@@ -246,9 +248,15 @@ private fun refreshBuildings(style: Style, dark: Boolean): Int =
             val base = num("render_min_height", "min_height") ?: 0.0
             // As tall as the road's painter draws it over the map ([BuildingStyle.heightM]).
             val height = look?.let { StreetLooks.styleOf(it) }?.let { base + it.heightM } ?: num("render_height", "height") ?: DEFAULT_HEIGHT_M
-            val pattern = look?.let { "facade-" + it.facade } ?: DEFAULT_PATTERN
-            if (look != null && style.getImage(pattern) == null)
-                style.addImage(pattern, facadePattern(android.graphics.Color.parseColor(look.facade), dark))
+            // Else the wall the camera saw on it ([BuildingLooks]), known by where its outline starts: a tile may cut it elsewhere.
+            val byCamera = if (look != null) null else outer.firstNotNullOfOrNull { p ->
+                Facades.of(BuildingLooks.of(RoadMap.buildingIdAt(p.latitude(), p.longitude())))
+            }
+            val pattern = look?.let { "facade-" + it.facade } ?: byCamera?.let { "seen-" + Integer.toHexString(it.wall) } ?: DEFAULT_PATTERN
+            if (style.getImage(pattern) == null) when {
+                look != null -> style.addImage(pattern, facadePattern(android.graphics.Color.parseColor(look.facade), dark))
+                byCamera != null -> style.addImage(pattern, facadePattern(byCamera.wall, dark))
+            }
             Feature.fromGeometry(geometry).apply {
                 addNumberProperty("h", height)
                 addNumberProperty("b", base)

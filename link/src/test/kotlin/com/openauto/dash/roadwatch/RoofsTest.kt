@@ -59,6 +59,14 @@ class BuildingAtTest {
         assertEquals(48.8566, lat, 1e-5)
         assertEquals(2.3522, lon, 1e-5)
     }
+
+    @Test
+    fun theMapsCornerReadByMapLibreGivesTheSameId() {
+        // A tile corner: whole steps across the world, as a building's outline starts.
+        val id = RoadMap.buildingId(34_000_123 / RoadMap.ID_UNITS, 23_000_456 / RoadMap.ID_UNITS)
+        val (lat, lon) = RoadMap.buildingAt(id)
+        assertEquals(id, RoadMap.buildingIdAt(lat + 1e-9, lon - 1e-9))
+    }
 }
 
 /** What a street's description rebuilds, and what it leaves as the map has it (rebuilt). */

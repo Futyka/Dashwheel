@@ -494,6 +494,15 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>, val gr
             val lat = Math.toDegrees(2 * kotlin.math.atan(kotlin.math.exp((0.5 - y) * 2 * PI)) - PI / 2)
             return lat to (x - 0.5) * 360.0
         }
+
+        /**
+         * The id ([buildingId]) of a building whose outline starts at [lat], [lon] as another map reader gives it
+         * (MapLibre): the tiles' corners are whole steps, so the nearest step is that corner's.
+         */
+        fun buildingIdAt(lat: Double, lon: Double): Long {
+            fun step(v: Double) = Math.round(v * ID_UNITS) / ID_UNITS
+            return buildingId(step(worldX(lon)), step(worldY(lat)))
+        }
         /** The nearest buildings drawn and sent to the car. */
         private const val MAX_BUILDINGS = 60
     }
