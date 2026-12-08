@@ -35,17 +35,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
  * The driver's own photo behind the dashboard (Settings, Look). The picked
- * picture is copied into the app's folder, no longer than [MAX_SIDE] a side:
- * a gallery link can stop working after a restart, and a camera photo at full
- * size is tens of megabytes of memory.
+ * picture is copied into the app's folder, just big enough to fill the screen
+ * uncropped ([fitScale]): a gallery link can stop working after a restart, and
+ * a camera photo at full size is tens of megabytes of memory.
  */
 internal object Wallpaper {
     private const val FILE = "wallpaper.jpg"
-    private const val MAX_SIDE = 1920
 
     private val _image = MutableStateFlow<ImageBitmap?>(null)
     val image: StateFlow<ImageBitmap?> = _image
@@ -61,13 +61,14 @@ internal object Wallpaper {
     /** Decoded (turned upright, made small enough) and kept. Call off the main thread. */
     fun set(context: Context, uri: Uri): Result<Unit> = runCatching {
         val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-            val scale = MAX_SIDE.toFloat() / max(info.size.width, info.size.height)
+            val screen = context.resources.displayMetrics
+            val scale = fitScale(info.size.width, info.size.height, max(screen.widthPixels, screen.heightPixels), min(screen.widthPixels, screen.heightPixels))
             if (scale < 1f) decoder.setTargetSize((info.size.width * scale).roundToInt(), (info.size.height * scale).roundToInt())
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
         // Written beside, then renamed: a failed write leaves the old wallpaper whole.
         val next = File(context.filesDir, "$FILE.new")
-        next.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)) { "could not write it" } }
+        next.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)) { "could not write it" } }
         check(next.renameTo(file(context))) { "could not keep it" }
         _image.value = bitmap.asImageBitmap()
     }
@@ -90,7 +91,8 @@ internal fun wallpaperShown(skin: DashSkin) = skin != DashSkin.CANVAS && skin !=
 internal fun wallpaperBackground(): Modifier? {
     val image by Wallpaper.image.collectAsState()
     val photo = image?.takeIf { wallpaperShown(DashColors.Skin) } ?: return null
-    val veil = DashColors.BackgroundStops.first().copy(alpha = 0.55f)
+    // Light: a heavier veil left the photo dull and grey (testers, 2026-12-05); the cards keep their own backgrounds.
+    val veil = DashColors.BackgroundStops.first().copy(alpha = 0.3f)
     return remember(photo, veil) {
         Modifier.drawWithCache {
             val (srcOffset, srcSize) = coverCrop(photo.width, photo.height, size.width, size.height)
@@ -102,6 +104,13 @@ internal fun wallpaperBackground(): Modifier? {
         }
     }
 }
+
+/**
+ * How much a [w] x [h] photo is shrunk to still cover a landscape [screenW] x [screenH] screen at one photo pixel a
+ * screen pixel, whichever way the photo was taken: never more than 1, a small photo is kept as it is.
+ */
+internal fun fitScale(w: Int, h: Int, screenW: Int, screenH: Int): Float =
+    max(screenW.toFloat() / w, screenH.toFloat() / h).coerceAtMost(1f)
 
 /** The part of a [w] x [h] picture that fills a [boxW] x [boxH] box, cut equally from both sides. */
 internal fun coverCrop(w: Int, h: Int, boxW: Float, boxH: Float): Pair<IntOffset, IntSize> {
