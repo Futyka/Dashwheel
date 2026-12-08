@@ -61,6 +61,15 @@ class PropsTest {
     }
 
     @Test
+    fun aWoodIsOneForestAndACopseItsTrees() {
+        val square = listOf(1000.0, 2000.0, 1100.0, 2000.0, 1100.0, 2100.0, 1000.0, 2100.0)
+        assertNull(Props.treesOrForest(square, 10.0, 1000) { _, _ -> true })
+        // Only a corner of it near the car: a few trees.
+        assertTrue(Props.treesOrForest(square, 10.0, 1000) { e, n -> e < 1020 && n < 2020 }!!.size in 1 until Props.FOREST_TREES)
+        assertEquals(7f, Props.area(Props.FOREST, 3)!!.first)
+    }
+
+    @Test
     fun noTreeStandsOnABuilding() {
         val house = Props.Footprints(listOf(listOf(10.0, 10.0, 20.0, 10.0, 20.0, 20.0, 10.0, 20.0)))
         assertTrue(house.covers(15.0, 15.0))

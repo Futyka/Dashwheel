@@ -87,6 +87,8 @@ internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, mod
             // Only the drive moves it: the driver's fingers zoom the road over it.
             m.uiSettings.setAllGesturesEnabled(false)
             m.setMinZoomPreference(0.0)
+            // Low behind the car where this MapLibre lets its camera tilt that far.
+            LowCameraAllowed.value = org.maplibre.android.maps.LowCamera.allow(m, LOW_PITCH_DEG.toDouble())
             map = m
         }
         val observer = LifecycleEventObserver { _, event ->
@@ -147,17 +149,27 @@ internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, mod
             lon + camera.aheadM * kotlin.math.sin(rad) / (METRES_PER_DEGREE * cos(Math.toRadians(lat)))
         )
         val heightDp = mapView.height / context.resources.displayMetrics.density
-        if (heightDp > 0f) m.moveCamera(
-            CameraUpdateFactory.newCameraPosition(
-                CameraPosition.Builder().target(target).bearing(bearing).tilt(camera.pitchDeg.toDouble())
-                    .zoom(zoomFor(camera.distM, lat, heightDp))
-                    // The point looked at [MapCamera.centreY] down the screen: the middle of what is left under the padding.
-                    .padding(0.0, (mapView.height * (2 * camera.centreY - 1)).toDouble().coerceAtLeast(0.0), 0.0, 0.0).build()
+        // The point looked at [MapCamera.centreY] down the screen: the middle of what is left under the padding.
+        val top = (mapView.height * (2 * camera.centreY - 1)).toDouble().coerceAtLeast(0.0)
+        val zoom = zoomFor(camera.distM, lat, heightDp)
+        if (heightDp > 0f) {
+            if (camera.pitchDeg > MAX_JAVA_PITCH_DEG) org.maplibre.android.maps.LowCamera.jump(m, target, zoom, camera.pitchDeg.toDouble(), bearing, doubleArrayOf(0.0, top, 0.0, 0.0))
+            else m.moveCamera(
+                CameraUpdateFactory.newCameraPosition(
+                    CameraPosition.Builder().target(target).bearing(bearing).tilt(camera.pitchDeg.toDouble()).zoom(zoom).padding(0.0, top, 0.0, 0.0).build()
+                )
             )
-        )
+        }
     }
     AndroidView(factory = { mapView }, modifier = modifier)
 }
+
+/** Whether the 3D map's camera may tilt to [LOW_PITCH_DEG]: the scene then looks from low behind the car. */
+internal val LowCameraAllowed = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+/** How far the 3D map's camera tilts from straight down when it may go past MapLibre's 60°. */
+internal const val LOW_PITCH_DEG = 75f
+private const val MAX_JAVA_PITCH_DEG = 60f
 
 /**
  * The zoom at which MapLibre's camera stands [distM] metres from what it looks at, on a map [heightDp] tall:
@@ -357,9 +369,17 @@ private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean) 
             for (ring in rings) {
                 if (trees >= MAX_TREES) return@forEach
                 val world = ring.flatMap { listOf(it.longitude() * kw, it.latitude() * METRES_PER_DEGREE) }
-                Props.scatter(world, if (wood) WOOD_SPACING_M else PARK_SPACING_M, MAX_TREES - trees) { e, n ->
+                val box = doubleArrayOf(here.first - TREES_RADIUS_M, here.second - TREES_RADIUS_M, here.first + TREES_RADIUS_M, here.second + TREES_RADIUS_M)
+                val few = Props.treesOrForest(world, if (wood) WOOD_SPACING_M else PARK_SPACING_M, MAX_TREES - trees, box) { e, n ->
                     kotlin.math.hypot(e - here.first, n - here.second) < TREES_RADIUS_M && !roofs.covers(e, n)
-                }.forEach { (e, n) ->
+                }
+                // Ten trees or more: one forest over the whole outline.
+                if (few == null) {
+                    val (top, colour) = Props.area(Props.FOREST, ring.first().hashCode())!!
+                    out += polygon(world.chunked(2).flatMap { (e, n) -> listOf(east(e / kw), north(n / METRES_PER_DEGREE)) }, 0f, top, colour)
+                    trees++
+                }
+                few?.forEach { (e, n) ->
                     prop(Props.TREE, east(e / kw), north(n / METRES_PER_DEGREE), 0.0)
                     trees++
                 }

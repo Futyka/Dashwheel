@@ -40,6 +40,9 @@ object Props {
     const val SHRUBBERY = "shrubbery"
     const val HEDGE = "hedge"
     const val TREE_ROW = "tree_row"
+    /** A wood or park with [FOREST_TREES] trees or more about the car: one canopy over its outline, not tree by tree. */
+    const val FOREST = "forest"
+    const val FOREST_TREES = 10
 
     /** One extruded shape: [ring] (metres east, north, in pairs) raised from [base] to [top] metres, of [colour] (RGB); [glow], a lamp's pool of light on the ground. */
     data class Part(val ring: List<Float>, val base: Float, val top: Float, val colour: Int, val glow: Boolean = false)
@@ -100,6 +103,7 @@ object Props {
     fun area(kind: String, seed: Int): Pair<Float, Int>? = when (kind) {
         FLOWERBED -> 0.3f to BLOOMS[abs(seed) % BLOOMS.size]
         SHRUBBERY -> 1.3f to SHRUB_GREEN
+        FOREST -> 7f to GREENS[abs(seed) % GREENS.size]
         else -> null
     }
 
@@ -218,6 +222,13 @@ object Props {
             listOf(middle(road, z) + sideOf * kerb, z)
         }
     }
+
+    /**
+     * The trees [scatter] puts in a wood or park, or null where there are [FOREST_TREES] or more: drawn then as one
+     * [FOREST] over its outline, a mass of trees being thousands of shapes for the map to draw.
+     */
+    fun treesOrForest(ring: List<Double>, spacingM: Double, max: Int, box: DoubleArray? = null, keep: (Double, Double) -> Boolean): List<Pair<Double, Double>>? =
+        scatter(ring, spacingM, minOf(max, FOREST_TREES), box, keep).takeIf { it.size < FOREST_TREES }
 
     /**
      * Trees over a wood or a park whose outline is [ring] (world metres east, north in pairs): one about every
