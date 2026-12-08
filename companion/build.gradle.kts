@@ -123,7 +123,7 @@ dependencies {
     implementation("com.google.ai.edge.litert:litert-gpu-api:1.4.0")
     // Road watch's 3D map (RoadMap3D): the head unit's map library, Mapbox's tiles with the driver's token.
     // With its GeoJSON and Gson: the map's native library looks their classes up when it loads, and crashes without them.
-    implementation("org.maplibre.gl:android-sdk:11.11.0")
+    implementation("org.maplibre.gl:android-sdk:13.8.0")
     // JVM unit tests (companion/src/test): telling a call notification's buttons apart.
     testImplementation("junit:junit:4.13.2")
 }
