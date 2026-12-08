@@ -220,6 +220,7 @@ object CarPower {
             // A problem reported while no PC watched: GitHub, once the unit is on a network again.
             DebugLog.issueUntakenSoon(context)
         }
+        HiddenDisplay.carStarted()
         EmbeddedApp.carStarted(context)
         MediaResume.carStarted(context)
         WazeWake.carWoke(context)
@@ -238,6 +239,7 @@ object CarPower {
         DebugLog.note(context, "ignition off, ${speedKmhNow() ?: "?"} km/h, ${Vehicle.bus.now(K.BATTERY_VOLTS) ?: "?"} V")
         ResourceWatch.noteNow(context, "ignition off")
         DebugLog.snapshot(context, "ignition off")
+        HiddenDisplay.carStopped()
         EmbeddedApp.carStopped(context)
         MediaResume.carStopped(context)
         // What the drive counted is written now: the unit may kill the app within seconds.

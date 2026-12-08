@@ -334,9 +334,10 @@ object CarCare {
     private suspend fun watchLightsLeftOn() {
         var said = false
         combine(
-            Vehicle.bus.value(K.HEADLIGHTS), Vehicle.bus.value(K.DOORS), Vehicle.bus.value(K.ENGINE_RUNNING), Vehicle.bus.value(K.BATTERY_VOLTS)
-        ) { lights, doors, running, volts ->
-            lightsLeftOn(lights, doors, running, volts) to (doors?.let { it.frontLeft || it.frontRight } == true)
+            Vehicle.bus.value(K.HEADLIGHTS), Vehicle.bus.value(K.DOORS), Vehicle.bus.value(K.ENGINE_RUNNING),
+            Vehicle.bus.value(K.BATTERY_VOLTS), Vehicle.bus.value(K.IGNITION)
+        ) { lights, doors, running, volts, ignition ->
+            lightsLeftOn(lights, doors, running, volts, ignition) to (doors?.let { it.frontLeft || it.frontRight } == true)
         }
             .distinctUntilChanged()
             .collect { (left, frontOpen) ->
@@ -352,11 +353,16 @@ object CarCare {
 
     /**
      * Lights on, a front door open, and the engine not known to run: neither reported running nor the
-     * alternator charging (a unit without revs reports no engine state at all).
+     * alternator charging (a unit without revs reports no engine state at all). Where the unit gives
+     * neither, the ignition on stands for a running engine: a passenger getting out mid-trip (FYT, 2026-12-07).
      */
-    internal fun lightsLeftOn(lights: Boolean?, doors: McuReader.DoorState?, running: Boolean?, volts: Double? = null): Boolean =
-        lights == true && running != true && (volts ?: 0.0) < LiveWatch.CHARGE_CLEAR_V &&
-            doors != null && (doors.frontLeft || doors.frontRight)
+    internal fun lightsLeftOn(
+        lights: Boolean?, doors: McuReader.DoorState?, running: Boolean?, volts: Double? = null, ignition: Boolean? = null
+    ): Boolean {
+        val mayRun = running == true || (volts ?: 0.0) >= LiveWatch.CHARGE_CLEAR_V ||
+            (running == null && volts == null && ignition == true)
+        return lights == true && !mayRun && doors != null && (doors.frontLeft || doors.frontRight)
+    }
 
     /** How often driving time is counted without the adapter's readings. */
     private const val REST_TICK_MS = 1_000L

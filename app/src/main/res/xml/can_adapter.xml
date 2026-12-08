@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The CANable and CANable 2.0 on slcan firmware (UsbCan.kt): 16d0:117e. -->
+<!-- The CANable and CANable 2.0 on slcan firmware (UsbCan.kt): 16d0:117e; on candleLight (GsUsb.kt): 1d50:606f and the other ids gs_usb takes. -->
 <resources>
     <usb-device vendor-id="5840" product-id="4478" />
+    <usb-device vendor-id="7504" product-id="24687" />
+    <usb-device vendor-id="4617" product-id="8995" />
+    <usb-device vendor-id="7378" product-id="24687" />
+    <usb-device vendor-id="5840" product-id="4280" />
+    <usb-device vendor-id="5840" product-id="3888" />
 </resources>
