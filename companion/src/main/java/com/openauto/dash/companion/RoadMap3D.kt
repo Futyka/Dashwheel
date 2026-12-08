@@ -21,8 +21,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.openauto.dash.roadwatch.Block
+import com.openauto.dash.roadwatch.Facades
 import com.openauto.dash.roadwatch.MapCamera
 import com.openauto.dash.roadwatch.Props
+import com.openauto.dash.roadwatch.RoadMap
+import com.openauto.dash.roadwatch.Roofs
 import com.openauto.dash.roadwatch.rebuilt
 import org.maplibre.android.MapLibre
 import org.maplibre.android.WellKnownTileServer
@@ -122,7 +125,7 @@ internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, mod
     val props by StreetProps.version.collectAsState()
     // Where and when the buildings were last taken, and how many: none yet, the tiles are loading, so again soon.
     val refreshedAt = remember { DoubleArray(4) { Double.NaN } }
-    LaunchedEffect(Unit) { StreetLooks.load(context) }
+    LaunchedEffect(Unit) { StreetLooks.load(context); BuildingLooks.load(context) }
     LaunchedEffect(loaded, looks, props) { refreshedAt[0] = Double.NaN }
     loaded?.let { s ->
         val now = android.os.SystemClock.elapsedRealtime().toDouble()
@@ -197,14 +200,14 @@ private fun addBuildings(style: Style, dark: Boolean) {
                 PropertyFactory.fillExtrusionHeight(Expression.get("h")),
                 PropertyFactory.fillExtrusionBase(Expression.get("b")),
                 PropertyFactory.fillExtrusionVerticalGradient(true)
-            )
+            ).withFilter(Expression.has("pattern"))
         )
-        // A described building's roof: a thin slab of its colour on top.
+        // A described building's roof in its colour: slabs as [Roofs.slices] cuts it.
         style.addLayer(
             FillExtrusionLayer(ROOFS_LAYER, BUILDINGS_SOURCE).withProperties(
                 PropertyFactory.fillExtrusionColor(Expression.toColor(Expression.get("roof"))),
-                PropertyFactory.fillExtrusionBase(Expression.get("h")),
-                PropertyFactory.fillExtrusionHeight(Expression.sum(Expression.get("h"), Expression.literal(0.4)))
+                PropertyFactory.fillExtrusionBase(Expression.get("rb")),
+                PropertyFactory.fillExtrusionHeight(Expression.get("rt"))
             ).withFilter(Expression.has("roof"))
         )
     }
@@ -220,6 +223,7 @@ private fun refreshBuildings(style: Style, dark: Boolean): Int =
         val tiles = style.sources.firstOrNull { it is VectorSource } as? VectorSource ?: return 0
         val ours = style.getSourceAs<GeoJsonSource>(BUILDINGS_SOURCE) ?: return 0
         val seen = HashSet<String>()
+        val roofs = ArrayList<Feature>()
         val out = tiles.querySourceFeatures(arrayOf("building"), null).mapNotNull { f ->
             val geometry = f.geometry() ?: return@mapNotNull null
             val first = when (geometry) {
@@ -230,33 +234,56 @@ private fun refreshBuildings(style: Style, dark: Boolean): Int =
             // A building cut by two tiles comes twice: once is enough.
             if (!seen.add(geometry.toJson().hashCode().toString())) return@mapNotNull null
             fun num(vararg keys: String) = keys.firstNotNullOfOrNull { k -> f.getNumberProperty(k)?.toDouble() }
+            val outer = when (geometry) {
+                is Polygon -> geometry.coordinates().firstOrNull()
+                is MultiPolygon -> geometry.coordinates().firstOrNull()?.firstOrNull()
+                else -> null
+            }.orEmpty()
             // The street's look on its buildings only, as the road's painter has it ([rebuilt]): a shed keeps the map's.
-            val look = StreetLooks.near(first.latitude(), first.longitude())?.takeIf { l ->
-                val outer = when (geometry) {
-                    is Polygon -> geometry.coordinates().firstOrNull()
-                    is MultiPolygon -> geometry.coordinates().firstOrNull()?.firstOrNull()
-                    else -> null
-                }.orEmpty()
-                val k = 111_320.0
-                val ring = outer.flatMap { p ->
-                    listOf(((p.longitude() - first.longitude()) * k * kotlin.math.cos(Math.toRadians(first.latitude()))).toFloat(), ((p.latitude() - first.latitude()) * k).toFloat())
-                }
-                StreetLooks.styleOf(l)?.let { st -> rebuilt(Block(ring, 0f), st).style } != null
+            // In metres east and north of its first corner, the ring's closing corner left out.
+            val east = METRES_PER_DEGREE * cos(Math.toRadians(first.latitude()))
+            val ring = outer.dropLast(1).flatMap { p ->
+                listOf(((p.longitude() - first.longitude()) * east).toFloat(), ((p.latitude() - first.latitude()) * METRES_PER_DEGREE).toFloat())
             }
+            val styled = StreetLooks.near(first.latitude(), first.longitude())?.let { l ->
+                StreetLooks.styleOf(l)?.takeIf { st -> rebuilt(Block(ring, 0f), st).style != null }?.let { l to it }
+            }
+            val look = styled?.first
             val base = num("render_min_height", "min_height") ?: 0.0
             // As tall as the road's painter draws it over the map ([BuildingStyle.heightM]).
-            val height = look?.let { StreetLooks.styleOf(it) }?.let { base + it.heightM } ?: num("render_height", "height") ?: DEFAULT_HEIGHT_M
-            val pattern = look?.let { "facade-" + it.facade } ?: DEFAULT_PATTERN
-            if (look != null && style.getImage(pattern) == null)
-                style.addImage(pattern, facadePattern(android.graphics.Color.parseColor(look.facade), dark))
+            val height = styled?.let { base + it.second.heightM } ?: num("render_height", "height") ?: DEFAULT_HEIGHT_M
+            // Its roof as Gemini described it: slabs narrowing up to the ridge, or a thin one on a flat roof.
+            if (look != null) {
+                val xs = FloatArray(ring.size / 2) { ring[it * 2] }
+                val zs = FloatArray(ring.size / 2) { ring[it * 2 + 1] }
+                val slabs = Roofs.slices(xs, zs, styled.second.roofShape).ifEmpty { listOf(Roofs.Slice(ring.toFloatArray(), 0f, 0.4f)) }
+                for (slab in slabs) {
+                    val corners = (0 until slab.ring.size / 2).map { i ->
+                        Point.fromLngLat(first.longitude() + slab.ring[i * 2] / east, first.latitude() + slab.ring[i * 2 + 1] / METRES_PER_DEGREE)
+                    }
+                    roofs += Feature.fromGeometry(Polygon.fromLngLats(listOf(corners + corners.first()))).apply {
+                        addNumberProperty("rb", height + slab.from)
+                        addNumberProperty("rt", height + slab.to)
+                        addStringProperty("roof", look.roof)
+                    }
+                }
+            }
+            // Else the wall the camera saw on it ([BuildingLooks]), known by where its outline starts: a tile may cut it elsewhere.
+            val byCamera = if (look != null) null else outer.firstNotNullOfOrNull { p ->
+                Facades.of(BuildingLooks.of(RoadMap.buildingIdAt(p.latitude(), p.longitude())))
+            }
+            val pattern = look?.let { "facade-" + it.facade } ?: byCamera?.let { "seen-" + Integer.toHexString(it.wall) } ?: DEFAULT_PATTERN
+            if (style.getImage(pattern) == null) when {
+                look != null -> style.addImage(pattern, facadePattern(android.graphics.Color.parseColor(look.facade), dark))
+                byCamera != null -> style.addImage(pattern, facadePattern(byCamera.wall, dark))
+            }
             Feature.fromGeometry(geometry).apply {
                 addNumberProperty("h", height)
                 addNumberProperty("b", base)
                 addStringProperty("pattern", pattern)
-                look?.let { addStringProperty("roof", it.roof) }
             }
         }
-        ours.setGeoJson(FeatureCollection.fromFeatures(out))
+        ours.setGeoJson(FeatureCollection.fromFeatures(out + roofs))
         out.size
     }.getOrDefault(0)
 
