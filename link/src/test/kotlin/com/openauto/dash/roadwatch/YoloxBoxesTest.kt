@@ -40,4 +40,15 @@ class YoloxBoxesTest {
         )
         assertEquals(listOf(12, 2, 7), found.map { it.coco })
     }
+
+    @Test
+    fun unroundedAnswersReadTheSame() {
+        val found = YoloxBoxes.decode(
+            floatArrayOf(100f, 200f, 300f, 400f, 104f, 204f, 300f, 404f, 0f, 0f, 40f, 40f),
+            floatArrayOf(0.6f, 0.8f, 0.1f), intArrayOf(7, 7, 2), size = 640, minScore = 0.2f
+        )
+        assertEquals(1, found.size)
+        assertEquals(7, found[0].coco)
+        assertEquals(104f / 640, found[0].x0, 1e-4f)
+    }
 }

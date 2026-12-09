@@ -41,11 +41,48 @@ def nms(boxes, scores, iou):
     return keep
 
 
-def run(it, small, min_score):
+class Onnx:
+    """YOLOX's own ONNX export (yolox_s/m/l.onnx from its releases): BGR 0-255, raw cells to decode."""
+    def __init__(self, path):
+        import onnxruntime as ort
+        self.s = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+        g = []
+        for stride in (8, 16, 32):
+            n = SIZE // stride
+            ys, xs = np.mgrid[0:n, 0:n]
+            g.append(np.stack([xs.ravel(), ys.ravel(), np.full(n * n, stride)], 1))
+        self.grid = np.concatenate(g).astype(np.float32)
+
+    def __call__(self, small, min_score):
+        x = small[:, :, ::-1].transpose(2, 0, 1)[None].astype(np.float32)
+        o = self.s.run(None, {"images": x})[0][0]
+        xy = (o[:, :2] + self.grid[:, :2]) * self.grid[:, 2:]
+        wh = np.exp(o[:, 2:4]) * self.grid[:, 2:]
+        cls = o[:, 5:].argmax(1)
+        score = o[:, 4] * o[np.arange(len(o)), 5 + cls]
+        m = score >= min_score
+        boxes = np.concatenate([xy - wh / 2, xy + wh / 2], 1)[m] / SIZE
+        return group(boxes, score[m], cls[m])
+
+
+def group(boxes, scores, classes):
+    found = []
+    for c in np.unique(classes):
+        k = np.where(classes == c)[0]
+        for i in nms(boxes[k], scores[k], NMS_IOU):
+            found.append((*map(float, boxes[k[i]]), int(c), float(scores[k[i]])))
+    return found
+
+
+def run(it, small, min_score, unit=255.0):
     """The boxes in a SIZE x SIZE RGB picture: (x0, y0, x1, y1 as its fractions, class COCO-80, score)."""
     inp = it.get_input_details()[0]["index"]
-    out = {d["name"]: d for d in it.get_output_details()}
-    it.set_tensor(inp, small[None])
+    # By shape, not name (a converted model names them PartitionedCall:n): boxes [1,n,4], the class an integer.
+    out = {}
+    for o in it.get_output_details():
+        out["boxes" if len(o["shape"]) == 3 else "scores" if np.issubdtype(o["dtype"], np.floating) or o["quantization"][0] else "class_idx"] = o
+    d = it.get_input_details()[0]
+    it.set_tensor(inp, small[None] if d["dtype"] == np.uint8 else (small[None] / unit).astype(d["dtype"]))
     it.invoke()
 
     def deq(name):
@@ -57,13 +94,7 @@ def run(it, small, min_score):
     scores = deq("scores")
     classes = it.get_tensor(out["class_idx"]["index"])[0].astype(np.int32)
     m = scores >= min_score
-    boxes, scores, classes = boxes[m], scores[m], classes[m]
-    found = []
-    for c in np.unique(classes):
-        k = np.where(classes == c)[0]
-        for i in nms(boxes[k], scores[k], NMS_IOU):
-            found.append((*map(float, boxes[k[i]]), int(c), float(scores[k[i]])))
-    return found
+    return group(boxes[m], scores[m], classes[m])
 
 
 def main():
@@ -75,11 +106,15 @@ def main():
     ap.add_argument("--bonnet", type=float, default=0.92)
     ap.add_argument("--every", type=int, default=1)
     ap.add_argument("--min-score", type=float, default=0.2)
+    ap.add_argument("--unit", type=float, default=255.0, help="a float model's input: pixel / unit (1 for 0-255 models)")
     a = ap.parse_args()
 
-    from ai_edge_litert.interpreter import Interpreter
-    it = Interpreter(model_path=a.model, num_threads=8)
-    it.allocate_tensors()
+    if a.model.endswith(".onnx"):
+        it = Onnx(a.model)
+    else:
+        from ai_edge_litert.interpreter import Interpreter
+        it = Interpreter(model_path=a.model, num_threads=8)
+        it.allocate_tensors()
 
     w, h = probe(a.video)
     # The crops as detect.py's (RoadDetector.detect): the square on the road, and the horizon look in it.
@@ -109,7 +144,7 @@ def main():
                     small = np.full((SIZE, SIZE, 3), 114, np.uint8)
                     vy = (ys >= 0) & (ys < h); vx = (xs >= 0) & (xs < w)
                     small[np.ix_(vy, vx)] = frame[np.ix_(ys[vy], xs[vx])]
-                    for x0, y0, x1, y1, c, s in run(it, small, a.min_score):
+                    for x0, y0, x1, y1, c, s in (it(small, a.min_score) if isinstance(it, Onnx) else run(it, small, a.min_score, a.unit)):
                         if c >= len(COCO80_TO_90):
                             continue
                         if horizon_look and (x0 < EDGE or y0 < EDGE or x1 > 1 - EDGE or y1 > 1 - EDGE):

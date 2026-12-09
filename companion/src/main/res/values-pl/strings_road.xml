@@ -63,4 +63,9 @@
     <string name="road_place_done">Gotowe</string>
     <string name="road_place_later">Później</string>
     <string name="road_place_button">Ustaw</string>
+    <string name="road_npu_title">Na układzie AI tego telefonu</string>
+    <string name="road_npu_detail">Road watch już używa układu AI Snapdragon tego telefonu. Większy wykrywacz pojazdów stworzony dla niego znajduje więcej pojazdów, także odległe i częściowo zasłonięte.</string>
+    <string name="road_yolox_m">Najlepszy wykrywacz (YOLOX-M), 101 MB: znajduje odległe i częściowo zasłonięte pojazdy. Najlepiej pobrać przez Wi-Fi.</string>
+    <string name="road_npu_get">Pobierz</string>
+    <string name="road_npu_remove">Usuń</string>
 </resources>

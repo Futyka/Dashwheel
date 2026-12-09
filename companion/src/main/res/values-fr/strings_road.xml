@@ -63,4 +63,9 @@
     <string name="road_place_done">Terminé</string>
     <string name="road_place_later">Plus tard</string>
     <string name="road_place_button">Placer</string>
+    <string name="road_npu_title">Sur la puce IA de ce téléphone</string>
+    <string name="road_npu_detail">Road watch utilise déjà la puce IA Snapdragon de ce téléphone. Un détecteur de véhicules plus grand, fait pour elle, trouve plus de véhicules, y compris lointains et à moitié cachés.</string>
+    <string name="road_yolox_m">Meilleur détecteur (YOLOX-M), 101 Mo : trouve les véhicules lointains et à moitié cachés. À télécharger de préférence en Wi-Fi.</string>
+    <string name="road_npu_get">Télécharger</string>
+    <string name="road_npu_remove">Supprimer</string>
 </resources>

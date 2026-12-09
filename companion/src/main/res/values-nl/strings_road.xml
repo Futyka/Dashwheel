@@ -63,4 +63,9 @@
     <string name="road_place_done">Klaar</string>
     <string name="road_place_later">Later</string>
     <string name="road_place_button">Plaatsen</string>
+    <string name="road_npu_title">Op de AI-chip van deze telefoon</string>
+    <string name="road_npu_detail">Road watch gebruikt al de Snapdragon AI-chip van deze telefoon. Een grotere voertuigzoeker die ervoor gemaakt is vindt meer voertuigen, ook verre en half verborgen.</string>
+    <string name="road_yolox_m">Beste zoeker (YOLOX-M), 101 MB: vindt verre en half verborgen voertuigen. Liefst via wifi ophalen.</string>
+    <string name="road_npu_get">Ophalen</string>
+    <string name="road_npu_remove">Verwijderen</string>
 </resources>
