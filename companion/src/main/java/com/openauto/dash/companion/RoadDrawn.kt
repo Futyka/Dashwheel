@@ -245,7 +245,7 @@ private fun DrawScope.vehicle(eye: Eye, v: PlacedVehicle, carX: Float, warn: Roa
     val foot = eye.at(carX + v.sideM, z)
     val m = eye.perM(z)
     // Far off it comes out of the haze.
-    val fade = ((FAR_M * 0.6f - v.aheadM) / 30f).coerceIn(0f, 1f)
+    val fade = ((com.openauto.dash.roadwatch.DrawnRoad.FAR_M - v.aheadM) / 30f).coerceIn(0f, 1f)
     if (fade == 0f) return
     if (v.lead) {
         val tone = if (warn == RoadWarning.COLLISION || warn == RoadWarning.TOO_CLOSE) CompanionColors.Red else Cyan
