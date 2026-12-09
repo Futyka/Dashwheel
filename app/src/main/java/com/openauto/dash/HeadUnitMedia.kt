@@ -130,11 +130,16 @@ object HeadUnitMedia {
             PhoneTrack(it, message.artist, message.album, message.playing, message.durationMs, message.artKey, art)
         }
         main.post { tell() }
+        // Only when the phone starts: it repeats "playing" at every track or position change, and a Play
+        // sent then, as a navigation prompt ends, takes the sound away again (#191).
         // The unit's Bluetooth takes a moment to report the phone as playing.
-        if (message.playing) main.postDelayed(::soundForPhone, UNIT_HEARS_PHONE_MS)
+        if (!message.playing) main.removeCallbacks(soundForPhoneLater)
+        else if (phoneStarted(before?.playing, message.playing)) main.postDelayed(soundForPhoneLater, UNIT_HEARS_PHONE_MS)
     }
 
     private const val UNIT_HEARS_PHONE_MS = 2_000L
+    /** One Runnable, so a pause can take back the one waiting. */
+    private val soundForPhoneLater = Runnable { soundForPhone() }
     private var app: Context? = null
 
     /**
@@ -426,6 +431,9 @@ internal fun bandLabel(band: Int): String? = when (band) {
 /** Whether a step reached the tuner: another frequency or band than before it. */
 internal fun stepHeard(before: HeadUnitMedia.RadioStation?, now: HeadUnitMedia.RadioStation?): Boolean =
     before?.freq != now?.freq || before?.band != now?.band
+
+/** The phone went from paused (or unheard of) to playing; a repeated "playing" is not a start. */
+internal fun phoneStarted(wasPlaying: Boolean?, playing: Boolean): Boolean = playing && wasPlaying != true
 
 /**
  * Whether the phone's music reaches the unit's Bluetooth ([btMusicState] "1") while no
