@@ -18,4 +18,10 @@ class UnitSilentForPhoneTest {
         assertFalse(unitSilentForPhone(true, "2", "nothing"))
         assertFalse(unitSilentForPhone(true, null, "nothing"))
     }
+    @Test fun `only a start of the phone's music asks Bluetooth to play`() {
+        assertTrue(phoneStarted(null, true))
+        assertTrue(phoneStarted(false, true))
+        assertFalse(phoneStarted(true, true))
+        assertFalse(phoneStarted(false, false))
+    }
 }
