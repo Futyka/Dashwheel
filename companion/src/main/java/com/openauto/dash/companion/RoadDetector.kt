@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import android.os.SystemClock
+import com.qualcomm.qti.QnnDelegate
 import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.gpu.CompatibilityList
 import org.tensorflow.lite.gpu.GpuDelegate
@@ -41,6 +42,8 @@ object RoadModel {
         "https://storage.googleapis.com/download.tensorflow.org/models/tflite/task_library/object_detection/android/lite-model_efficientdet_lite2_detection_metadata_1.tflite"
     private const val SHA256 = "6fd32c84ab1eb0f7e7f3a7a20a20d7df1530daa8378728f7c79571096286bd52"
     const val BYTES = 7_557_887L
+    /** Names this model's compiled copy on the graphics chip: a new model gets a new one. */
+    val TOKEN: String get() = SHA256.take(16)
 
     sealed interface State {
         data object Missing : State
@@ -125,9 +128,11 @@ object RoadModel {
  * detail), so a wide or a tall frame isn't squashed; the boxes come back
  * in the whole upright frame's fractions. Not thread-safe: one frame at a time.
  */
-class RoadDetector private constructor(private val interpreter: Interpreter, private val gpu: GpuDelegate?) {
+class RoadDetector private constructor(private val interpreter: Interpreter, private val gpu: GpuDelegate?, private val npu: QnnDelegate? = null) {
     /** The model runs on the phone's graphics chip, not its processor. */
     val onGpu: Boolean get() = gpu != null
+    /** The model runs on a Snapdragon's NPU (Qualcomm's AI Engine), what of it can. */
+    val onNpu: Boolean get() = npu != null
 
     /** How long the model took on the last frames, ms (a running average). */
     @Volatile var runMs = 0f
@@ -198,6 +203,7 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
     fun close() {
         interpreter.close()
         gpu?.close()
+        npu?.close()
     }
 
     companion object {
@@ -214,19 +220,26 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
         private const val ROADSIDE_SCORE = 0.5f
         private const val MIN_SCORE = VehicleTracker.LOW
 
-        /** The detector, or null without the model (or if this phone can't run it). */
         /**
-         * The detector on the graphics chip where it can run there and [onGpu] asks for it, on four
-         * processor threads otherwise. Which is faster depends on the phone and how hot it is:
-         * Road watch times both ([RoadWatch]).
+         * The detector, or null without the model (or if this phone can't run it): on a Snapdragon's NPU where
+         * [onNpu] asks for it and the phone has one; else on the graphics chip where it can run there and [onGpu]
+         * asks for it; on four processor threads otherwise. Which is faster depends on the phone and how hot it is:
+         * Road watch times them ([RoadWatch]).
          */
-        fun open(context: Context, onGpu: Boolean = true): RoadDetector? {
+        fun open(context: Context, onGpu: Boolean = true, onNpu: Boolean = false): RoadDetector? {
             if (!RoadModel.check(context)) return null
+            if (onNpu) openNpu(context)?.let { return it }
             val gpu = if (!onGpu) null else runCatching {
                 val phone = CompatibilityList()
                 // The default is tuned for one quick answer; this model runs for the whole drive.
                 if (phone.isDelegateSupportedOnThisDevice) {
-                    GpuDelegate(phone.bestOptionsForThisDevice.setInferencePreference(GpuDelegateFactory.Options.INFERENCE_PREFERENCE_SUSTAINED_SPEED))
+                    GpuDelegate(
+                        phone.bestOptionsForThisDevice.setInferencePreference(GpuDelegateFactory.Options.INFERENCE_PREFERENCE_SUSTAINED_SPEED)
+                            // Half precision: plenty for boxes, and half the chip's work and heat.
+                            .setPrecisionLossAllowed(true)
+                            // The chip's compiled model kept between starts: a switch to the chip stalled the picture 2.6 s (S25).
+                            .setSerializationParams(context.codeCacheDir.absolutePath, "road_vehicles_" + RoadModel.TOKEN)
+                    )
                 } else null
             }.getOrNull()
             if (gpu != null) {
@@ -238,5 +251,22 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
                 RoadDetector(Interpreter(RoadModel.file(context), Interpreter.Options().setNumThreads(4)), null)
             }.onFailure { Log.w("RoadDetector", "could not open the model", it) }.getOrNull()
         }
+
+        /** On Qualcomm's NPU (HTP), its compiled model kept between starts; null on any other phone or if it won't run. */
+        private fun openNpu(context: Context): RoadDetector? = runCatching {
+            // (Not a Snapdragon, or no NPU for an 8-bit model: the libraries load all the same and say no.)
+            if (!QnnDelegate.checkCapability(QnnDelegate.Capability.HTP_RUNTIME_QUANTIZED)) return null
+            val options = QnnDelegate.Options().apply {
+                setBackendType(QnnDelegate.Options.BackendType.HTP_BACKEND)
+                setSkelLibraryDir(context.applicationInfo.nativeLibraryDir)
+                setHtpPerformanceMode(QnnDelegate.Options.HtpPerformanceMode.HTP_PERFORMANCE_SUSTAINED_HIGH_PERFORMANCE)
+                setCacheDir(context.codeCacheDir.absolutePath)
+                setModelToken("road_vehicles_" + RoadModel.TOKEN)
+            }
+            val npu = QnnDelegate(options)
+            // What the NPU can't run (the boxes' sorting at the end) stays on two processor threads.
+            runCatching { RoadDetector(Interpreter(RoadModel.file(context), Interpreter.Options().addDelegate(npu).setNumThreads(2)), null, npu) }
+                .onFailure { npu.close() }.getOrThrow()
+        }.onFailure { Log.w("RoadDetector", "the NPU can't run the model", it) }.getOrNull()
     }
 }

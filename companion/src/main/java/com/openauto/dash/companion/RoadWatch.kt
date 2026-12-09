@@ -177,7 +177,16 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     private var trial = Trial.GPU
     private var trialFrames = 0
     private var gpuMs = 0f
-    private enum class Trial { GPU, CPU, DONE }
+    /**
+     * Timed again once the phone is hot and the finder has slowed well past its time when chosen ([HOT]): the
+     * processor slows more than the graphics chip as the phone heats (41 ms cool, 124 ms hot, 2026-12-09). The time it
+     * was chosen at, when it was last timed, and while the other is timed, the one it runs against.
+     */
+    private var chosenMs = 0f
+    private var timedAt = 0L
+    private var otherMs = 0f
+    private var otherGpu = false
+    private enum class Trial { NPU, GPU, CPU, HOT, DONE }
 
     private val _view = MutableStateFlow(RoadView())
     val view: StateFlow<RoadView> = _view
@@ -360,9 +369,11 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         if (!detectorTried) {
             detectorTried = true
             detector?.close()
-            detector = RoadDetector.open(app)
-            trial = if (detector?.onGpu == true) Trial.GPU else Trial.DONE
+            detector = RoadDetector.open(app, onNpu = true)
+            trial = if (detector?.onNpu == true) Trial.NPU else if (detector?.onGpu == true) Trial.GPU else Trial.DONE
             trialFrames = 0
+            // No graphics chip to run on: nothing to time again either.
+            chosenMs = 0f
         }
         val uprightW = Upright.width(w, h, rotation)
         val uprightH = Upright.height(w, h, rotation)
@@ -412,20 +423,54 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         outlines = if (!hud) emptyList() else runCatching { (outliner ?: VehicleOutlines(app).also { outliner = it }).read(buffer, w, h, rowStride, rotation, found.orEmpty(), band) }.getOrDefault(emptyList())
         if (vehicles != null && trial != Trial.DONE && ++trialFrames >= TRIAL_FRAMES) {
             trialFrames = 0
-            if (trial == Trial.GPU) {
+            if (trial == Trial.NPU) {
+                // The NPU kept when quicker than the processor ever was (41 ms on a cool S25); else the chip and the processor timed.
+                RoadStats.npuMs = vehicles.runMs
+                if (vehicles.runMs <= NPU_KEEP_MS) trial = Trial.DONE
+                else {
+                    vehicles.close()
+                    detector = RoadDetector.open(app)
+                    trial = if (detector?.onGpu == true) Trial.GPU else Trial.DONE
+                }
+            } else if (trial == Trial.GPU) {
                 gpuMs = vehicles.runMs
                 vehicles.close()
                 detector = RoadDetector.open(app, onGpu = false)
                 trial = Trial.CPU
-            } else {
+            } else if (trial == Trial.CPU) {
                 // The processor's time against the graphics chip's: back to the chip if it was faster.
                 if (gpuMs < vehicles.runMs) {
                     vehicles.close()
                     detector = RoadDetector.open(app, onGpu = true)
                 }
                 RoadStats.trial(gpuMs, vehicles.runMs)
+                chosenMs = minOf(gpuMs, vehicles.runMs)
+                timedAt = now
+                trial = Trial.DONE
+            } else {
+                // Hot: the other one's time against the one that ran; back to that one if it is still the faster.
+                val ms = vehicles.runMs
+                if (otherMs < ms) {
+                    vehicles.close()
+                    detector = RoadDetector.open(app, onGpu = otherGpu)
+                }
+                if (otherGpu) RoadStats.trial(otherMs, ms) else RoadStats.trial(ms, otherMs)
+                chosenMs = minOf(ms, otherMs)
+                timedAt = now
                 trial = Trial.DONE
             }
+        } else if (vehicles != null && trial == Trial.DONE && chosenMs > 0f && now - timedAt >= RETIME_EVERY_MS &&
+            vehicles.runMs > chosenMs * RETIME_SLOWER &&
+            (app.getSystemService(PowerManager::class.java)?.currentThermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_MODERATE
+        ) {
+            // (Switching to the graphics chip stalls the picture a second or two: once in a while, not on every frame.)
+            otherMs = vehicles.runMs
+            otherGpu = vehicles.onGpu
+            timedAt = now
+            vehicles.close()
+            detector = RoadDetector.open(app, onGpu = !otherGpu)
+            trial = Trial.HOT
+            trialFrames = 0
         }
         val beforeSigns = SystemClock.elapsedRealtimeNanos()
         // A round red sign big enough to read: the biggest one goes to the reader. Once one is seen, every
@@ -820,6 +865,11 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val SIGN_BURST_MS = 1_500L
         /** Frames the vehicle finder is timed on each of the graphics chip and the processor. */
         const val TRIAL_FRAMES = 40
+        /** The NPU is kept when the finder takes no longer than this there. */
+        const val NPU_KEEP_MS = 30f
+        /** Timed again, the phone hot, once the finder takes this many times its time when chosen; no more often than this. */
+        const val RETIME_SLOWER = 1.5f
+        const val RETIME_EVERY_MS = 5 * 60_000L
         /** Turned this long: moved in its holder, not shaken over a bump. */
         const val HELD_AFTER_MS = 1_000L
         /** The road's mean brightness (0..255) under which it is night, and over which it is day again. */
@@ -835,6 +885,9 @@ object RoadStats {
     @Volatile private var fps = 0
     @Volatile private var runMs = 0f
     @Volatile private var gpu: Boolean? = null
+    @Volatile private var npu: Boolean? = null
+    /** The finder's time on the NPU when it was tried, ms (0: not tried). */
+    @Volatile var npuMs = 0f
     @Volatile private var at = 0L
     /** Vehicles, signs, lane and the rest, the whole frame, ms. */
     @Volatile private var took = FloatArray(4)
@@ -861,6 +914,7 @@ object RoadStats {
         this.fps = fps
         runMs = detector?.runMs ?: 0f
         gpu = detector?.onGpu
+        npu = detector?.onNpu
         this.took = took.copyOf()
         at = System.currentTimeMillis()
         minutes.add(at) { RoadMinute(at, fps, runMs, took[3], detector?.onGpu, heat()) }
@@ -870,6 +924,8 @@ object RoadStats {
         .put("fps", fps)
         .put("modelMs", runMs.toDouble())
         .put("gpu", gpu)
+        .put("npu", npu)
+        .put("trialNpuMs", npuMs.toDouble())
         .put("signKmh", RoadSigns.kmh)
         .put("signEndAgoMs", if (RoadSigns.endAt == 0L) null else SystemClock.elapsedRealtime() - RoadSigns.endAt)
         .put("vehiclesMs", took[0].toDouble())
