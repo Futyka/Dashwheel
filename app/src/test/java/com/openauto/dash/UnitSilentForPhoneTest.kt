@@ -18,20 +18,10 @@ class UnitSilentForPhoneTest {
         assertFalse(unitSilentForPhone(true, "2", "nothing"))
         assertFalse(unitSilentForPhone(true, null, "nothing"))
     }
-}
-
-class PhoneMusicStartsTest {
-    @Test fun `music started on the phone is a start`() {
-        assertTrue(phoneMusicStarts(wasPlaying = false, pausedForMs = null, playing = true))
-        assertTrue(phoneMusicStarts(wasPlaying = false, pausedForMs = 60_000, playing = true))
-    }
-    @Test fun `a new track or cover while playing is not`() {
-        assertFalse(phoneMusicStarts(wasPlaying = true, pausedForMs = null, playing = true))
-    }
-    @Test fun `a resume after an alert's short pause is not`() {
-        assertFalse(phoneMusicStarts(wasPlaying = false, pausedForMs = 1_500, playing = true))
-    }
-    @Test fun `a pause is not`() {
-        assertFalse(phoneMusicStarts(wasPlaying = true, pausedForMs = null, playing = false))
+    @Test fun `only a start of the phone's music asks Bluetooth to play`() {
+        assertTrue(phoneStarted(null, true))
+        assertTrue(phoneStarted(false, true))
+        assertFalse(phoneStarted(true, true))
+        assertFalse(phoneStarted(false, false))
     }
 }

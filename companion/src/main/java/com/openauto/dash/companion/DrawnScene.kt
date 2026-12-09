@@ -185,7 +185,12 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boo
     val place = view.place?.takeIf { map }
     // Pinching nearer brings the map's camera nearer too.
     // From behind the car, as the 3D road: low on the screen, the road running away up it.
-    val camera = place?.let { com.openauto.dash.roadwatch.MapCamera(distM = MAP_DIST_M / zoom, aheadM = MAP_AHEAD_M, centreY = MAP_CENTRE_Y) }
+    // Where the map lets its camera tilt further: low, about the drawn road's eye, 4.5 m up and 13 m behind the phone.
+    val low by LowCameraAllowed.collectAsState()
+    val camera = place?.let {
+        if (low) com.openauto.dash.roadwatch.MapCamera(LOW_PITCH_DEG, LOW_DIST_M / zoom, LOW_AHEAD_M, LOW_CENTRE_Y)
+        else com.openauto.dash.roadwatch.MapCamera(distM = MAP_DIST_M / zoom, aheadM = MAP_AHEAD_M, centreY = MAP_CENTRE_Y)
+    }
     val solid = camera == null && RoadViewChoice.style.collectAsState().value == RoadStyle.SOLID
     // Painted in depth on the processor: at a share of the screen's size, less while a frame takes too long.
     var share by remember { mutableFloatStateOf(SOLID_SHARE) }
@@ -361,6 +366,10 @@ private const val MIN_ZOOM = 0.6f
 private const val MAP_DIST_M = 20f
 private const val MAP_AHEAD_M = 2f
 private const val MAP_CENTRE_Y = 0.88f
+/** Tilted [LOW_PITCH_DEG]: the eye 4.5 m up, 16.8 m short of what it looks at, so 13.5 m behind the phone; the horizon a third down the screen. */
+private const val LOW_DIST_M = 17.4f
+private const val LOW_AHEAD_M = 3.3f
+private const val LOW_CENTRE_Y = 0.70f
 private const val MAX_ZOOM = 1.6f
 private const val HINT_MS = 6_000L
 private const val RED_WITHIN_M = 90f

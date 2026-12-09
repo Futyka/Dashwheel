@@ -6,6 +6,21 @@ import org.junit.Test
 
 /** Roofs rebuilt over an outline (BuildingStyle.kt): a 20 x 8 m oblong, walls 9 m tall. */
 class RoofsTest {
+    @Test
+    fun aGableAsSlabsNarrowsUpToItsRidgeAndAFlatRoofHasNone() {
+        val xs = floatArrayOf(0f, 20f, 20f, 0f)
+        val zs = floatArrayOf(0f, 0f, 10f, 10f)
+        val slabs = Roofs.slices(xs, zs, BuildingStyle.GABLED)
+        assertEquals(4, slabs.size)
+        fun across(s: Roofs.Slice) = s.ring.filterIndexed { i, _ -> i % 2 == 1 }.let { it.max() - it.min() }
+        fun along(s: Roofs.Slice) = s.ring.filterIndexed { i, _ -> i % 2 == 0 }.let { it.max() - it.min() }
+        assertEquals(10f, across(slabs[0]), 1e-3f)
+        assertTrue(slabs.zipWithNext().all { (a, b) -> across(b) < across(a) && b.from == a.to && along(b) == 20f })
+        assertTrue(slabs.last().to in 3f..4.5f)
+        assertTrue(Roofs.slices(xs, zs, BuildingStyle.HIPPED).last().let { along(it) < 20f })
+        assertTrue(Roofs.slices(xs, zs, BuildingStyle.FLAT).isEmpty())
+    }
+
     private val xs = floatArrayOf(0f, 20f, 20f, 0f)
     private val zs = floatArrayOf(10f, 10f, 18f, 18f)
 
@@ -34,6 +49,18 @@ class RoofsTest {
     }
 
     @Test
+    fun aSquareHipComesToAPointWithoutCrashing() {
+        // Square, the ridge shrinks to nothing: rounding once put its end before its start (a crash in 1.0.1066).
+        for (deg in 0 until 360 step 7) for (side in listOf(7.3f, 9.9f, 12.03f, 17.1f)) {
+            val a = Math.toRadians(deg.toDouble())
+            val c = kotlin.math.cos(a).toFloat() * side; val s = kotlin.math.sin(a).toFloat() * side
+            val x = floatArrayOf(3.1f, 3.1f + c, 3.1f + c - s, 3.1f - s)
+            val z = floatArrayOf(41.7f, 41.7f + s, 41.7f + s + c, 41.7f + c)
+            assertEquals(4, Roofs.faces(x, z, 9f, BuildingStyle.HIPPED).size)
+        }
+    }
+
+    @Test
     fun aMansardIsSteepSidesAndAFlatTop() {
         val faces = Roofs.faces(xs, zs, 9f, BuildingStyle.MANSARD)
         assertEquals(5, faces.size)
@@ -58,6 +85,14 @@ class BuildingAtTest {
         val (lat, lon) = RoadMap.buildingAt(id)
         assertEquals(48.8566, lat, 1e-5)
         assertEquals(2.3522, lon, 1e-5)
+    }
+
+    @Test
+    fun theMapsCornerReadByMapLibreGivesTheSameId() {
+        // A tile corner: whole steps across the world, as a building's outline starts.
+        val id = RoadMap.buildingId(34_000_123 / RoadMap.ID_UNITS, 23_000_456 / RoadMap.ID_UNITS)
+        val (lat, lon) = RoadMap.buildingAt(id)
+        assertEquals(id, RoadMap.buildingIdAt(lat + 1e-9, lon - 1e-9))
     }
 }
 

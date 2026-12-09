@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Bundle
 import android.os.SystemClock
@@ -26,11 +28,12 @@ import java.util.concurrent.ConcurrentHashMap
 
 /*
  * A USB-CAN adapter of the driver's own on slcan firmware (CANable, CANable
- * 2.0 and their clones: a virtual serial port, 16d0:117e for the CANable),
- * wired to the car's CAN-H, CAN-L and ground. It only ever listens: the
- * channel is opened listen-only ("L", or CANable's silent mode then "O"),
- * and an adapter that can do neither is not opened at all, so Dashwheel never
- * sends on the car's bus, not even an acknowledgement.
+ * 2.0 and their clones: a virtual serial port, 16d0:117e for the CANable) or
+ * on candleLight ([GsUsb]: 1d50:606f, as the DSD Tech SH-C30A ships), wired
+ * to the car's CAN-H, CAN-L and ground. It only ever listens: the channel is
+ * opened listen-only ("L", or CANable's silent mode then "O"; gs_usb's
+ * listen-only mode), and an adapter that can do neither is not opened at
+ * all, so Dashwheel never sends on the car's bus, not even an acknowledgement.
  *
  * What it hears goes to My readings: a reading "From the CAN bus" names a
  * frame's id and works its value out of the frame's bytes, and can feed a
@@ -134,6 +137,18 @@ internal object UsbCan {
         wake.trySend(Unit)
     }
 
+    /** The serial devices plugged in, and the candleLight adapters, which are not serial ports. */
+    fun attached(context: Context): List<UsbObdAdapter> {
+        val serial = UsbObd.attached(context)
+        val manager = context.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return serial
+        val gs = runCatching { manager.deviceList.values.toList() }.getOrDefault(emptyList())
+            .filter { isGsUsb(it) && serial.none { s -> s.device.deviceName == it.deviceName } }
+            .map { UsbObdAdapter(UsbObd.keyOf(it), runCatching { it.productName }.getOrNull()?.trim().orEmpty().ifEmpty { "candleLight" }, it) }
+        return serial + gs
+    }
+
+    private fun isGsUsb(device: UsbDevice) = (device.vendorId to device.productId) in GsUsb.DEVICES
+
     /** Every id heard since the adapter opened, lowest first. */
     fun heard(): List<CanSeen> = seen.values.sortedWith(compareBy({ it.frame.extended }, { it.frame.id }))
 
@@ -176,7 +191,7 @@ internal object UsbCan {
         job = scope.launch {
             while (currentCoroutineContext().isActive) {
                 val key = _device.value ?: break
-                val adapter = UsbObd.attached(app).firstOrNull { it.key == key }
+                val adapter = attached(app).firstOrNull { it.key == key }
                 when {
                     adapter == null -> _state.value = UsbCanState.UNPLUGGED
                     // Given again through the privileged shell where there is one; otherwise asked only from its page.
@@ -191,6 +206,7 @@ internal object UsbCan {
     /** Opens [adapter] listen-only and reads it until it is unplugged, fails, or another adapter or bit rate is chosen. */
     private suspend fun read(app: Context, adapter: UsbObdAdapter) {
         val manager = app.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return
+        if (isGsUsb(adapter.device)) return readGsUsb(manager, adapter)
         val port = UsbSerialProber.getDefaultProber().probeDevice(adapter.device)?.ports?.firstOrNull() ?: return
         val connection = runCatching { manager.openDevice(adapter.device) }.getOrNull()
         if (connection == null) {
@@ -248,6 +264,84 @@ internal object UsbCan {
                 port.read(buffer, READ_POLL_MS)
             }
             runCatching { port.close() }
+        }
+    }
+
+    /**
+     * As [read], for a candleLight adapter: claimed, reset, set to the bit rate
+     * and started listen-only, then each bulk packet is a frame. Reset again
+     * when it stops, so the adapter is left as it was found.
+     */
+    private suspend fun readGsUsb(manager: UsbManager, adapter: UsbObdAdapter) {
+        val device = adapter.device
+        val intf = (0 until device.interfaceCount).map { device.getInterface(it) }
+            .firstOrNull { it.interfaceClass == UsbConstants.USB_CLASS_VENDOR_SPEC }
+        val input = intf?.let { i -> (0 until i.endpointCount).map { i.getEndpoint(it) } }
+            ?.firstOrNull { it.type == UsbConstants.USB_ENDPOINT_XFER_BULK && it.direction == UsbConstants.USB_DIR_IN }
+        if (intf == null || input == null) {
+            _state.value = UsbCanState.NOT_SLCAN
+            return
+        }
+        val connection = runCatching { manager.openDevice(device) }.getOrNull()
+        if (connection == null || !connection.claimInterface(intf, true)) {
+            connection?.close()
+            _state.value = UsbCanState.BUSY
+            return
+        }
+        fun send(request: Int, data: ByteArray) =
+            connection.controlTransfer(GsUsb.OUT, request, 0, intf.id, data, data.size, WRITE_MS) == data.size
+        val bps = _bitrate.value
+        var opened = false
+        try {
+            send(GsUsb.BREQ_HOST_FORMAT, GsUsb.hostFormatBytes())
+            // A channel left started takes no new bit rate.
+            send(GsUsb.BREQ_MODE, GsUsb.modeBytes(GsUsb.MODE_RESET, 0))
+            val answer = ByteArray(GsUsb.BT_CONST_SIZE)
+            val limits = if (connection.controlTransfer(GsUsb.IN, GsUsb.BREQ_BT_CONST, 0, intf.id, answer, answer.size, WRITE_MS) == answer.size) GsUsb.limits(answer) else null
+            val timing = limits?.let { GsUsb.timing(it, bps) }
+            val result = when {
+                limits == null || timing == null -> UsbCanState.NOT_SLCAN
+                !limits.listenOnly -> UsbCanState.NO_LISTEN_ONLY
+                !send(GsUsb.BREQ_BITTIMING, GsUsb.timingBytes(timing)) -> UsbCanState.NOT_SLCAN
+                !send(GsUsb.BREQ_MODE, GsUsb.modeBytes(GsUsb.MODE_START, GsUsb.FLAG_LISTEN_ONLY)) -> UsbCanState.NO_LISTEN_ONLY
+                else -> null
+            }
+            if (result != null) {
+                Log.i(TAG, "USB ${adapter.key} (gs_usb, $limits, $timing): $result")
+                _state.value = result
+                return
+            }
+            opened = true
+            Log.i(TAG, "USB ${adapter.key} (${adapter.label}, gs_usb) listening at $bps bit/s, $timing")
+            _state.value = UsbCanState.LISTENING
+            seen.clear()
+            val packet = ByteArray(input.maxPacketSize.coerceAtLeast(64))
+            var lastFrame = 0L
+            var lastLook = 0L
+            while (currentCoroutineContext().isActive && _device.value == adapter.key && _bitrate.value == bps) {
+                val n = connection.bulkTransfer(input, packet, packet.size, READ_POLL_MS)
+                val now = SystemClock.elapsedRealtime()
+                if (n > 0) {
+                    GsUsb.frame(packet, n)?.let {
+                        lastFrame = now
+                        _state.value = UsbCanState.RECEIVING
+                        heard(it, now)
+                    }
+                } else if (now - lastLook > RETRY_MS / 10) {
+                    // A timeout and an unplug read the same: the device list tells them apart.
+                    lastLook = now
+                    if (runCatching { manager.deviceList.values.none { it.deviceName == device.deviceName } }.getOrDefault(true)) {
+                        Log.i(TAG, "USB ${adapter.key}: gone")
+                        _state.value = UsbCanState.UNPLUGGED
+                        return
+                    }
+                }
+                if (_state.value == UsbCanState.RECEIVING && now - lastFrame > QUIET_MS) _state.value = UsbCanState.LISTENING
+            }
+        } finally {
+            if (opened) runCatching { send(GsUsb.BREQ_MODE, GsUsb.modeBytes(GsUsb.MODE_RESET, 0)) }
+            runCatching { connection.releaseInterface(intf) }
+            connection.close()
         }
     }
 
