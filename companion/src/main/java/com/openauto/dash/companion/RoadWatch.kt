@@ -926,6 +926,7 @@ object RoadStats {
         .put("gpu", gpu)
         .put("npu", npu)
         .put("trialNpuMs", npuMs.toDouble())
+        .put("npuWhy", RoadDetector.npuWhy)
         .put("signKmh", RoadSigns.kmh)
         .put("signEndAgoMs", if (RoadSigns.endAt == 0L) null else SystemClock.elapsedRealtime() - RoadSigns.endAt)
         .put("vehiclesMs", took[0].toDouble())

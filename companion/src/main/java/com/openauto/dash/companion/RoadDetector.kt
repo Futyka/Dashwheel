@@ -254,8 +254,14 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
 
         /** On Qualcomm's NPU (HTP), its compiled model kept between starts; null on any other phone or if it won't run. */
         private fun openNpu(context: Context): RoadDetector? = runCatching {
+            // Where the DSP looks for its half of the NPU's code: the app's own, then where the S25 keeps the system's.
+            // Read once, on the first load: set before it.
+            android.system.Os.setenv("ADSP_LIBRARY_PATH", (listOf(context.applicationInfo.nativeLibraryDir) + DSP_DIRS).joinToString(";"), true)
             // (Not a Snapdragon, or no NPU for an 8-bit model: the libraries load all the same and say no.)
-            if (!QnnDelegate.checkCapability(QnnDelegate.Capability.HTP_RUNTIME_QUANTIZED)) return null
+            if (!QnnDelegate.checkCapability(QnnDelegate.Capability.HTP_RUNTIME_QUANTIZED)) {
+                npuWhy = "no NPU for an 8-bit model"
+                return null
+            }
             val options = QnnDelegate.Options().apply {
                 setBackendType(QnnDelegate.Options.BackendType.HTP_BACKEND)
                 setSkelLibraryDir(context.applicationInfo.nativeLibraryDir)
@@ -267,6 +273,13 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
             // What the NPU can't run (the boxes' sorting at the end) stays on two processor threads.
             runCatching { RoadDetector(Interpreter(RoadModel.file(context), Interpreter.Options().addDelegate(npu).setNumThreads(2)), null, npu) }
                 .onFailure { npu.close() }.getOrThrow()
-        }.onFailure { Log.w("RoadDetector", "the NPU can't run the model", it) }.getOrNull()
+                .also { npuWhy = null }
+        }.onFailure { Log.w("RoadDetector", "the NPU can't run the model", it); npuWhy = it.toString().take(200) }.getOrNull()
+
+        /** Why the NPU was not used, for the stats page; null when it was, or not tried. */
+        @Volatile var npuWhy: String? = null
+            private set
+
+        private val DSP_DIRS = listOf("/vendor/lib64/rfs/dsp/snap", "/vendor/dsp/cdsp", "/vendor/lib/rfs/dsp/snap", "/vendor/dsp", "/system/lib/rfsa/adsp", "/system/vendor/lib/rfsa/adsp", "/dsp")
     }
 }
