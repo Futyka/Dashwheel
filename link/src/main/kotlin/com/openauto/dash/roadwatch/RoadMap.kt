@@ -371,9 +371,15 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>, val gr
             fun metres(xs: DoubleArray, ys: DoubleArray) = xs.indices.flatMap { listOf(xs[it] * k, -ys[it] * k) }
             val roofs = Props.Footprints(buildings.filter { near(it.xs, it.ys) }.map { metres(it.xs, it.ys) })
             val box = doubleArrayOf(x0 * k - PROPS_AHEAD_M, -y0 * k - PROPS_AHEAD_M, x0 * k + PROPS_AHEAD_M, -y0 * k + PROPS_AHEAD_M)
+            // Nor on a road: a wood's outline on the map often runs over the roads through it.
+            val tarmac = close.map { r -> FloatArray(r.xs.size * 2) { i -> if (i % 2 == 0) carX(r.xs[i / 2], r.ys[i / 2]) else carZ(r.xs[i / 2], r.ys[i / 2]) } to r.halfWidthM + TREE_OFF_ROAD_M }
+            fun onRoad(x: Float, z: Float) = tarmac.any { (l, half) ->
+                (0 until l.size / 2 - 1).any { i -> distanceToSegment(l[i * 2] - x, l[i * 2 + 1] - z, l[i * 2 + 2] - x, l[i * 2 + 3] - z) < half }
+            }
             for (g in greens.filter { near(it.xs, it.ys) }) {
                 Props.scatter(metres(g.xs, g.ys), if (g.wood) WOOD_TREES_M else PARK_TREES_M, MAX_PROPS * 4, box) { e, n ->
-                    keep(carX(e / k, -n / k), carZ(e / k, -n / k)) && !roofs.covers(e, n)
+                    val x = carX(e / k, -n / k); val z = carZ(e / k, -n / k)
+                    keep(x, z) && !roofs.covers(e, n) && !onRoad(x, z)
                 }.forEach { (e, n) ->
                     val x = carX(e / k, -n / k); val z = carZ(e / k, -n / k)
                     spots += hypot(x, z) to PropSpot(Props.TREE, round(x), round(z), 0f, seedOf(e / k, n / k))
@@ -420,6 +426,8 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>, val gr
         /** About one tree this often over a wood, and over a park. */
         private const val WOOD_TREES_M = 9.0
         private const val PARK_TREES_M = 16.0
+        /** A tree over a wood stands at least this far past a road's edge. */
+        private const val TREE_OFF_ROAD_M = 2f
 
         /**
          * The road's middle as a curve along the map's points ([line], x, z pairs from the car at 0, 0): each corner

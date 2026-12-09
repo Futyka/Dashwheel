@@ -45,9 +45,11 @@ import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.light.Position
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.sources.VectorSource
+import com.openauto.dash.roadwatch.MapTile
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
+import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.MultiPolygon
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
@@ -386,6 +388,29 @@ private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean) 
             }.map { ring -> ring.flatMap { listOf(it.longitude() * kw, it.latitude() * METRES_PER_DEGREE) } }
                 .filter { r -> kotlin.math.hypot(r[0] - here.first, r[1] - here.second) < TREES_RADIUS_M + 100 }
         )
+        // Nor on a road a car drives: a wood's outline on the map often runs over the roads through it.
+        val tarmac = tiles?.querySourceFeatures(arrayOf("transportation"), null).orEmpty().flatMap { f ->
+            val half = MapTile.HALF_WIDTH_M[if (f.hasProperty("class")) f.getStringProperty("class") else null] ?: return@flatMap emptyList()
+            when (val g = f.geometry()) {
+                is LineString -> listOf(g.coordinates())
+                is MultiLineString -> g.coordinates()
+                else -> emptyList()
+            }.map { l -> l.flatMap { listOf(it.longitude() * kw, it.latitude() * METRES_PER_DEGREE) } to half + TREE_OFF_ROAD_M }
+        }
+        fun onRoad(e: Double, n: Double) = tarmac.any { (l, half) ->
+            (0 until l.size / 2 - 1).any { i -> toSegment(e, n, l[i * 2], l[i * 2 + 1], l[i * 2 + 2], l[i * 2 + 3]) < half }
+        }
+        /** Whether a road runs through [ring] near the car: sampled every few metres along it. */
+        fun crossed(ring: List<Double>) = tarmac.any { (l, _) ->
+            (0 until l.size / 2 - 1).any { i ->
+                val (e0, n0, e1, n1) = listOf(l[i * 2], l[i * 2 + 1], l[i * 2 + 2], l[i * 2 + 3])
+                val steps = maxOf(1, (kotlin.math.hypot(e1 - e0, n1 - n0) / 8.0).toInt())
+                (0..steps).any { s ->
+                    val e = e0 + (e1 - e0) * s / steps; val n = n0 + (n1 - n0) * s / steps
+                    kotlin.math.hypot(e - here.first, n - here.second) < TREES_RADIUS_M && Props.inside(ring, e, n)
+                }
+            }
+        }
         tiles?.querySourceFeatures(arrayOf("landcover", "landuse", "park"), green)?.forEach { f ->
             val wood = f.getStringProperty("class") != "park"
             val rings = when (val g = f.geometry()) {
@@ -397,9 +422,10 @@ private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean) 
                 if (trees >= MAX_TREES) return@forEach
                 val world = ring.flatMap { listOf(it.longitude() * kw, it.latitude() * METRES_PER_DEGREE) }
                 val box = doubleArrayOf(here.first - TREES_RADIUS_M, here.second - TREES_RADIUS_M, here.first + TREES_RADIUS_M, here.second + TREES_RADIUS_M)
-                val few = Props.treesOrForest(world, if (wood) WOOD_SPACING_M else PARK_SPACING_M, MAX_TREES - trees, box) { e, n ->
-                    kotlin.math.hypot(e - here.first, n - here.second) < TREES_RADIUS_M && !roofs.covers(e, n)
-                }
+                val keep = { e: Double, n: Double -> kotlin.math.hypot(e - here.first, n - here.second) < TREES_RADIUS_M && !roofs.covers(e, n) && !onRoad(e, n) }
+                val spacing = if (wood) WOOD_SPACING_M else PARK_SPACING_M
+                // A road through it: trees beside the road, as one forest's block would stand over it.
+                val few = if (crossed(world)) Props.scatter(world, spacing, MAX_TREES - trees, box, keep) else Props.treesOrForest(world, spacing, MAX_TREES - trees, box, keep)
                 // Ten trees or more: one forest over the whole outline.
                 if (few == null) {
                     val (top, colour) = Props.area(Props.FOREST, ring.first().hashCode())!!
@@ -465,6 +491,16 @@ private const val TREES_RADIUS_M = 200.0
 private const val MAX_TREES = 1_200
 private const val WOOD_SPACING_M = 9.0
 private const val PARK_SPACING_M = 16.0
+/** A tree stands at least this far past a road's edge. */
+private const val TREE_OFF_ROAD_M = 2.0
+
+/** How far ([e], [n]) is from the stretch a..b, metres. */
+private fun toSegment(e: Double, n: Double, ae: Double, an: Double, be: Double, bn: Double): Double {
+    val de = be - ae; val dn = bn - an
+    val l2 = de * de + dn * dn
+    val t = if (l2 <= 0.0) 0.0 else (((e - ae) * de + (n - an) * dn) / l2).coerceIn(0.0, 1.0)
+    return kotlin.math.hypot(ae + de * t - e, an + dn * t - n)
+}
 
 private const val BUILDINGS_SOURCE = "road-looks"
 private const val BUILDINGS_LAYER = "road-3d-buildings"

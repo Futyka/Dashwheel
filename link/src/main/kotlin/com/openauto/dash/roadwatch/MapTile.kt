@@ -214,7 +214,7 @@ object MapTile {
     private const val DEFAULT_HEIGHT_M = 6f
 
     /** What a car drives on, by OpenMapTiles' class, and half how wide each is drawn where it isn't the car's own road. */
-    private val HALF_WIDTH_M = mapOf<Any?, Float>(
+    val HALF_WIDTH_M = mapOf<Any?, Float>(
         "motorway" to 5.5f, "trunk" to 5f, "primary" to 4.5f, "secondary" to 4f, "tertiary" to 3.5f,
         "minor" to 3f, "service" to 2f, "busway" to 3f
     )

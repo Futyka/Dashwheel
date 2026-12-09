@@ -86,7 +86,7 @@ object RoadPainter {
     /** A map's road up to this half width (a primary road) is taken for two-way: drawn as wide as the map has it. */
     private const val TWO_WAY_HALF_M = 4.5f
     /** Things further than this are not drawn. */
-    private const val MAX_AHEAD = 160f
+    private const val MAX_AHEAD = DrawnRoad.FAR_M
     /** The shoulder beside the road, and how far apart its marker posts stand, metres. */
     private const val SHOULDER = 1.1f
     private const val POST_EVERY = 25f
@@ -894,6 +894,8 @@ object RoadPainter {
             // The street's lamps, benches and plants: under a map, the map draws them.
             if (ground) for (s in p.around?.props.orEmpty()) {
                 if (s.z > MAX_AHEAD) continue
+                // A tree on the car's road as drawn (wider than the map's, or bent off it by the gyroscope): left out.
+                if (onRoad && s.kind == Props.TREE && s.x - (p.around?.bendAt(s.z) ?: 0f) in (xl - SHOULDER)..(xr + SHOULDER)) continue
                 val fog = (0.04f + s.z / 300f).coerceIn(0.04f, 0.5f)
                 standing += s.z to { bent = false; prop(s, fog); bent = true }
             }
