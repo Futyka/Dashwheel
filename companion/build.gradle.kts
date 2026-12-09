@@ -129,10 +129,11 @@ dependencies {
     // The road recorder: the camera's video in segments, with the time, place and speed drawn into it.
     implementation("androidx.camera:camera-video:1.4.1")
     implementation("androidx.camera:camera-effects:1.4.1")
-    implementation("com.google.ai.edge.litert:litert:1.4.0")
+    // 1.4.2, not 1.4.0: under 1.4.0 Qualcomm's NPU delegate reads the convolutions' zero points wrong and refuses them (S25).
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
     // The detector on the phone's graphics chip where it can run there (RoadDetector).
-    implementation("com.google.ai.edge.litert:litert-gpu:1.4.0")
-    implementation("com.google.ai.edge.litert:litert-gpu-api:1.4.0")
+    implementation("com.google.ai.edge.litert:litert-gpu:1.4.2")
+    implementation("com.google.ai.edge.litert:litert-gpu-api:1.4.2")
     // The detector on a Snapdragon's NPU (Qualcomm's AI Engine, an S25's): faster and far cooler than the chip or the processor.
     implementation("com.qualcomm.qti:qnn-runtime:2.53.0")
     implementation("com.qualcomm.qti:qnn-litert-delegate:2.53.0")
