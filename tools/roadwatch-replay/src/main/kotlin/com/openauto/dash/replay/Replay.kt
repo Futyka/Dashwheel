@@ -120,14 +120,16 @@ class ReplaySession(
         grey = { x, y -> rgba.get((y * rowStride) + x * 4 + 1).toInt() and 255 }
         greyW = width
         greyH = height
-        return frame(index, timeMs, luma, detections, telemetry, lanes?.let { SeenRoad.fromModel(it.chances, it.w, it.h, it.top, it.height, luma.w, luma.h) }, beside, map) { fx, fy ->
+        return frame(index, timeMs, luma, detections, telemetry, lanes?.let { SeenRoad.fromModel(it.chances, it.w, it.h, it.top, it.height, luma.w, luma.h) }, beside, recorded = map) { fx, fy ->
             val i = (fy * height).toInt().coerceIn(0, height - 1) * rowStride + (fx * width).toInt().coerceIn(0, width - 1) * 4
             ((rgba.get(i).toInt() and 255) shl 16) or ((rgba.get(i + 1).toInt() and 255) shl 8) or (rgba.get(i + 2).toInt() and 255)
         }
     }
 
     /** [beside]: what the detector saw that is no vehicle; [map]: the map about the car, as the phone had it. */
-    fun frame(index: Int, timeMs: Long, luma: Luma, found: List<Detection>, telemetry: Telemetry, fresh: SeenRoad? = null, beside: List<Seen> = emptyList(), map: Surroundings? = null, rgb: ((Float, Float) -> Int)? = null): FrameResult {
+    fun frame(index: Int, timeMs: Long, luma: Luma, found: List<Detection>, telemetry: Telemetry, fresh: SeenRoad? = null, beside: List<Seen> = emptyList(), recorded: Surroundings? = null, rgb: ((Float, Float) -> Int)? = null): FrameResult {
+        // Recorded before the map told roundabouts: found again in its roads (the car's own among them).
+        val map = recorded?.let { m -> if (m.rings.isNotEmpty()) m else m.copy(rings = com.openauto.dash.roadwatch.RoadRings.find((m.roads.map { it.line } + listOf(m.path)).map { it.toFloatArray() to 3f })) }
         if (fresh != null) seen = fresh
         // As the phone: the vehicles followed over the frames (detect.py takes the two looks in turns, as the phone).
         val detections = tracks.update(found, timeMs)

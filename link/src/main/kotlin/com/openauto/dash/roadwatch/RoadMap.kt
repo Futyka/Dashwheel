@@ -43,6 +43,10 @@ data class PropSpot(val kind: String, val x: Float, val z: Float, val turn: Floa
 @Serializable
 data class SideRoad(val line: List<Float>, val halfWidth: Float)
 
+/** A roundabout: its ring's middle line [radius] metres round ([x], [z]) in the car's frame, the ring road [halfWidth] each side of it. */
+@Serializable
+data class RoadRing(val x: Float, val z: Float, val radius: Float, val halfWidth: Float)
+
 /** A building: its outline [ring] as x, z pairs. */
 @Serializable
 data class Block(
@@ -73,6 +77,8 @@ data class Surroundings(
     val oneWay: Boolean = false,
     /** The street's lamps, benches and plants about the car, nearest first. */
     val props: List<PropSpot> = emptyList(),
+    /** The roundabouts about the car ([RoadRings]): drawn as a ring round an island, not as a road bending. */
+    val rings: List<RoadRing> = emptyList(),
     /**
      * Where this frame stands on the Earth, on the phone only (not sent): its origin, the car's road's middle by the car
      * (latitude, longitude), and the way its z axis heads (degrees from north). NaN when not known.
@@ -87,9 +93,11 @@ data class Surroundings(
         var i = 0
         while (true) {
             val x0 = path[i]; val z0 = path[i + 1]; val x1 = path[i + 2]; val z1 = path[i + 3]
-            // Turning back on itself (a hairpin): no further than where it turns.
-            if (z1 <= z0) return x0
             val last = i + 4 >= path.size
+            // A point given twice (where two of the map's roads meet): on past it.
+            if (z1 == z0 && x1 == x0 && !last) { i += 2; continue }
+            // Turning back on itself (a hairpin, round a roundabout): no further than where it turns.
+            if (z1 <= z0) return x0
             if (ahead <= z1 || last) return x0 + (x1 - x0) * ((ahead - z0) / (z1 - z0)).coerceAtMost(if (last) 4f else 1f)
             i += 2
         }
@@ -154,7 +162,7 @@ data class Surroundings(
         val rest = path.drop(i)
         val start = if (rest.size >= 4 && rest[3] > rest[1]) rest[0] + (rest[2] - rest[0]) * ((m - rest[1]) / (rest[3] - rest[1])).coerceIn(0f, 1f) else rest.getOrElse(0) { 0f }
         val ahead = listOf(0f, 0f) + rest.drop(2).chunked(2).filter { it[1] > m }.flatMap { listOf(it[0] - start, it[1] - m) }
-        return copy(path = ahead, roads = roads.map { it.copy(line = on(it.line)) }, buildings = buildings.map { it.copy(ring = on(it.ring)) })
+        return copy(path = ahead, roads = roads.map { it.copy(line = on(it.line)) }, buildings = buildings.map { it.copy(ring = on(it.ring)) }, rings = rings.map { it.copy(z = it.z - m) })
     }
 
     companion object {
@@ -390,6 +398,8 @@ class RoadMap(val roads: List<MapRoad>, val buildings: List<MapBuilding>, val gr
 
         return Surroundings(
             if (own == null) emptyList() else curve(path).map(::round), sides, blocks, own?.halfWidthM ?: 0f, round(bestAway), own == null, own?.oneWay == true, placed,
+            RoadRings.find(close.map { r -> FloatArray(r.xs.size * 2) { i -> if (i % 2 == 0) carX(r.xs[i / 2], r.ys[i / 2]) else carZ(r.xs[i / 2], r.ys[i / 2]) } to r.halfWidthM })
+                .filter { it.z in BEHIND_M - it.radius..AHEAD_M && abs(it.x) < AHEAD_M }.map { it.copy(x = round(it.x), z = round(it.z), radius = round(it.radius)) },
             originLat = lat + oy / METRES_PER_DEG, originLon = lon + ox / (METRES_PER_DEG * cos(Math.toRadians(lat))), frameDeg = Math.toDegrees(atan2(fx.toDouble(), fy.toDouble()))
         )
     }
