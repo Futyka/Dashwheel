@@ -65,8 +65,7 @@
     <string name="road_place_later">Later</string>
     <string name="road_place_button">Place</string>
     <string name="road_npu_title">On this phone\'s AI chip</string>
-    <string name="road_npu_detail">This phone has a Snapdragon AI chip. Road watch can run a vehicle finder made for it: quicker, and it finds more vehicles. Fetch one or both; Road watch uses the best one on the phone.</string>
-    <string name="road_yolox_s">Quick finder (YOLOX-S), 9.4 MB</string>
+    <string name="road_npu_detail">Road watch already uses this phone\'s Snapdragon AI chip. A bigger vehicle finder made for it finds more vehicles, far and half-hidden ones too.</string>
     <string name="road_yolox_m">Best finder (YOLOX-M), 101 MB: finds far and half-hidden vehicles. Best fetched on Wi-Fi.</string>
     <string name="road_npu_get">Get</string>
     <string name="road_npu_remove">Remove</string>

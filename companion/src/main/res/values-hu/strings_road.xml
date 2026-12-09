@@ -64,8 +64,7 @@
     <string name="road_place_later">Később</string>
     <string name="road_place_button">Elhelyezés</string>
     <string name="road_npu_title">A telefon MI-chipjén</string>
-    <string name="road_npu_detail">Ennek a telefonnak Snapdragon MI-chipje van. A Road watch egy erre készült járműkeresőt futtathat rajta: gyorsabb, és több járművet talál. Töltsd le az egyiket vagy mindkettőt; a Road watch a legjobbat használja.</string>
-    <string name="road_yolox_s">Gyors kereső (YOLOX-S), 9,4 MB</string>
+    <string name="road_npu_detail">A Road watch már használja a telefon Snapdragon MI-chipjét. Egy erre készült nagyobb járműkereső több járművet talál, a távoli és félig takart járműveket is.</string>
     <string name="road_yolox_m">Legjobb kereső (YOLOX-M), 101 MB: a távoli és félig takart járműveket is megtalálja. Inkább Wi-Fin töltsd le.</string>
     <string name="road_npu_get">Letöltés</string>
     <string name="road_npu_remove">Törlés</string>

@@ -134,11 +134,10 @@ internal fun RoadWatchCard(connected: Boolean) {
             Text(stringResource(R.string.road_test_hint), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
             Text(stringResource(R.string.road_note), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
 
-            // A Snapdragon's AI chip: the finders made for it, each fetched only if the driver wants it.
+            // A Snapdragon's AI chip: YOLOX-S for it is in the app; the bigger YOLOX-M fetched only if the driver wants it.
             if (android.os.Build.VERSION.SDK_INT >= 31 && android.os.Build.SOC_MANUFACTURER == "QTI") {
                 Text(stringResource(R.string.road_npu_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                 Text(stringResource(R.string.road_npu_detail), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
-                NpuFinder(YoloxModel, stringResource(R.string.road_yolox_s))
                 NpuFinder(YoloxMModel, stringResource(R.string.road_yolox_m))
             }
 

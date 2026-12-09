@@ -45,14 +45,10 @@ object RoadModel : ModelDownload(
 )
 
 /**
- * YOLOX-S as Qualcomm builds it for a Snapdragon's NPU ([RoadDetector.open]), 9.4 MB, 8-bit: the whole of it runs
- * there, 2.6 ms a frame on an S25 against 30 on its graphics chip for EfficientDet, and on recorded drives it found a
- * fifth more vehicles, twice the far ones. Fetched only when the driver asks, from the app's own GitHub release
- * (Apache 2.0, its licence beside it there).
+ * YOLOX-M for the NPU (tools/roadwatch-replay/yolox_m.md), 101 MB: finds a third more vehicles than YOLOX-S
+ * ([RoadDetector.YOLOX], in the app), the far and half-hidden ones. Fetched only when the driver asks, from the app's own
+ * GitHub release (Apache 2.0, its licence beside it there).
  */
-object YoloxModel : ModelDownload("$MODELS/road_yolox.tflite", "395ad4a4fa96abfb8c58684c95ce1db42ad3f759929b55d0a2772f4f7c2d24fe", 9_394_888L, "road_yolox.tflite")
-
-/** YOLOX-M for the NPU (tools/roadwatch-replay/yolox_m.md), 101 MB: finds a third more vehicles than YOLOX-S, the far and half-hidden ones. */
 object YoloxMModel : ModelDownload("$MODELS/road_yolox_m.tflite", "56aa542dc2db8aa384c753f0f0724ffecd4b1d99eb0d96ab18b60bea331e097a", 101_430_524L, "road_yolox_m.tflite")
 
 private const val MODELS = "https://github.com/deviloufr-ai/Dashwheel/releases/download/road-models-1"
@@ -155,7 +151,7 @@ open class ModelDownload(private val url: String, private val sha256: String, va
 class RoadDetector private constructor(private val interpreter: Interpreter, private val gpu: GpuDelegate?, private val npu: QnnDelegate? = null) {
     /** The model runs on the phone's graphics chip, not its processor. */
     val onGpu: Boolean get() = gpu != null
-    /** The model runs on a Snapdragon's NPU (Qualcomm's AI Engine): YOLOX ([YoloxModel], [YoloxMModel]) rather than EfficientDet. */
+    /** The model runs on a Snapdragon's NPU (Qualcomm's AI Engine): YOLOX ([YOLOX], [YoloxMModel]) rather than EfficientDet. */
     val onNpu: Boolean get() = npu != null
 
     /** How long the model took on the last frames, ms (a running average). */
@@ -265,6 +261,13 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
     }
 
     companion object {
+        /**
+         * YOLOX-S as Qualcomm builds it for a Snapdragon's NPU (8-bit, 640 px; Apache 2.0, in the app's assets): the
+         * whole of it runs there, 2.6 ms a frame on an S25 against 30 on its graphics chip for EfficientDet, and on
+         * recorded drives it found a fifth more vehicles, twice the far ones. EfficientDet's 8-bit build won't run there.
+         */
+        const val YOLOX = "road_yolox.tflite"
+
         /** The far look's square, the frame's pixels: EfficientDet's own size; YOLOX sees it a little bigger still. */
         private const val FAR_SIDE = 448
 
@@ -316,9 +319,8 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
 
         /** On Qualcomm's NPU (HTP), its compiled model kept between starts; null on any other phone or if it won't run. */
         private fun openNpu(context: Context, big: Boolean): RoadDetector? = runCatching {
-            val download = if (big) YoloxMModel else YoloxModel
-            if (!download.check(context)) {
-                npuWhy = "${if (big) "YOLOX-M" else "YOLOX-S"} not fetched"
+            if (big && !YoloxMModel.check(context)) {
+                npuWhy = "YOLOX-M not fetched"
                 return null
             }
             // Where the DSP looks for its half of the NPU's code: the app's own, then where the S25 keeps the system's.
@@ -336,12 +338,15 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
                 // YOLOX-M's 32-bit numbers at half precision: as quick as its 8-bit build would be, without its invented boxes.
                 if (big) setHtpPrecision(QnnDelegate.Options.HtpPrecision.HTP_PRECISION_FP16)
                 setCacheDir(context.codeCacheDir.absolutePath)
-                setModelToken("road_" + download.token)
+                setModelToken(if (big) "road_" + YoloxMModel.token else "road_yolox_qaihm_0_68")
                 // Its warnings in the log: read back below when it fails.
                 setLogLevel(QnnDelegate.Options.LogLevel.LOG_LEVEL_WARN)
             }
             val npu = QnnDelegate(options)
-            runCatching { RoadDetector(Interpreter(download.file(context), Interpreter.Options().addDelegate(npu)), null, npu) }
+            // YOLOX-M (100 MB) mapped from its file; YOLOX-S read from the app.
+            val model: ByteBuffer = if (big) java.io.RandomAccessFile(YoloxMModel.file(context), "r").use { it.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, it.length()) }
+            else context.assets.open(YOLOX).use { it.readBytes() }.let { ByteBuffer.allocateDirect(it.size).order(ByteOrder.nativeOrder()).apply { put(it); rewind() } }
+            runCatching { RoadDetector(Interpreter(model, Interpreter.Options().addDelegate(npu)), null, npu) }
                 .onFailure { npu.close() }.getOrThrow()
                 .also { npuWhy = null }
         }.onFailure { Log.w("RoadDetector", "the NPU can't run the model", it); npuWhy = it.toString().take(400) + npuLog() }.getOrNull()

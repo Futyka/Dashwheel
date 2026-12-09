@@ -64,8 +64,7 @@
     <string name="road_place_later">Mais tarde</string>
     <string name="road_place_button">Posicionar</string>
     <string name="road_npu_title">No chip de IA deste telefone</string>
-    <string name="road_npu_detail">Este telefone tem um chip de IA Snapdragon. O Road watch pode usar um detetor de veículos feito para ele: mais rápido, e encontra mais veículos. Transfira um ou ambos; o Road watch usa o melhor que houver.</string>
-    <string name="road_yolox_s">Detetor rápido (YOLOX-S), 9,4 MB</string>
+    <string name="road_npu_detail">O Road watch já usa o chip de IA Snapdragon deste telefone. Um detetor de veículos maior, feito para ele, encontra mais veículos, também distantes e meio escondidos.</string>
     <string name="road_yolox_m">Melhor detetor (YOLOX-M), 101 MB: encontra veículos distantes e meio escondidos. De preferência por Wi-Fi.</string>
     <string name="road_npu_get">Transferir</string>
     <string name="road_npu_remove">Remover</string>

@@ -64,8 +64,7 @@
     <string name="road_place_later">Позже</string>
     <string name="road_place_button">Установить</string>
     <string name="road_npu_title">На ИИ-чипе этого телефона</string>
-    <string name="road_npu_detail">В этом телефоне есть ИИ-чип Snapdragon. Road watch может запускать на нём специальный поиск машин: быстрее, и он находит больше машин. Скачайте один или оба; Road watch выберет лучший из имеющихся.</string>
-    <string name="road_yolox_s">Быстрый поиск (YOLOX-S), 9,4 МБ</string>
+    <string name="road_npu_detail">Road watch уже использует ИИ-чип Snapdragon этого телефона. Более крупный поиск машин, сделанный для него, находит больше машин, в том числе дальние и наполовину скрытые.</string>
     <string name="road_yolox_m">Лучший поиск (YOLOX-M), 101 МБ: находит дальние и наполовину скрытые машины. Лучше скачивать по Wi-Fi.</string>
     <string name="road_npu_get">Скачать</string>
     <string name="road_npu_remove">Удалить</string>
