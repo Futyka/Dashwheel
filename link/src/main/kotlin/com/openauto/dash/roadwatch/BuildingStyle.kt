@@ -176,7 +176,7 @@ object Roofs {
                 val rise = min(half * PITCH, MAX_RISE_M)
                 val inset = if (shape == BuildingStyle.HIPPED) min(half, (u1 - u0) / 2) else 0f
                 val r0 = u0 + inset
-                val r1 = u1 - inset
+                val r1 = max(r0, u1 - inset) // a square hip's ridge is a point: rounding may put r1 a hair before r0
                 (0 until n).map { i ->
                     val j = (i + 1) % n
                     // Each wall's top, up to the stretch of ridge over it.

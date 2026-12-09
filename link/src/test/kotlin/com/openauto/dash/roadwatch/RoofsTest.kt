@@ -49,6 +49,18 @@ class RoofsTest {
     }
 
     @Test
+    fun aSquareHipComesToAPointWithoutCrashing() {
+        // Square, the ridge shrinks to nothing: rounding once put its end before its start (a crash in 1.0.1066).
+        for (deg in 0 until 360 step 7) for (side in listOf(7.3f, 9.9f, 12.03f, 17.1f)) {
+            val a = Math.toRadians(deg.toDouble())
+            val c = kotlin.math.cos(a).toFloat() * side; val s = kotlin.math.sin(a).toFloat() * side
+            val x = floatArrayOf(3.1f, 3.1f + c, 3.1f + c - s, 3.1f - s)
+            val z = floatArrayOf(41.7f, 41.7f + s, 41.7f + s + c, 41.7f + c)
+            assertEquals(4, Roofs.faces(x, z, 9f, BuildingStyle.HIPPED).size)
+        }
+    }
+
+    @Test
     fun aMansardIsSteepSidesAndAFlatTop() {
         val faces = Roofs.faces(xs, zs, 9f, BuildingStyle.MANSARD)
         assertEquals(5, faces.size)
