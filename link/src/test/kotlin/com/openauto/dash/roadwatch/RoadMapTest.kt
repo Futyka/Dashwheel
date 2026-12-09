@@ -91,7 +91,9 @@ class RoadMapTest {
         assertEquals(270f, l.turn, 0.5f)
         assertTrue(s.props.none { it.kind == Props.BENCH })
         val trees = s.props.filter { it.kind == Props.TREE }
-        assertTrue(trees.size in 3..12)
+        assertTrue(trees.size in 2..12)
+        // None on the side road crossing the park's far end at 60 m, nor within 2 m of its edge.
+        assertTrue(trees.none { it.z > 56f })
         assertTrue(trees.all { it.x in 4f..41f && it.z in 24f..61f })
         // None on the house (10..20 right, 30..40 on), nor within 2 m of it.
         assertTrue(trees.none { it.x in 8f..22f && it.z in 28f..42f })
