@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import android.os.SystemClock
 import com.qualcomm.qti.QnnDelegate
+import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.gpu.CompatibilityList
 import org.tensorflow.lite.gpu.GpuDelegate
@@ -138,12 +139,20 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
     /** How long the model took on the last frames, ms (a running average). */
     @Volatile var runMs = 0f
         private set
-    /** The model's square, pixels: 448 for EfficientDet-Lite2, 640 for YOLOX ([YOLOX]). */
+    /** The model's square, pixels: 448 for EfficientDet-Lite2, 640 for YOLOX ([YOLOX], [YOLOX_M]). */
     private val size = interpreter.getInputTensor(0).shape()[1]
-    /** YOLOX's outputs (boxes, scores, classes for each of its cells) by name; null for EfficientDet's. */
-    private val yolox = if (interpreter.outputTensorCount != 3) null else (0 until 3).associateBy { interpreter.getOutputTensor(it).name() }
+    /** The model takes its pixels unrounded, 0..255: YOLOX-M ([YOLOX_M]); the others a byte each. */
+    val big: Boolean = interpreter.getInputTensor(0).dataType() == DataType.FLOAT32
+    /**
+     * YOLOX's outputs (boxes, scores, classes for each of its cells), told by shape (the converted YOLOX-M names
+     * them PartitionedCall:n): boxes [1, n, 4], the class a whole number; null for EfficientDet's four.
+     */
+    private val yolox = if (interpreter.outputTensorCount != 3) null else (0 until 3).associateBy {
+        val t = interpreter.getOutputTensor(it)
+        if (t.shape().size == 3) "boxes" else if (t.dataType() == DataType.INT32 || (t.dataType() == DataType.UINT8 && t.quantizationParams().scale == 0f)) "class_idx" else "scores"
+    }
     private val yoloxOut = yolox?.let { o -> o.mapValues { ByteBuffer.allocateDirect(interpreter.getOutputTensor(it.value).numBytes()).order(ByteOrder.nativeOrder()) } }
-    private val input = ByteBuffer.allocateDirect(size * size * 3).order(ByteOrder.nativeOrder())
+    private val input = ByteBuffer.allocateDirect(interpreter.getInputTensor(0).numBytes()).order(ByteOrder.nativeOrder())
     private val boxes = Array(1) { Array(MAX) { FloatArray(4) } }
     private val classes = Array(1) { FloatArray(MAX) }
     private val scores = Array(1) { FloatArray(MAX) }
@@ -174,9 +183,15 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
             val v = top + y * side / size
             for (x in 0 until size) {
                 val i = Upright.index(left + x * side / size, v, width, height, rowStride, rotation)
-                input.put(rgba.get(i))
-                input.put(rgba.get(i + 1))
-                input.put(rgba.get(i + 2))
+                if (big) {
+                    input.putFloat((rgba.get(i).toInt() and 0xff).toFloat())
+                    input.putFloat((rgba.get(i + 1).toInt() and 0xff).toFloat())
+                    input.putFloat((rgba.get(i + 2).toInt() and 0xff).toFloat())
+                } else {
+                    input.put(rgba.get(i))
+                    input.put(rgba.get(i + 1))
+                    input.put(rgba.get(i + 2))
+                }
             }
         }
         input.rewind()
@@ -185,10 +200,15 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
             yoloxOut.values.forEach { it.rewind() }
             interpreter.runForMultipleInputsOutputs(arrayOf<Any>(input), yolox.entries.associate { it.value to yoloxOut.getValue(it.key) })
             fun bytes(name: String) = yoloxOut.getValue(name).let { b -> ByteArray(b.capacity()).also { b.rewind(); b.get(it) } }
-            val bq = interpreter.getOutputTensor(yolox.getValue("boxes")).quantizationParams()
-            val sq = interpreter.getOutputTensor(yolox.getValue("scores")).quantizationParams()
-            YoloxBoxes.decode(bytes("boxes"), bq.scale, bq.zeroPoint, bytes("scores"), sq.scale, bytes("class_idx"), size, MIN_SCORE)
-                .map { floatArrayOf(it.y0, it.x0, it.y1, it.x1, it.coco.toFloat(), it.score) }
+            fun floats(name: String) = yoloxOut.getValue(name).let { b -> b.rewind(); FloatArray(b.capacity() / 4).also { b.asFloatBuffer().get(it) } }
+            if (big) {
+                val c = yoloxOut.getValue("class_idx").let { b -> b.rewind(); IntArray(b.capacity() / 4).also { b.asIntBuffer().get(it) } }
+                YoloxBoxes.decode(floats("boxes"), floats("scores"), c, size, MIN_SCORE)
+            } else {
+                val bq = interpreter.getOutputTensor(yolox.getValue("boxes")).quantizationParams()
+                val sq = interpreter.getOutputTensor(yolox.getValue("scores")).quantizationParams()
+                YoloxBoxes.decode(bytes("boxes"), bq.scale, bq.zeroPoint, bytes("scores"), sq.scale, bytes("class_idx"), size, MIN_SCORE)
+            }.map { floatArrayOf(it.y0, it.x0, it.y1, it.x1, it.coco.toFloat(), it.score) }
         } else {
             interpreter.runForMultipleInputsOutputs(arrayOf<Any>(input), mapOf<Int, Any>(0 to boxes, 1 to classes, 2 to scores, 3 to count))
             (0 until min(MAX, count[0].toInt())).map { k -> boxes[0][k] + floatArrayOf(classes[0][k], scores[0][k]) }
@@ -238,6 +258,14 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
          * recorded drives it found a fifth more vehicles, twice the far ones. EfficientDet's 8-bit build won't run there.
          */
         const val YOLOX = "road_yolox.tflite"
+
+        /**
+         * YOLOX-M (Apache 2.0), from YOLOX's own release, its boxes read inside the model as Qualcomm's YOLOX-S
+         * ([YOLOX]), converted by tools/roadwatch-replay/yolox_m.md (yolox_m_decode.py, onnx2tf); the NPU runs it at half precision, 22 ms a frame
+         * on an S25. On recorded drives it found a third more vehicles than YOLOX-S, the half-hidden lorries and the
+         * cars far down a street YOLOX-S lost. Its 8-bit build invented boxes; its own 32-bit numbers are what loads.
+         */
+        const val YOLOX_M = "road_yolox_m.tflite"
         private const val EDGE = 0.01f
         private const val MAX = 25
         /** Down to the doubtful boxes: [VehicleTracker] keeps those only where a vehicle already is (0.4 started a vehicle outright before). */
@@ -250,9 +278,11 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
          * asks for it; on four processor threads otherwise. Which is faster depends on the phone and how hot it is:
          * Road watch times them ([RoadWatch]).
          */
-        fun open(context: Context, onGpu: Boolean = true, onNpu: Boolean = false): RoadDetector? {
+        fun open(context: Context, onGpu: Boolean = true, onNpu: Boolean = false, big: Boolean = true): RoadDetector? {
             if (!RoadModel.check(context)) return null
-            if (onNpu) openNpu(context)?.let { return it }
+            // On the NPU: YOLOX-M where [big] asks for it and it runs; else YOLOX-S.
+            if (onNpu) (if (big) openNpu(context, true) else null)?.let { return it }
+            if (onNpu) openNpu(context, false)?.let { return it }
             val gpu = if (!onGpu) null else runCatching {
                 val phone = CompatibilityList()
                 // The default is tuned for one quick answer; this model runs for the whole drive.
@@ -277,7 +307,7 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
         }
 
         /** On Qualcomm's NPU (HTP), its compiled model kept between starts; null on any other phone or if it won't run. */
-        private fun openNpu(context: Context): RoadDetector? = runCatching {
+        private fun openNpu(context: Context, big: Boolean): RoadDetector? = runCatching {
             // Where the DSP looks for its half of the NPU's code: the app's own, then where the S25 keeps the system's.
             // Read once, on the first load: set before it.
             android.system.Os.setenv("ADSP_LIBRARY_PATH", (listOf(context.applicationInfo.nativeLibraryDir) + DSP_DIRS).joinToString(";"), true)
@@ -290,14 +320,18 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
                 setBackendType(QnnDelegate.Options.BackendType.HTP_BACKEND)
                 setSkelLibraryDir(context.applicationInfo.nativeLibraryDir)
                 setHtpPerformanceMode(QnnDelegate.Options.HtpPerformanceMode.HTP_PERFORMANCE_SUSTAINED_HIGH_PERFORMANCE)
+                // YOLOX-M's 32-bit numbers at half precision: as quick as its 8-bit build would be, without its invented boxes.
+                if (big) setHtpPrecision(QnnDelegate.Options.HtpPrecision.HTP_PRECISION_FP16)
                 setCacheDir(context.codeCacheDir.absolutePath)
-                setModelToken("road_yolox_qaihm_0_68")
+                setModelToken(if (big) "road_yolox_m_1" else "road_yolox_qaihm_0_68")
                 // Its warnings in the log: read back below when it fails.
                 setLogLevel(QnnDelegate.Options.LogLevel.LOG_LEVEL_WARN)
             }
             val npu = QnnDelegate(options)
-            val model = context.assets.open(YOLOX).use { it.readBytes() }
-                .let { ByteBuffer.allocateDirect(it.size).order(ByteOrder.nativeOrder()).apply { put(it); rewind() } }
+            // Mapped, not read: YOLOX-M is 100 MB (the app keeps its models uncompressed).
+            val model = context.assets.openFd(if (big) YOLOX_M else YOLOX).use { fd ->
+                java.io.FileInputStream(fd.fileDescriptor).channel.use { it.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength) }
+            }
             runCatching { RoadDetector(Interpreter(model, Interpreter.Options().addDelegate(npu)), null, npu) }
                 .onFailure { npu.close() }.getOrThrow()
                 .also { npuWhy = null }

@@ -15,18 +15,21 @@ object YoloxBoxes {
     fun decode(
         boxes: ByteArray, boxScale: Float, boxZero: Int, scores: ByteArray, scoreScale: Float, classes: ByteArray,
         size: Int, minScore: Float
-    ): List<Found> {
-        val minQ = (minScore / scoreScale).toInt()
+    ): List<Found> = decode(
+        FloatArray(boxes.size) { ((boxes[it].toInt() and 0xff) - boxZero) * boxScale },
+        FloatArray(scores.size) { (scores[it].toInt() and 0xff) * scoreScale },
+        IntArray(classes.size) { classes[it].toInt() and 0xff }, size, minScore
+    )
+
+    /** The same from a model that gives its answers unrounded (YOLOX-M): [boxes] in pixels, [scores] 0..1, [classes] COCO's 80. */
+    fun decode(boxes: FloatArray, scores: FloatArray, classes: IntArray, size: Int, minScore: Float): List<Found> {
         val sure = ArrayList<Found>()
         for (i in scores.indices) {
-            val q = scores[i].toInt() and 0xff
-            if (q < minQ) continue
-            val score = q * scoreScale
+            val score = scores[i]
             if (score < minScore) continue
-            val coco = coco(classes[i].toInt() and 0xff)
+            val coco = coco(classes[i])
             if (coco < 0) continue
-            fun at(k: Int) = ((boxes[i * 4 + k].toInt() and 0xff) - boxZero) * boxScale / size
-            sure += Found(at(0), at(1), at(2), at(3), coco, score)
+            sure += Found(boxes[i * 4] / size, boxes[i * 4 + 1] / size, boxes[i * 4 + 2] / size, boxes[i * 4 + 3] / size, coco, score)
         }
         sure.sortByDescending { it.score }
         val kept = ArrayList<Found>()

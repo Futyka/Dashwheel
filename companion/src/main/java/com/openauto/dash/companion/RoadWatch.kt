@@ -427,7 +427,12 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
                 // The NPU kept when quicker than the processor ever was (41 ms on a cool S25); else the chip and the processor timed.
                 RoadStats.npuMs = vehicles.runMs
                 if (vehicles.runMs <= NPU_KEEP_MS) trial = Trial.DONE
-                else {
+                else if (vehicles.big) {
+                    // YOLOX-M too slow on this phone: YOLOX-S on the NPU, timed the same way.
+                    vehicles.close()
+                    detector = RoadDetector.open(app, onNpu = true, big = false)
+                    trial = if (detector?.onNpu == true) Trial.NPU else if (detector?.onGpu == true) Trial.GPU else Trial.DONE
+                } else {
                     vehicles.close()
                     detector = RoadDetector.open(app)
                     trial = if (detector?.onGpu == true) Trial.GPU else Trial.DONE
