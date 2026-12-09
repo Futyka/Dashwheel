@@ -16,6 +16,7 @@ class RoadComposer {
     val things = ThingTracker()
     val laneLearner = LaneLearner()
     private val steady = SteadyVehicles()
+    private val laneHold = LaneHold()
 
     /** The map last drawn and when, and how the camera's lane has been leaning. */
     private var mapHeld: Surroundings? = null
@@ -148,6 +149,7 @@ class RoadComposer {
     fun reset() {
         things.reset()
         steady.reset()
+        laneHold.reset()
         oncoming.reset()
         growth.reset()
         laneLearner.reset()
@@ -392,7 +394,7 @@ class RoadComposer {
         val left = laneLearner.lanes(-1).let { if (two) 1 else it }
         val right = laneLearner.lanes(1).let { if (two) 0 else it }
         return drawn.copy(
-            things = drawn.things.map { inLane(it, left, right, two, oneWay, comes, ownMps, offRoad) },
+            things = laneHold.update(drawn.things.map { inLane(it, left, right, two, oneWay, comes, ownMps, offRoad) }, now) { oncoming.stands(it, ownMps) },
             lanesLeft = left, lanesRight = right, lanesLearned = true, leftSolid = read && solidL > SOLID, rightSolid = read && solidR > SOLID
         )
     }
