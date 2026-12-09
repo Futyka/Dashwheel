@@ -982,11 +982,11 @@ internal object EmbeddedApp {
     }
 
     /** Whether the on-screen keyboard shows (for an app inside a tile, typing a search). */
-    private fun keyboardUp(context: Context): Boolean = Edition.full && runCatching {
-        // @hide, public on Android 10 and 11.
+    private fun keyboardUp(context: Context): Boolean = SplitAccessibilityService.keyboardShows() ?: (Edition.full && runCatching {
+        // @hide, public on Android 10 and 11; it misses the keyboard of a tile's app on newer ones, so only without the service.
         val imm = context.getSystemService(InputMethodManager::class.java)
         (HiddenApi.invoke(InputMethodManager::class.java, imm, "getInputMethodWindowVisibleHeight") as Int) > 0
-    }.getOrDefault(false)
+    }.getOrDefault(false))
 
     /**
      * A key seen by the accessibility service before anyone else, while a
