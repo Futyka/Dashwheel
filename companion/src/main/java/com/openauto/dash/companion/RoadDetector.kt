@@ -268,13 +268,25 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
                 setHtpPerformanceMode(QnnDelegate.Options.HtpPerformanceMode.HTP_PERFORMANCE_SUSTAINED_HIGH_PERFORMANCE)
                 setCacheDir(context.codeCacheDir.absolutePath)
                 setModelToken("road_vehicles_" + RoadModel.TOKEN)
+                // Its warnings in the log: read back below when it fails.
+                setLogLevel(QnnDelegate.Options.LogLevel.LOG_LEVEL_WARN)
             }
             val npu = QnnDelegate(options)
             // What the NPU can't run (the boxes' sorting at the end) stays on two processor threads.
             runCatching { RoadDetector(Interpreter(RoadModel.file(context), Interpreter.Options().addDelegate(npu).setNumThreads(2)), null, npu) }
                 .onFailure { npu.close() }.getOrThrow()
                 .also { npuWhy = null }
-        }.onFailure { Log.w("RoadDetector", "the NPU can't run the model", it); npuWhy = it.toString().take(200) }.getOrNull()
+        }.onFailure { Log.w("RoadDetector", "the NPU can't run the model", it); npuWhy = it.toString().take(400) + npuLog() }.getOrNull()
+
+        /** The NPU's own lines (Qualcomm's library, the DSP's link) from this app's log, the last few: the reason it gives no exception for. */
+        private fun npuLog(): String = runCatching {
+            val p = ProcessBuilder("logcat", "-d", "-t", "400", "--pid", android.os.Process.myPid().toString()).redirectErrorStream(true).start()
+            val lines = p.inputStream.bufferedReader().readLines().filter { NPU_LOG.containsMatchIn(it) }
+            p.destroy()
+            if (lines.isEmpty()) "" else "\n" + lines.takeLast(25).joinToString("\n") { it.take(240) }
+        }.getOrDefault("")
+
+        private val NPU_LOG = Regex("qnn|htp|rpc|dsp|skel", RegexOption.IGNORE_CASE)
 
         /** Why the NPU was not used, for the stats page; null when it was, or not tried. */
         @Volatile var npuWhy: String? = null
