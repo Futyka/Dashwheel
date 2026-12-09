@@ -1,5 +1,6 @@
 package com.openauto.dash.roadwatch
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -142,6 +143,12 @@ object RoadPainter {
     private const val SHOP_M = 3.8f
     private const val OWN_TAIL = 0xFFFF8A70.toInt()
     private const val STOP_RED = 0xFFD42A20.toInt()
+    /** A roundabout's island: the ground greened a little; drawn round in this many pieces, its kerb this wide (m). */
+    private const val GRASS = 0xFF6E9A5A.toInt()
+    private const val RING_STEPS = 48
+    private const val KERB_W = 0.4f
+    /** Within this of a ring's road (m), the car is on the roundabout. */
+    private const val ON_RING_M = 3f
     private val LAMPS = intArrayOf(0xFFFF463C.toInt(), 0xFFFFBE28.toInt(), 0xFF3CE182.toInt())
 
     /** A vehicle as two boxes: the body, and a cabin (or a rider) from [cabFrom] to [cabTo] metres along it, up to [cabTop]. */
@@ -236,6 +243,17 @@ object RoadPainter {
 
         /** The middle of the car's road ahead from the map, as x, z pairs from the car; without it the road is straight. */
         private val path = p.around?.path?.takeIf { it.size >= 4 }
+        /**
+         * Where the car's road ends, a scene z: at a roundabout's island ahead (the ring is drawn on from there), or on a
+         * ring where it turns back round the island; far off otherwise. Drawn on straight, it ran through the island.
+         */
+        private val roadEnd: Float = p.around?.rings.orEmpty().fold(FAR) { end, r ->
+            val m = if (hypot(r.x, r.z) <= r.radius + r.halfWidth + ON_RING_M) r.z + r.radius
+            else if (r.z > 0f && abs(r.x - (p.around?.bendAt(r.z) ?: 0f)) < r.radius) r.z - r.radius + r.halfWidth
+            else return@fold end
+            minOf(end, m.coerceAtLeast(1f) + ZC + CAR)
+        }
+
         /** Off while the map's own roads and buildings are drawn: they are where they stand, not along the car's lane. */
         private var bent = true
 
@@ -340,6 +358,29 @@ object RoadPainter {
                 val ex = (bx - ax) / len * road.halfWidth
                 val ez = (bz - az) / len * road.halfWidth
                 poly(c.road, ax + px - ex, 0f, az + pz - ez, ax - px - ex, 0f, az - pz - ez, bx - px + ex, 0f, bz - pz + ez, bx + px + ex, 0f, bz + pz + ez)
+            }
+        }
+
+        /** A roundabout: its ring road, and the island in its middle edged by a kerb. */
+        private fun roundabout(r: RoadRing) {
+            val cz = r.z + ZC + CAR
+            val inner = (r.radius - r.halfWidth).coerceAtLeast(1.5f)
+            val outer = r.radius + r.halfWidth
+            fun at(rad: Float, k: Int): Pair<Float, Float> {
+                val a = 2 * PI.toFloat() * k / RING_STEPS
+                return r.x + rad * cos(a) to cz + rad * sin(a)
+            }
+            val island = mix(c.ground, GRASS, 0.35f)
+            for (k in 0 until RING_STEPS) {
+                val (ax, az) = at(outer, k); val (bx, bz) = at(outer, k + 1)
+                val (cx, cz2) = at(inner, k + 1); val (dx, dz) = at(inner, k)
+                poly(c.road, ax, 0f, az, bx, 0f, bz, cx, 0f, cz2, dx, 0f, dz)
+            }
+            for (k in 0 until RING_STEPS) {
+                val (ax, az) = at(inner, k); val (bx, bz) = at(inner, k + 1)
+                val (kx, kz) = at(inner - KERB_W, k + 1); val (lx, lz) = at(inner - KERB_W, k)
+                poly(alpha(c.line, 0.7f), ax, 0f, az, bx, 0f, bz, kx, 0f, kz, lx, 0f, lz)
+                poly(island, lx, 0f, lz, kx, 0f, kz, r.x, 0f, cz)
             }
         }
 
@@ -814,6 +855,7 @@ object RoadPainter {
                 // The map's roads under the car's own, so a junction reads as one.
                 bent = false
                 p.around?.roads?.forEach(::sideRoad)
+                p.around?.rings?.forEach(::roundabout)
                 bent = true
             }
             // Off the road (a car park, a yard) there is no road under the car: open ground, and what stands on it.
@@ -831,10 +873,10 @@ object RoadPainter {
             val xr = maxOf(LANE * (right + 0.5f), parked.filter { it.x > 0 }.maxOfOrNull { it.x + PARKED_HALF_M } ?: 0f)
             if (onRoad && ground) {
                 // A shoulder either side, between the road's tone and the ground's.
-                strip((xl + xr) / 2, (xr - xl) / 2 + SHOULDER, near, FAR, mix(c.road, c.ground, 0.55f))
-                strip((xl + xr) / 2, (xr - xl) / 2, near, FAR, c.road)
-                strip(xl, 0.1f, near, FAR, alpha(c.line, 0.6f))
-                strip(xr, 0.1f, near, FAR, alpha(c.line, 0.6f))
+                strip((xl + xr) / 2, (xr - xl) / 2 + SHOULDER, near, roadEnd, mix(c.road, c.ground, 0.55f))
+                strip((xl + xr) / 2, (xr - xl) / 2, near, roadEnd, c.road)
+                strip(xl, 0.1f, near, roadEnd, alpha(c.line, 0.6f))
+                strip(xr, 0.1f, near, roadEnd, alpha(c.line, 0.6f))
             }
             val phase = p.travelledM % DASH_EVERY
             if (ground) for (i in (1 - left)..right) {
@@ -842,20 +884,20 @@ object RoadPainter {
                 val mine = i == 0 || i == 1
                 val warned = (i == 0 && p.warning == RoadWarning.LANE_LEFT) || (i == 1 && p.warning == RoadWarning.LANE_RIGHT)
                 if (warned) {
-                    strip(x, 0.3f, near, 140f, alpha(c.warn, 0.3f))
-                    strip(x, 0.11f, near, FAR, c.warn)
+                    strip(x, 0.3f, near, minOf(140f, roadEnd), alpha(c.warn, 0.3f))
+                    strip(x, 0.11f, near, roadEnd, c.warn)
                     continue
                 }
                 // The car's own lines faint while the camera doesn't see them; the others are guessed from the vehicles there.
                 val a = if (!mine) 0.6f else if (if (i == 0) p.leftSeen else p.rightSeen) 0.95f else 0.25f
                 // A line read as solid is drawn solid.
                 if ((i == 0 && p.leftSolid) || (i == 1 && p.rightSolid)) {
-                    strip(x, 0.09f, near, 190f, alpha(c.line, a))
+                    strip(x, 0.09f, near, minOf(190f, roadEnd), alpha(c.line, a))
                     continue
                 }
                 var z = near - phase
-                while (z < 190f) {
-                    if (z + DASH > near) strip(x, 0.09f, maxOf(z, near), z + DASH, alpha(c.line, a))
+                while (z < minOf(190f, roadEnd)) {
+                    if (z + DASH > near) strip(x, 0.09f, maxOf(z, near), minOf(z + DASH, roadEnd), alpha(c.line, a))
                     z += DASH_EVERY
                 }
             }
@@ -863,7 +905,7 @@ object RoadPainter {
             val lead = things.firstOrNull { it.lead }
             // The car's way, lit up to the vehicle ahead.
             val from = if (back > 0f) near else ZC + CAR + 0.8f
-            val to = if (!onRoad) from else lead?.let { ahead(it.z) - 0.6f } ?: (ZC + CAR + 95f)
+            val to = minOf(roadEnd, if (!onRoad) from else lead?.let { ahead(it.z) - 0.6f } ?: (ZC + CAR + 95f))
             // Strong at the car, fading up the road.
             // (As wide as the car, and gone to nothing far up the road, as other cars' driving views draw the way ahead.)
             var a = from
