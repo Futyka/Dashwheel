@@ -63,4 +63,10 @@
     <string name="road_place_done">Atlikta</string>
     <string name="road_place_later">Vėliau</string>
     <string name="road_place_button">Pastatyti</string>
+    <string name="road_npu_title">Šio telefono DI luste</string>
+    <string name="road_npu_detail">Šis telefonas turi Snapdragon DI lustą. Road watch gali naudoti jam sukurtą transporto priemonių ieškiklį: greitesnį, randantį daugiau transporto priemonių. Atsisiųskite vieną arba abu; Road watch naudos geriausią.</string>
+    <string name="road_yolox_s">Greitas ieškiklis (YOLOX-S), 9,4 MB</string>
+    <string name="road_yolox_m">Geriausias ieškiklis (YOLOX-M), 101 MB: randa tolimas ir pusiau paslėptas transporto priemones. Geriau siųsti per Wi-Fi.</string>
+    <string name="road_npu_get">Atsisiųsti</string>
+    <string name="road_npu_remove">Pašalinti</string>
 </resources>

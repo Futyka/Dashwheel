@@ -907,15 +907,15 @@ private fun RoadControls(
             val r = rec
             val recState = r?.state?.collectAsState()?.value
             when (val m = model) {
-                RoadModel.State.Ready -> Unit
-                is RoadModel.State.Getting -> Text(
+                ModelDownload.State.Ready -> Unit
+                is ModelDownload.State.Getting -> Text(
                     stringResource(R.string.road_model_getting, (m.done * 100).roundToInt()), color = Color.White,
                     style = MaterialTheme.typography.bodySmall
                 )
                 else -> FilledTonalButton(onClick = { scope.launch { if (RoadModel.get(context)) onModel() } }) {
                     Icon(Icons.Filled.DirectionsCar, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(if (m == RoadModel.State.Failed) R.string.road_model_retry else R.string.road_model_get))
+                    Text(stringResource(if (m == ModelDownload.State.Failed) R.string.road_model_retry else R.string.road_model_get))
                 }
             }
             if (r != null && recState == RoadRecorder.State.RECORDING) {

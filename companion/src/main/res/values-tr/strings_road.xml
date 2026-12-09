@@ -63,4 +63,10 @@
     <string name="road_place_done">Tamam</string>
     <string name="road_place_later">Sonra</string>
     <string name="road_place_button">Yerleştir</string>
+    <string name="road_npu_title">Bu telefonun yapay zekâ çipinde</string>
+    <string name="road_npu_detail">Bu telefonda Snapdragon yapay zekâ çipi var. Road watch onun için yapılmış bir araç bulucu kullanabilir: daha hızlı ve daha çok araç bulur. Birini ya da ikisini indirin; Road watch eldeki en iyisini kullanır.</string>
+    <string name="road_yolox_s">Hızlı bulucu (YOLOX-S), 9,4 MB</string>
+    <string name="road_yolox_m">En iyi bulucu (YOLOX-M), 101 MB: uzak ve yarı gizli araçları bulur. Wi-Fi ile indirmek daha iyi.</string>
+    <string name="road_npu_get">İndir</string>
+    <string name="road_npu_remove">Kaldır</string>
 </resources>

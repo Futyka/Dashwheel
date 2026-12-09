@@ -56,7 +56,7 @@ internal fun RoadWatchStartCard() {
     val context = LocalContext.current
     val model by RoadModel.state.collectAsState()
     LaunchedEffect(Unit) { RoadModel.check(context) }
-    val ready = model == RoadModel.State.Ready
+    val ready = model == ModelDownload.State.Ready
     Panel {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CardHeading(Icons.Filled.Traffic, stringResource(R.string.road_title), stringResource(R.string.road_home_detail), CompanionColors.Teal)
@@ -109,10 +109,10 @@ internal fun RoadWatchCard(connected: Boolean) {
             )
             ExperimentalMark()
             when (val m = model) {
-                RoadModel.State.Ready -> Unit
-                is RoadModel.State.Getting -> LinearProgressIndicator(progress = { m.done }, modifier = Modifier.fillMaxWidth())
-                RoadModel.State.Failed -> Text(stringResource(R.string.road_model_failed), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Amber)
-                RoadModel.State.Missing -> Text(stringResource(R.string.road_model_none), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
+                ModelDownload.State.Ready -> Unit
+                is ModelDownload.State.Getting -> LinearProgressIndicator(progress = { m.done }, modifier = Modifier.fillMaxWidth())
+                ModelDownload.State.Failed -> Text(stringResource(R.string.road_model_failed), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Amber)
+                ModelDownload.State.Missing -> Text(stringResource(R.string.road_model_none), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { RoadWatchActivity.open(context) }) {
@@ -120,9 +120,9 @@ internal fun RoadWatchCard(connected: Boolean) {
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.road_start))
                 }
-                if (model == RoadModel.State.Missing || model == RoadModel.State.Failed) {
+                if (model == ModelDownload.State.Missing || model == ModelDownload.State.Failed) {
                     OutlinedButton(onClick = { scope.launch { RoadModel.get(context) } }) {
-                        Text(stringResource(if (model == RoadModel.State.Failed) R.string.road_model_retry else R.string.road_model_get))
+                        Text(stringResource(if (model == ModelDownload.State.Failed) R.string.road_model_retry else R.string.road_model_get))
                     }
                 }
             }
@@ -133,6 +133,14 @@ internal fun RoadWatchCard(connected: Boolean) {
             }
             Text(stringResource(R.string.road_test_hint), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
             Text(stringResource(R.string.road_note), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
+
+            // A Snapdragon's AI chip: the finders made for it, each fetched only if the driver wants it.
+            if (android.os.Build.VERSION.SDK_INT >= 31 && android.os.Build.SOC_MANUFACTURER == "QTI") {
+                Text(stringResource(R.string.road_npu_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                Text(stringResource(R.string.road_npu_detail), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Muted)
+                NpuFinder(YoloxModel, stringResource(R.string.road_yolox_s))
+                NpuFinder(YoloxMModel, stringResource(R.string.road_yolox_m))
+            }
 
             // The road recorder: its switch, and what the driver should know before turning it on.
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -291,4 +299,29 @@ private fun play(context: android.content.Context, video: File) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     runCatching { context.startActivity(view) }
+}
+
+/** One of the NPU's finders: fetch it, watch it come, or take it off the phone. Road watch uses the best one there. */
+@Composable
+private fun NpuFinder(model: ModelDownload, label: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val state by model.state.collectAsState()
+    LaunchedEffect(model) { model.check(context) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            when (val m = state) {
+                is ModelDownload.State.Getting -> LinearProgressIndicator(progress = { m.done }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                ModelDownload.State.Failed -> Text(stringResource(R.string.road_model_failed), style = MaterialTheme.typography.bodySmall, color = CompanionColors.Amber)
+                else -> Unit
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        when (state) {
+            ModelDownload.State.Ready -> TextButton(onClick = { model.delete(context) }) { Text(stringResource(R.string.road_npu_remove)) }
+            is ModelDownload.State.Getting -> Unit
+            else -> OutlinedButton(onClick = { scope.launch { model.get(context) } }) { Text(stringResource(R.string.road_npu_get)) }
+        }
+    }
 }

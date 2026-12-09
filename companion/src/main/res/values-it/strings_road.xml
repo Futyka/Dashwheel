@@ -63,4 +63,10 @@
     <string name="road_place_done">Fatto</string>
     <string name="road_place_later">Più tardi</string>
     <string name="road_place_button">Posiziona</string>
+    <string name="road_npu_title">Sul chip IA di questo telefono</string>
+    <string name="road_npu_detail">Questo telefono ha un chip IA Snapdragon. Road watch può usare un rilevatore di veicoli fatto per esso: più veloce, e trova più veicoli. Scaricane uno o entrambi; Road watch usa il migliore presente.</string>
+    <string name="road_yolox_s">Rilevatore rapido (YOLOX-S), 9,4 MB</string>
+    <string name="road_yolox_m">Rilevatore migliore (YOLOX-M), 101 MB: trova veicoli lontani e semi-nascosti. Meglio scaricarlo con il Wi-Fi.</string>
+    <string name="road_npu_get">Scarica</string>
+    <string name="road_npu_remove">Rimuovi</string>
 </resources>
