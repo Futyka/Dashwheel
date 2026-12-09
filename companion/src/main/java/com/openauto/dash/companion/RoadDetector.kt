@@ -9,6 +9,7 @@ import com.openauto.dash.roadwatch.ThingKind
 import com.openauto.dash.roadwatch.Upright
 import com.openauto.dash.roadwatch.VehicleKind
 import com.openauto.dash.roadwatch.VehicleTracker
+import com.openauto.dash.roadwatch.YoloxBoxes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -131,13 +132,18 @@ object RoadModel {
 class RoadDetector private constructor(private val interpreter: Interpreter, private val gpu: GpuDelegate?, private val npu: QnnDelegate? = null) {
     /** The model runs on the phone's graphics chip, not its processor. */
     val onGpu: Boolean get() = gpu != null
-    /** The model runs on a Snapdragon's NPU (Qualcomm's AI Engine), what of it can. */
+    /** The model runs on a Snapdragon's NPU (Qualcomm's AI Engine): YOLOX ([YOLOX]) rather than EfficientDet. */
     val onNpu: Boolean get() = npu != null
 
     /** How long the model took on the last frames, ms (a running average). */
     @Volatile var runMs = 0f
         private set
-    private val input = ByteBuffer.allocateDirect(SIZE * SIZE * 3).order(ByteOrder.nativeOrder())
+    /** The model's square, pixels: 448 for EfficientDet-Lite2, 640 for YOLOX ([YOLOX]). */
+    private val size = interpreter.getInputTensor(0).shape()[1]
+    /** YOLOX's outputs (boxes, scores, classes for each of its cells) by name; null for EfficientDet's. */
+    private val yolox = if (interpreter.outputTensorCount != 3) null else (0 until 3).associateBy { interpreter.getOutputTensor(it).name() }
+    private val yoloxOut = yolox?.let { o -> o.mapValues { ByteBuffer.allocateDirect(interpreter.getOutputTensor(it.value).numBytes()).order(ByteOrder.nativeOrder()) } }
+    private val input = ByteBuffer.allocateDirect(size * size * 3).order(ByteOrder.nativeOrder())
     private val boxes = Array(1) { Array(MAX) { FloatArray(4) } }
     private val classes = Array(1) { FloatArray(MAX) }
     private val scores = Array(1) { FloatArray(MAX) }
@@ -160,14 +166,14 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
         val uh = Upright.height(width, height, rotation)
         // With [horizonY], the middle of the square around the horizon at twice the detail: far vehicles. And [far],
         // where the frame has the pixels for it ([hasFar]): less of it still, each of the model's pixels one of the frame's.
-        val side = if (horizonY == null) min(uw, uh) else if (far && hasFar(uw, uh)) SIZE else min(uw, uh) / 2
+        val side = if (horizonY == null) min(uw, uh) else if (far && hasFar(uw, uh)) FAR_SIDE else min(uw, uh) / 2
         val left = (uw - side) / 2
         val top = (if (horizonY == null) (centreY * uh).roundToInt() - side / 2 else (horizonY * uh - side / 3f).roundToInt()).coerceIn(0, uh - side)
         input.rewind()
-        for (y in 0 until SIZE) {
-            val v = top + y * side / SIZE
-            for (x in 0 until SIZE) {
-                val i = Upright.index(left + x * side / SIZE, v, width, height, rowStride, rotation)
+        for (y in 0 until size) {
+            val v = top + y * side / size
+            for (x in 0 until size) {
+                val i = Upright.index(left + x * side / size, v, width, height, rowStride, rotation)
                 input.put(rgba.get(i))
                 input.put(rgba.get(i + 1))
                 input.put(rgba.get(i + 2))
@@ -175,20 +181,30 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
         }
         input.rewind()
         val started = SystemClock.elapsedRealtimeNanos()
-        interpreter.runForMultipleInputsOutputs(arrayOf<Any>(input), mapOf<Int, Any>(0 to boxes, 1 to classes, 2 to scores, 3 to count))
+        val seen = if (yolox != null && yoloxOut != null) {
+            yoloxOut.values.forEach { it.rewind() }
+            interpreter.runForMultipleInputsOutputs(arrayOf<Any>(input), yolox.entries.associate { it.value to yoloxOut.getValue(it.key) })
+            fun bytes(name: String) = yoloxOut.getValue(name).let { b -> ByteArray(b.capacity()).also { b.rewind(); b.get(it) } }
+            val bq = interpreter.getOutputTensor(yolox.getValue("boxes")).quantizationParams()
+            val sq = interpreter.getOutputTensor(yolox.getValue("scores")).quantizationParams()
+            YoloxBoxes.decode(bytes("boxes"), bq.scale, bq.zeroPoint, bytes("scores"), sq.scale, bytes("class_idx"), size, MIN_SCORE)
+                .map { floatArrayOf(it.y0, it.x0, it.y1, it.x1, it.coco.toFloat(), it.score) }
+        } else {
+            interpreter.runForMultipleInputsOutputs(arrayOf<Any>(input), mapOf<Int, Any>(0 to boxes, 1 to classes, 2 to scores, 3 to count))
+            (0 until min(MAX, count[0].toInt())).map { k -> boxes[0][k] + floatArrayOf(classes[0][k], scores[0][k]) }
+        }
         val took = (SystemClock.elapsedRealtimeNanos() - started) / 1e6f
         runMs = if (runMs == 0f) took else runMs * 0.9f + took * 0.1f
-        val n = min(MAX, count[0].toInt())
         val found = ArrayList<Detection>()
-        for (k in 0 until n) {
-            val score = scores[0][k]
+        for (s in seen) {
+            val score = s[5]
             if (score < MIN_SCORE) continue
-            val id = classes[0][k].toInt()
+            val id = s[4].toInt()
             val kind = VehicleKind.ofCoco(id)
             // What stands beside the road is drawn only when the detector is surer of it than of a vehicle: it invents these more.
             val beside = if (kind != null || roadside == null || score < ROADSIDE_SCORE) null else ThingKind.roadsideOfCoco(id)
             if (kind == null && beside == null) continue
-            val (ymin, xmin, ymax, xmax) = boxes[0][k]
+            val (ymin, xmin, ymax, xmax) = s
             // Cut off by the horizon look's edges: a near vehicle, whose width would read wrong; the square has it whole.
             if (horizonY != null && (xmin < EDGE || ymin < EDGE || xmax > 1 - EDGE || ymax > 1 - EDGE)) continue
             val box = Box(
@@ -207,13 +223,21 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
     }
 
     companion object {
-        private const val SIZE = 448
+        /** The far look's square, the frame's pixels: EfficientDet's own size; YOLOX sees it a little bigger still. */
+        private const val FAR_SIDE = 448
 
         /**
          * Whether an upright frame [uw] x [uh] is fine enough for a far look: the horizon look shrinks it by a good
          * third or more, so a look at the frame's own pixels shows the furthest vehicles that much bigger.
          */
-        fun hasFar(uw: Int, uh: Int): Boolean = min(uw, uh) / 2 >= SIZE * 1.4f
+        fun hasFar(uw: Int, uh: Int): Boolean = min(uw, uh) / 2 >= FAR_SIDE * 1.4f
+
+        /**
+         * YOLOX-S as Qualcomm builds it for a Snapdragon's NPU (8-bit, 640 px; Apache 2.0, in the app's assets): the
+         * whole of it runs there, 1.5 ms a frame on an S25 against 30 on its graphics chip for EfficientDet, and on
+         * recorded drives it found a fifth more vehicles, twice the far ones. EfficientDet's 8-bit build won't run there.
+         */
+        const val YOLOX = "road_yolox.tflite"
         private const val EDGE = 0.01f
         private const val MAX = 25
         /** Down to the doubtful boxes: [VehicleTracker] keeps those only where a vehicle already is (0.4 started a vehicle outright before). */
@@ -267,13 +291,14 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
                 setSkelLibraryDir(context.applicationInfo.nativeLibraryDir)
                 setHtpPerformanceMode(QnnDelegate.Options.HtpPerformanceMode.HTP_PERFORMANCE_SUSTAINED_HIGH_PERFORMANCE)
                 setCacheDir(context.codeCacheDir.absolutePath)
-                setModelToken("road_vehicles_" + RoadModel.TOKEN)
+                setModelToken("road_yolox_qaihm_0_68")
                 // Its warnings in the log: read back below when it fails.
                 setLogLevel(QnnDelegate.Options.LogLevel.LOG_LEVEL_WARN)
             }
             val npu = QnnDelegate(options)
-            // What the NPU can't run (the boxes' sorting at the end) stays on two processor threads.
-            runCatching { RoadDetector(Interpreter(RoadModel.file(context), Interpreter.Options().addDelegate(npu).setNumThreads(2)), null, npu) }
+            val model = context.assets.open(YOLOX).use { it.readBytes() }
+                .let { ByteBuffer.allocateDirect(it.size).order(ByteOrder.nativeOrder()).apply { put(it); rewind() } }
+            runCatching { RoadDetector(Interpreter(model, Interpreter.Options().addDelegate(npu)), null, npu) }
                 .onFailure { npu.close() }.getOrThrow()
                 .also { npuWhy = null }
         }.onFailure { Log.w("RoadDetector", "the NPU can't run the model", it); npuWhy = it.toString().take(400) + npuLog() }.getOrNull()
