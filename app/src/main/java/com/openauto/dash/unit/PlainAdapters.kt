@@ -49,14 +49,17 @@ internal object PlainAdapters {
     /** Reglink's own: its services and launcher, and the 360 camera app its units ship. */
     val REGLINK_PACKAGES = setOf("com.reglink.services", "com.reglink.launcher4", "com.baony.avm360")
 
+    val CHOICEWAY_PACKAGES = setOf("com.szchoiceway.eventcenter", "com.choiceway.eventcenter", "com.szchoiceway.canbus2", "com.szchoiceway.customerui")
+    val CHOICEWAY_BROADCASTS = setOf("com.szchoiceway.eventcenter.EventUtils.MCU_CAR_CAN_INFO", "com.choiceway.eventcenter.EventUtils.MCU_MSG_CAN_ALL_INFO")
+
     /** Every vendor package any adapter talks to: declared in the manifest's queries (QueriesCoverageTest). */
     val ALL_VENDOR_PACKAGES: Set<String>
-        get() = TOPWAY_PACKAGES + REGLINK_PACKAGES + HcnProtocol.PACKAGES + FytProtocol.PACKAGES + MtcProtocol.PACKAGES +
+        get() = CHOICEWAY_PACKAGES + TOPWAY_PACKAGES + REGLINK_PACKAGES + HcnProtocol.PACKAGES + FytProtocol.PACKAGES + MtcProtocol.PACKAGES +
             setOf(QfAdapter.VEHICLE_PACKAGE, QfAdapter.BT_PACKAGE, QfAdapter.RADIO_PACKAGE, "com.qf.backcar", "com.qf.framework", "com.syt.tmps")
 
     /** Every family's broadcasts: what the Signal Finder's sniffer hears whatever the unit was taken for. */
     val ALL_BROADCASTS: Set<String>
-        get() = AccBroadcasts.ALL + KeyBroadcasts.ACTIONS + MtcProtocol.BROADCASTS +
+        get() = CHOICEWAY_BROADCASTS + AccBroadcasts.ALL + KeyBroadcasts.ACTIONS + MtcProtocol.BROADCASTS +
             setOf(FytProtocol.ACTION_ACC_ON, FytProtocol.ACTION_ACC_OFF, FytProtocol.ACTION_EXTERNAL_COMMAND) + QfAdapter.BROADCASTS + HcnProtocol.BROADCASTS + NwdProtocol.BROADCASTS
 
     private val plainCatalogue = SignalCatalogue(broadcasts = AccBroadcasts.ALL + KeyBroadcasts.ACTIONS)
@@ -65,6 +68,11 @@ internal object PlainAdapters {
         val app = context.applicationContext
         val emulator = runCatching { isEmulator }.getOrDefault(false)
         return when (family) {
+            UnitFamily.CHOICEWAY -> GenericAdapter(
+                family, emulator, AccBroadcastIgnition, KeyBroadcastSource,
+                catalogue = plainCatalogue.copy(broadcasts = plainCatalogue.broadcasts + CHOICEWAY_BROADCASTS),
+                vendorPackages = CHOICEWAY_PACKAGES
+            )
             UnitFamily.REGLINK -> GenericAdapter(
                 family, emulator, AccBroadcastIgnition, KeyBroadcastSource, survival = ReglinkSurvival(app),
                 catalogue = plainCatalogue.copy(propPrefixes = setOf("persist.duraspeed.", "ro.mtk_bg", "sys.ipo")),
