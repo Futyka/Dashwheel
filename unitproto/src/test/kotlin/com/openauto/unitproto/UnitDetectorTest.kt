@@ -19,6 +19,22 @@ class UnitDetectorTest {
     )
 
     @Test
+    fun ainaviH6WithChoicewayEventCenter_isChoiceway() {
+        val p = MapProbe(packages = setOf(
+            "com.szchoiceway.eventcenter",
+            "com.szchoiceway.canbus2",
+            "com.szchoiceway.customerui"
+        ))
+        val detected = UnitDetector.detect(p)
+        assertEquals(UnitFamily.CHOICEWAY, detected.family)
+        assertTrue(detected.evidence.any { it.name == "com.szchoiceway.eventcenter" && it.strong })
+        assertEquals(UnitFamily.CHOICEWAY, UnitDetector.detect(MapProbe(packages = setOf("com.szchoiceway.eventcenter"))).family)
+        assertEquals(UnitFamily.CHOICEWAY, UnitDetector.detect(MapProbe(packages = setOf("com.choiceway.eventcenter"))).family)
+        assertEquals(UnitFamily.GENERIC, UnitDetector.detect(MapProbe(packages = setOf("com.szchoiceway.customerui"))).family)
+        assertEquals(UnitFamily.CHOICEWAY, UnitFamily.parse(" choiceway "))
+    }
+
+    @Test
     fun theK706_isQf_withItsStrongestEvidenceFirst() {
         val d = UnitDetector.detect(k706)
         assertEquals(UnitFamily.QF, d.family)
