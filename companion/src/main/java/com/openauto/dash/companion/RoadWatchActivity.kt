@@ -30,8 +30,15 @@ import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
+import android.graphics.ImageFormat
+import android.media.ImageReader
+import android.os.Handler
+import android.os.HandlerThread
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ConcurrentCamera.SingleCameraConfig
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import com.openauto.dash.roadwatch.Upright
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -139,6 +146,8 @@ import androidx.compose.material3.TextButton
 class RoadWatchActivity : ComponentActivity() {
     private lateinit var watch: RoadWatch
     private lateinit var frames: ExecutorService
+    /** The zoom lens's frames, where the phone has one: copied there, read on [frames] with the main one's. */
+    private lateinit var zoomFrames: Handler
     private var analysis: ImageAnalysis? = null
     /** The road recorder, once the camera is bound with it (the driver turned recording on). */
     private val recorder = MutableStateFlow<RoadRecorder?>(null)
@@ -173,6 +182,7 @@ class RoadWatchActivity : ComponentActivity() {
         }
         watch = RoadWatch(this)
         frames = Executors.newSingleThreadExecutor()
+        zoomFrames = Handler(HandlerThread("zoom lens").apply { start() }.looper)
         val video = intent.data
         val test = video != null || intent.getBooleanExtra(EXTRA_TEST, false)
         if (test) {
@@ -189,6 +199,7 @@ class RoadWatchActivity : ComponentActivity() {
                     recorder,
                     up,
                     videoFrame.takeIf { video != null },
+                    picture,
                     test,
                     onCamera = { view -> bind(view) },
                     onDim = { dim -> dim(dim) },
@@ -197,6 +208,37 @@ class RoadWatchActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /** The zoom lens runs beside the main one: no preview of the camera's own then, and [picture] in its place. */
+    @Volatile private var zoomed = false
+    /** The share of the main lens's frames the zoom lens's show ([com.openauto.dash.roadwatch.ZoomLens]); 0 until known. */
+    @Volatile private var zoomShare = 0f
+    private val picture = MutableStateFlow<Bitmap?>(null)
+    private val pictures = arrayOfNulls<Bitmap>(2)
+    private var pixels = IntArray(0)
+
+    /** The frame [image] upright at half its size into [picture], two bitmaps in turn so the one on screen is never written. */
+    private fun show(image: ImageProxy) {
+        val plane = image.planes[0]
+        val rotation = image.imageInfo.rotationDegrees
+        val w = Upright.width(image.width, image.height, rotation) / 2
+        val h = Upright.height(image.width, image.height, rotation) / 2
+        if (pixels.size != w * h) pixels = IntArray(w * h)
+        val little = plane.buffer.order() == java.nio.ByteOrder.LITTLE_ENDIAN
+        for (y in 0 until h) {
+            val base = Upright.index(0, y * 2, image.width, image.height, plane.rowStride, rotation)
+            val step = (Upright.index(1, y * 2, image.width, image.height, plane.rowStride, rotation) - base) * 2
+            for (x in 0 until w) {
+                val p = plane.buffer.getInt(base + x * step)
+                // The frame's bytes are R, G, B, A; a bitmap's numbers A, R, G, B.
+                pixels[y * w + x] = if (little) (p and 0xff00ff00.toInt()) or ((p and 0xff) shl 16) or ((p shr 16) and 0xff) else (p ushr 8) or (p shl 24)
+            }
+        }
+        val next = if (picture.value === pictures[0]) 1 else 0
+        val bitmap = pictures[next]?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { pictures[next] = it }
+        bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
+        picture.value = bitmap
     }
 
     /** The frame of the video under test now on the screen. */
@@ -267,6 +309,7 @@ class RoadWatchActivity : ComponentActivity() {
         recorder.value?.close()
         frames.execute { watch.close() }
         frames.shutdown()
+        zoomFrames.looper.quitSafely()
         super.onDestroy()
     }
 
@@ -281,6 +324,7 @@ class RoadWatchActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(ExperimentalCamera2Interop::class)
     private fun bind(view: PreviewView) {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
@@ -293,28 +337,52 @@ class RoadWatchActivity : ComponentActivity() {
                 // picture, for the way it faces and how it grows, is that much finer.
                 .setResolutionStrategy(ResolutionStrategy(Size(1920, 1440), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
                 .build()
-            val preview = Preview.Builder()
+            fun preview() = Preview.Builder()
                 .setResolutionSelector(
                     ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build()
                 )
                 .build()
                 .also { it.setSurfaceProvider(view.surfaceProvider) }
-            val reader = ImageAnalysis.Builder()
+            fun reader() = ImageAnalysis.Builder()
                 .setResolutionSelector(fourByThree)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                 .build()
-                .also { it.setAnalyzer(frames, watch) }
-            reader.targetRotation = ContextCompat.getDisplayOrDefault(this@RoadWatchActivity).rotation
-            analysis = reader
+                .also {
+                    it.setAnalyzer(frames) { image ->
+                        // Beside the zoom lens the screen's picture is made of the frames, while it is looked at.
+                        if (zoomed && picture.subscriptionCount.value > 0) show(image)
+                        watch.analyze(image)
+                    }
+                    it.targetRotation = ContextCompat.getDisplayOrDefault(this@RoadWatchActivity).rotation
+                    analysis = it
+                }
             provider.unbindAll()
             val back = CameraSelector.DEFAULT_BACK_CAMERA
+            // The zoom lens's frames beside the main one's, for the far look, where the phone has one and gives both at once.
+            val zoomLens = zoomLens(provider)
+            val far = zoomLens?.let {
+                // As a preview, and the only one: CameraX names a lens for a preview's stream alone, not for a frame reader's
+                // (1.4 to 1.6), and allows no third stream of any use beside the two (so the screen's picture is made of the frames: [show]).
+                Preview.Builder().setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build()).build().also {
+                    it.setSurfaceProvider { request ->
+                        val images = ImageReader.newInstance(request.resolution.width, request.resolution.height, ImageFormat.YUV_420_888, 2)
+                        images.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.let { image -> watch.zoomFrame(image, zoomShare) } }, zoomFrames)
+                        request.provideSurface(images.surface, ContextCompat.getMainExecutor(this@RoadWatchActivity)) { images.close() }
+                    }
+                }
+            }
+            zoomShare = 0f
+            zoomed = false
+            picture.value = null
+            RoadStats.zoomLooks = 0
             // The recorder's video beside the frames, when the driver turned recording on; some phones can't
             // run the three together, and then the road is watched without being recorded.
             val rec = if (RoadClips.enabled.value) RoadRecorder(this).also { recorder.value = it; watch.recorder = it } else null
             var camera: Camera? = rec?.let { r ->
+                // shortcut: no zoom lens while recording (a fourth stream, and the video's lens to name too); try them together once the three are proven.
                 runCatching {
-                    val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(reader).addUseCase(r.videoCapture).addEffect(r.overlay).build()
+                    val group = UseCaseGroup.Builder().addUseCase(preview()).addUseCase(reader()).addUseCase(r.videoCapture).addEffect(r.overlay).build()
                     provider.bindToLifecycle(this@RoadWatchActivity, back, group)
                 }.onFailure {
                     Log.w("RoadWatch", "no recording beside Road watch on this phone", it)
@@ -325,13 +393,48 @@ class RoadWatchActivity : ComponentActivity() {
             if (camera != null) {
                 rec?.start()
             } else {
-                camera = runCatching { provider.bindToLifecycle(this@RoadWatchActivity, back, preview, reader) }.getOrNull() ?: return@addListener
+                camera = far?.takeIf { rec == null }?.let { f ->
+                    runCatching {
+                        // One camera, each lens named for its own streams (CameraX's binding for two lenses of a camera).
+                        fun lens(id: String) = CameraSelector.Builder().requireLensFacing(CameraSelector.LENS_FACING_BACK).setPhysicalCameraId(id).build()
+                        val main = UseCaseGroup.Builder().addUseCase(reader()).build()
+                        provider.bindToLifecycle(listOf(
+                            SingleCameraConfig(lens(zoomLens.first), main, this@RoadWatchActivity),
+                            SingleCameraConfig(lens(zoomLens.second), UseCaseGroup.Builder().addUseCase(f).build(), this@RoadWatchActivity)
+                        )).cameras.first().also { zoomed = true }
+                    }
+                        .onFailure { Log.w("RoadWatch", "no zoom lens beside the camera's frames", it); provider.unbindAll() }.getOrNull()
+                } ?: runCatching { provider.bindToLifecycle(this@RoadWatchActivity, back, preview(), reader()) }.getOrNull() ?: return@addListener
             }
             val bound = camera ?: return@addListener
-            fieldOfView(bound, zoom(bound))?.let { (wide, tall) -> watch.fieldOfView(wide, tall) }
+            val zoom = zoom(bound)
+            // The camera's zoom narrows the main lens's frames alone: the zoom lens's stay whole (their pictures matched, S25, 2026-12-10).
+            if (zoomed) zoomShare = zoomLens!!.third * zoom
+            RoadStats.zoomLens = zoomShare
+            fieldOfView(bound, zoom)?.let { (wide, tall) -> watch.fieldOfView(wide, tall) }
             lifecycleScope.launch { watch.view.map { it.dark }.distinctUntilChanged().collect { dark -> exposure(bound, dark) } }
         }, ContextCompat.getMainExecutor(this))
     }
+
+    /**
+     * The back camera's zoom lens, where it is one of several behind it: the main lens's id, its own, and the share of the main lens's
+     * picture it shows ([com.openauto.dash.roadwatch.ZoomLens]); null without one that shows under two thirds of it.
+     * (The S25's camera puts both lenses on one centre: its own report, 2026-12-10.)
+     */
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun zoomLens(provider: ProcessCameraProvider): Triple<String, String, Float>? = runCatching {
+        val info = CameraSelector.DEFAULT_BACK_CAMERA.filter(provider.availableCameraInfos).firstOrNull() ?: return null
+        val manager = getSystemService(android.hardware.camera2.CameraManager::class.java)
+        fun tan(c: CameraCharacteristics): Float? {
+            val focal = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: return null
+            return (c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE) ?: return null).width / focal
+        }
+        val whole = manager.getCameraCharacteristics(Camera2CameraInfo.from(info).cameraId)
+        val main = tan(whole) ?: return null
+        val lenses = whole.physicalCameraIds.mapNotNull { id -> tan(manager.getCameraCharacteristics(id))?.let { id to it / main } }
+        val own = lenses.minByOrNull { kotlin.math.abs(it.second - 1f) }?.takeIf { kotlin.math.abs(it.second - 1f) < 0.05f } ?: return null
+        lenses.minByOrNull { it.second }?.takeIf { it.second < 0.67f }?.let { Triple(own.first, it.first, it.second) }
+    }.getOrNull()
 
     /**
      * At night the camera exposes [NIGHT_EV] less than it would: the auto
@@ -402,6 +505,8 @@ private fun RoadWatchScreen(
     up: StateFlow<FloatArray?>,
     /** The frames of a video under test, shown in place of the camera's picture; null with the camera. */
     video: StateFlow<Bitmap?>?,
+    /** The camera's picture made of its frames, where the camera gives no preview of its own (beside a zoom lens); null otherwise. */
+    picture: StateFlow<Bitmap?>,
     /** A test at a desk: no placing the phone, which is in a hand. */
     test: Boolean,
     onCamera: (PreviewView) -> Unit,
@@ -471,7 +576,14 @@ private fun RoadWatchScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (granted) {
-            if (video == null) CameraBinder(onCamera) else {
+            if (video == null) {
+                CameraBinder(onCamera)
+                // Only while the camera's picture is looked at: the drawn views cover it.
+                if (!experimental || placing || choice == RoadViewKind.CAMERA) {
+                    val frame by picture.collectAsState()
+                    frame?.let { Image(it.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                }
+            } else {
                 val frame by video.collectAsState()
                 frame?.let { Image(it.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
             }

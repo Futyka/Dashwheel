@@ -47,6 +47,8 @@ import com.openauto.dash.roadwatch.SignFinder
 import com.openauto.dash.roadwatch.SignKind
 import com.openauto.dash.roadwatch.Upright
 import com.openauto.dash.roadwatch.VehicleTracker
+import com.openauto.dash.roadwatch.ZoomLens
+import com.openauto.dash.roadwatch.Detection
 import java.nio.ByteBuffer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -343,6 +345,52 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         facer?.close()
     }
 
+    /**
+     * The zoom lens's frames ([RoadWatchActivity] binds it beside the main one where the phone gives both at once):
+     * its picture is the middle [share] of the main one ([ZoomLens]). Only the frame a far look waits for is kept, as RGBA.
+     */
+    fun zoomFrame(image: android.media.Image, share: Float) {
+        try {
+            if (!zoomWanted) return
+            val (y, u, v) = image.planes
+            val size = image.width * image.height * 4
+            // Into the buffer not being looked at, then the two change places: the camera's thread never waits for this.
+            val spare = zoomSpare?.takeIf { it.capacity() == size } ?: ByteBuffer.allocateDirect(size)
+            yuvToRgba(y.buffer, u.buffer, v.buffer, image.width, image.height, y.rowStride, u.rowStride, u.pixelStride, spare)
+            synchronized(zoomLock) {
+                zoomSpare = zoomCopy
+                zoomCopy = spare
+                // shortcut: turned as the main lens's frames are (the two sit the same way in every phone seen); read its own turn if one differs.
+                zoomShape = intArrayOf(image.width, image.height, image.width * 4, turned)
+                zoomShare = share
+                zoomAt = SystemClock.elapsedRealtime()
+            }
+            zoomWanted = false
+        } finally {
+            image.close()
+        }
+    }
+
+    /** How the main lens's frames are turned, degrees. */
+    @Volatile private var turned = 0
+
+    @Volatile private var zoomWanted = false
+    private val zoomLock = Any()
+    private var zoomCopy: ByteBuffer? = null
+    private var zoomSpare: ByteBuffer? = null
+    private var zoomShape = IntArray(4)
+    private var zoomShare = 0f
+    private var zoomAt = 0L
+
+    /** The far look through the zoom lens: the vehicles about the horizon, where the main picture has them; null with no fresh frame of it. */
+    private fun zoomLook(vehicles: RoadDetector, horizonY: Float, now: Long): List<Detection>? = synchronized(zoomLock) {
+        val copy = zoomCopy?.takeIf { now - zoomAt < ZOOM_FRESH_MS } ?: return null
+        val y = ZoomLens.horizon(horizonY, zoomShare) ?: return null
+        val (w, h, stride, rotation) = zoomShape
+        RoadStats.zoomLooks++
+        vehicles.detect(copy, w, h, stride, rotation, horizonY = y).map { it.copy(box = ZoomLens.toMain(it.box, zoomShare)) }
+    }
+
     override fun analyze(image: ImageProxy) {
         try {
             val plane = image.planes[0]
@@ -372,6 +420,7 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
     private fun read(buffer: ByteBuffer, w: Int, h: Int, rowStride: Int, rotation: Int) {
         val now = SystemClock.elapsedRealtime()
         val started = SystemClock.elapsedRealtimeNanos()
+        turned = rotation
         newBonnet?.let {
             band = band.copy(bonnetY = it)
             newBonnet = null
@@ -418,11 +467,15 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         val vehicles = detector
         val beforeVehicles = SystemClock.elapsedRealtimeNanos()
         // The vehicles first: the lane is looked for around them, not on them.
-        val found = vehicles?.detect(buffer, w, h, rowStride, rotation, (band.horizonY + band.bonnetY) / 2, band.horizonY.takeIf { horizonLook }, beside.also { it.clear() }.takeIf { RoadTelemetry.experimental.value }, far = farLook)
+        beside.clear()
+        val found = (vehicles?.takeIf { farLook }?.let { zoomLook(it, band.horizonY, now) }
+            ?: vehicles?.detect(buffer, w, h, rowStride, rotation, (band.horizonY + band.bonnetY) / 2, band.horizonY.takeIf { horizonLook }, beside.takeIf { RoadTelemetry.experimental.value }, far = farLook))
             ?.let { tracks.update(it, now) }
         horizonLook = horizonLookAt(frameCount + 1)
         // Every other horizon look is the far look, on a frame fine enough for one: the square keeps its turn, for what is near.
         farLook = horizonLook && (frameCount + 1) % 4 == 3L && RoadDetector.hasFar(uprightW, uprightH)
+        // The zoom lens's next frame is kept for it.
+        if (farLook) zoomWanted = true
         RoadStats.frame = "${uprightW}x$uprightH"
         RoadStats.hasFar = RoadDetector.hasFar(uprightW, uprightH)
         // For the HUD view only, on a thread of their own on its copy of the frame, as the signs are: the lane model
@@ -906,6 +959,8 @@ class RoadWatch(context: Context) : ImageAnalysis.Analyzer {
         const val TRIAL_FRAMES = 40
         /** The NPU is kept when the finder takes no longer than this there. */
         const val NPU_KEEP_MS = 30f
+        /** A zoom lens's frame older than this is not the road the main picture shows. */
+        const val ZOOM_FRESH_MS = 200L
         /** The phone's screen shows a sign's limit for this far, as the car does. */
         const val SIGN_HOLD_M = 2_000f
         /** Timed again, the phone hot, once the finder takes this many times its time when chosen; no more often than this. */
@@ -941,6 +996,9 @@ object RoadStats {
     @Volatile var frame = ""
     /** Whether that frame is fine enough for the far look (RoadDetector.hasFar). */
     @Volatile var hasFar = false
+    /** The zoom lens's share of the main picture where it runs beside it (0: not), and the far looks taken through it. */
+    @Volatile var zoomLens = 0f
+    @Volatile var zoomLooks = 0
     /** Why the 3D road has no map this frame (no GPS fix, no tile read and why, no road matched); null with one. */
     @Volatile var noMap: String? = null
     private val minutes = RoadMinutes()
@@ -981,6 +1039,8 @@ object RoadStats {
         .put("zoom", zoom.toDouble())
         .put("frame", frame)
         .put("farLook", hasFar)
+        .put("zoomLens", zoomLens.toDouble())
+        .put("zoomLooks", zoomLooks)
         .put("noMap", noMap)
         .put("at", at)
         .put("minutes", org.json.JSONArray(minutes.all().map { m ->
