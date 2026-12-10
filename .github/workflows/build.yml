@@ -86,8 +86,8 @@ jobs:
           if-no-files-found: ignore
 
   debug-build:
-    name: Debug build (pull request)
-    if: ${{ github.event_name == 'pull_request' }}
+    name: Debug build (test APK)
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
     needs: checks
     runs-on: ubuntu-latest
 
