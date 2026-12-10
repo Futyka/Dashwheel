@@ -57,7 +57,7 @@ internal object PlainAdapters {
     /** Every family's broadcasts: what the Signal Finder's sniffer hears whatever the unit was taken for. */
     val ALL_BROADCASTS: Set<String>
         get() = AccBroadcasts.ALL + KeyBroadcasts.ACTIONS + MtcProtocol.BROADCASTS +
-            setOf(FytProtocol.ACTION_ACC_ON, FytProtocol.ACTION_ACC_OFF, FytProtocol.ACTION_EXTERNAL_COMMAND) + QfAdapter.BROADCASTS + HcnProtocol.BROADCASTS + NwdProtocol.BROADCASTS
+            setOf(FytProtocol.ACTION_ACC_ON, FytProtocol.ACTION_ACC_OFF, FytProtocol.ACTION_EXTERNAL_COMMAND) + QfAdapter.BROADCASTS + HcnProtocol.BROADCASTS + NwdProtocol.BROADCASTS + AinaviBus.ACTIONS
 
     private val plainCatalogue = SignalCatalogue(broadcasts = AccBroadcasts.ALL + KeyBroadcasts.ACTIONS)
 

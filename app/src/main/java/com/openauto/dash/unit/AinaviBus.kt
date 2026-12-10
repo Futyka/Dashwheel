@@ -10,7 +10,6 @@ import com.openauto.dash.Cap
 import com.openauto.dash.UnitPlatform
 import com.openauto.dash.UnitSignals
 import com.openauto.dash.VehicleBusSource
-import com.openauto.dash.unitBusRpm
 import com.openauto.dash.unitBusSpeed
 import com.openauto.dash.unitBusOutsideTemp
 import com.openauto.dash.vehicle.Publisher
@@ -35,13 +34,17 @@ internal object AinaviBus : VehicleBusSource {
     internal const val RAW_DATA = "EventUtils.CAR_AIR_DATA"
     internal const val DOOR_DATA = "EventUtils.CAR_DOOR_DATA"
     internal const val TEMP_DATA = "com.choiceway.eventcenter.CanUtils.CAN_CAR_OUT_SIDE_TEMP_EVT_EXTRA_STR"
-    val ACTIONS = setOf(DIGEST, RAW, TEMP, DOORS, RADAR)
+    internal const val VOLUME = "com.choiceway.eventcenter.EventUtils.MCU_MSG_MAIL_VOL"
+    internal const val VOLUME_VALUE = "com.choiceway.eventcenter.EventUtils.MCU_MSG_MAIL_VOL_VAL"
+    internal const val MESSAGE = "com.szchoiceway.eventcenter.ZXW_MESSAGE_TO_ICCOMMUNICATION"
+    val ACTIONS = setOf(DIGEST, RAW, TEMP, DOORS, RADAR, VOLUME, MESSAGE)
 
     private val _listening = MutableStateFlow(false)
     override val listening: StateFlow<Boolean> = _listening
     private var app: Context? = null
     private var out: Publisher? = null
     private var capture: ((String, String) -> Unit)? = null
+    private val frameKeys = linkedSetOf<String>()
 
     override fun start(context: Context, publisher: Publisher, raw: (String, String) -> Unit) {
         if (app != null) return
@@ -56,6 +59,7 @@ internal object AinaviBus : VehicleBusSource {
         if (result.isSuccess) {
             app = ctx
             _listening.value = true
+            ChoicewayService.start(ctx)
         } else {
             out = null
             capture = null
@@ -64,6 +68,8 @@ internal object AinaviBus : VehicleBusSource {
     }
 
     override fun stop() {
+        ChoicewayService.stop()
+        frameKeys.clear()
         app?.let { runCatching { it.unregisterReceiver(receiver) } }
         app = null
         out = null
@@ -111,8 +117,15 @@ internal object AinaviBus : VehicleBusSource {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val publisher = out ?: return
+            ChoicewayService.heardBroadcast()
             runCatching {
                 when (intent.action) {
+                    VOLUME -> {
+                        if (intent.hasExtra(VOLUME_VALUE)) ChoicewayService.heardVolume(intent.getIntExtra(VOLUME_VALUE, 0))
+                    }
+                    MESSAGE -> {
+                        // Vendor text events are counted, not published as vehicle telemetry.
+                    }
                     DIGEST, RAW, RADAR -> {
                         val data = (if (intent.action == RAW) intent.getByteArrayExtra(RAW_DATA) ?: intent.getByteArrayExtra(DATA)
                             else intent.getByteArrayExtra(DATA)) ?: return
@@ -128,9 +141,14 @@ internal object AinaviBus : VehicleBusSource {
                             speedOf(data)?.let { unitBusSpeed(publisher, it) }
                             val rpm = rpmOf(data)
                             capture?.invoke("ainavi:digest:rpm_candidate", rpm?.toString() ?: "unknown")
-                            if (rpm != null) unitBusRpm(publisher, rpm)
                         } else if (intent.action == RAW) {
-                            rawFields(data).forEach { (key, value) -> capture?.invoke(key, value) }
+                            rawFields(data).forEach { (key, value) ->
+                                // Bound the number of diagnostic keys for a busy or noisy feed.
+                                if (key in frameKeys || frameKeys.size < 512) {
+                                    frameKeys.add(key)
+                                    capture?.invoke(key, value)
+                                }
+                            }
                         }
                     }
                     DOORS -> {

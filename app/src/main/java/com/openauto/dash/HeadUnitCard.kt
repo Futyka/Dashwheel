@@ -115,6 +115,11 @@ internal fun HeadUnitSheet(onDismiss: () -> Unit) {
         }
         if (changed) Text(stringResource(R.string.unit_restart_hint), color = DashColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
 
+        if (family == UnitFamily.AINAVI) {
+            val diagnostic by com.openauto.dash.unit.ChoicewayService.diagnostics.collectAsState()
+            Text(diagnostic.summary(), color = DashColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+        }
+
         val caps = adapter.caps.claimed.filter { capName(it) != null }.sortedBy { it.ordinal }
         if (caps.isNotEmpty()) {
             SettingsSection(stringResource(R.string.unit_caps_section))

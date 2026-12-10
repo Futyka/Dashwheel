@@ -542,14 +542,6 @@ private fun DiagnosticsPane(open: (Deep) -> Unit) {
     SettingsRow(Icons.Filled.Bluetooth, stringResource(R.string.settings_obd_title), obdSummary()) { open(Deep.OBD) }
     UsbTpmsRow { open(Deep.TPMS) }
     UsbCanRow { open(Deep.CAN) }
-    if (UnitPlatform.family.collectAsState().value == com.openauto.unitproto.UnitFamily.AINAVI) {
-        val mcuListening by com.openauto.dash.unit.AinaviBus.listening.collectAsState()
-        SettingsRow(
-            Icons.Filled.Sensors,
-            "MCU / Ainavi H6",
-            if (mcuListening) "Choiceway receiver active · tap for live signals" else "Choiceway receiver waiting · tap for diagnostics"
-        ) { open(Deep.SIGNALS) }
-    }
     SettingsRow(Icons.Filled.SettingsInputAntenna, stringResource(R.string.signals_title), stringResource(R.string.signals_settings_detail)) { open(Deep.SIGNALS) }
     // Settings is parked-only; the Telemetry tile's tuning button opens the same row on the move.
     SpeedCorrectionRow(detail = stringResource(R.string.settings_speed_fix_detail))

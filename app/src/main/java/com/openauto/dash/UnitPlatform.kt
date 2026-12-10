@@ -134,7 +134,7 @@ object UnitPlatform {
         val value = family?.takeIf { it != UnitFamily.UNKNOWN }
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
             if (value == null) remove(KEY_OVERRIDE) else putString(KEY_OVERRIDE, value.name)
-        }.commit()
+        }.commit() // not apply(): restart() ends the process right after, before an async write lands
         if (saved) _override.value = value
         else Log.e(TAG, "Could not persist firmware family override")
         return saved
