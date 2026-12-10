@@ -543,6 +543,30 @@ class LaneLearner {
 }
 
 /**
+ * The lanes drawn beside the car's own, held steady: one more is drawn at once, one fewer only after it has been
+ * fewer for [KEPT_MS]. A lane went and came back as the map was lost for a moment or a line was misread.
+ */
+class LaneCounts {
+    private val shown = IntArray(2)
+    private val fewerSince = LongArray(2)
+
+    /** The lanes to draw on [side] (-1 left, 1 right) when [wanted] are read at [now] (ms). */
+    fun held(side: Int, wanted: Int, now: Long): Int {
+        val i = if (side < 0) 0 else 1
+        if (wanted >= shown[i]) { shown[i] = wanted; fewerSince[i] = 0L }
+        else if (fewerSince[i] == 0L) fewerSince[i] = now
+        else if (now - fewerSince[i] >= KEPT_MS) { shown[i] = wanted; fewerSince[i] = 0L }
+        return shown[i]
+    }
+
+    fun reset() { shown.fill(0); fewerSince.fill(0L) }
+
+    companion object {
+        const val KEPT_MS = 5_000L
+    }
+}
+
+/**
  * All the drawn road shows. [offset]: the car in its lane (LaneState's);
  * [travelledM]: how far the car has come, for the lane's dashes to pass under
  * it; [leadLabel]: the words over the vehicle ahead, the screen's to give;

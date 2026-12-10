@@ -137,9 +137,10 @@ internal fun RoadMap3D(place: DoubleArray, camera: MapCamera, dark: Boolean, mod
             refreshedAt[0] = place[0]
             refreshedAt[1] = place[1]
             refreshedAt[2] = now
-            refreshedAt[3] = refreshBuildings(s, dark).toDouble()
+            val own = OwnRoad.of(place, road, roadHalfM)
+            refreshedAt[3] = refreshBuildings(s, dark, own).toDouble()
             StreetProps.need(context, place[0], place[1])
-            refreshProps(s, place[0], place[1], dark)
+            refreshProps(s, place[0], place[1], dark, own)
         }
     }
     // The car's road over the map's: its corners rounded, bent as the car drives it, as the 3D road draws it.
@@ -220,7 +221,7 @@ private fun addBuildings(style: Style, dark: Boolean) {
  * ([StreetLooks]), with windows on walls of the colour Gemini saw, or a plain colour where no street was described.
  * How many there are: none while the tiles load.
  */
-private fun refreshBuildings(style: Style, dark: Boolean): Int =
+private fun refreshBuildings(style: Style, dark: Boolean, own: OwnRoad?): Int =
     runCatching {
         val tiles = style.sources.firstOrNull { it is VectorSource } as? VectorSource ?: return 0
         val ours = style.getSourceAs<GeoJsonSource>(BUILDINGS_SOURCE) ?: return 0
@@ -250,6 +251,9 @@ private fun refreshBuildings(style: Style, dark: Boolean): Int =
             val styled = StreetLooks.near(first.latitude(), first.longitude())?.let { l ->
                 StreetLooks.styleOf(l)?.takeIf { st -> rebuilt(Block(ring, 0f), st).style != null }?.let { l to it }
             }
+            // Off the car's road as drawn ([RoadClear]): moved aside, or left out where it lies across it.
+            val (dLon, dLat) = own?.let { o -> o.degrees(o.push(outer.flatMap { listOf(o.x(it.latitude(), it.longitude()), o.z(it.latitude(), it.longitude())) }) ?: return@mapNotNull null) } ?: (0.0 to 0.0)
+            fun moved(ring: List<Point>) = ring.map { Point.fromLngLat(it.longitude() + dLon, it.latitude() + dLat) }
             val look = styled?.first
             val base = num("render_min_height", "min_height") ?: 0.0
             // As tall as the road's painter draws it over the map ([BuildingStyle.heightM]).
@@ -261,7 +265,7 @@ private fun refreshBuildings(style: Style, dark: Boolean): Int =
                 val slabs = Roofs.slices(xs, zs, styled.second.roofShape).ifEmpty { listOf(Roofs.Slice(ring.toFloatArray(), 0f, 0.4f)) }
                 for (slab in slabs) {
                     val corners = (0 until slab.ring.size / 2).map { i ->
-                        Point.fromLngLat(first.longitude() + slab.ring[i * 2] / east, first.latitude() + slab.ring[i * 2 + 1] / METRES_PER_DEGREE)
+                        Point.fromLngLat(first.longitude() + dLon + slab.ring[i * 2] / east, first.latitude() + dLat + slab.ring[i * 2 + 1] / METRES_PER_DEGREE)
                     }
                     roofs += Feature.fromGeometry(Polygon.fromLngLats(listOf(corners + corners.first()))).apply {
                         addNumberProperty("rb", height + slab.from)
@@ -279,7 +283,13 @@ private fun refreshBuildings(style: Style, dark: Boolean): Int =
                 look != null -> style.addImage(pattern, facadePattern(android.graphics.Color.parseColor(look.facade), dark))
                 byCamera != null -> style.addImage(pattern, facadePattern(byCamera.wall, dark))
             }
-            Feature.fromGeometry(geometry).apply {
+            val placed = when {
+                dLon == 0.0 && dLat == 0.0 -> geometry
+                geometry is Polygon -> Polygon.fromLngLats(geometry.coordinates().map(::moved))
+                geometry is MultiPolygon -> MultiPolygon.fromLngLats(geometry.coordinates().map { it.map(::moved) })
+                else -> geometry
+            }
+            Feature.fromGeometry(placed).apply {
                 addNumberProperty("h", height)
                 addNumberProperty("b", base)
                 addStringProperty("pattern", pattern)
@@ -343,7 +353,7 @@ private fun addProps(style: Style) {
  * The props about ([lat], [lon]) in our source ([StreetProps]): lamps, benches, trees, shrubs and flowers where they
  * stand, flower beds, shrubberies and hedges as their outlines, trees along tree rows and over the tiles' woods and parks.
  */
-private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean) {
+private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean, own: OwnRoad?) {
     runCatching {
         val ours = style.getSourceAs<GeoJsonSource>(PROPS_SOURCE) ?: return
         val k = cos(Math.toRadians(lat)) * METRES_PER_DEGREE
@@ -363,7 +373,8 @@ private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean) 
             for (p in Props.parts(kind, turn, seed, dark, len.toFloat(), colour)) out += polygon(p.ring.chunked(2).flatMap { (a, b) -> listOf(e + a, n + b) }, p.base, p.top, p.colour, p.glow)
         }
         val (points, outlines) = StreetProps.around(lat, lon, PROPS_RADIUS_M)
-        for (p in points) prop(p.kind, east(p.lon), north(p.lat), p.turnDeg, p.lenM, p.colour)
+        // None on the car's road as drawn.
+        for (p in points) if (own?.on(p.lat, p.lon) != true) prop(p.kind, east(p.lon), north(p.lat), p.turnDeg, p.lenM, p.colour)
         for (o in outlines) {
             val line = o.latLon.chunked(2).flatMap { (y, x) -> listOf(east(x), north(y)) }
             if (line.chunked(2).none { (e, n) -> kotlin.math.hypot(e, n) < PROPS_RADIUS_M }) continue
@@ -439,6 +450,39 @@ private fun refreshProps(style: Style, lat: Double, lon: Double, dark: Boolean) 
             }
         }
         ours.setGeoJson(FeatureCollection.fromFeatures(out))
+    }
+}
+
+/**
+ * The car's road as this map draws it ([ownRoad]), in the car's frame (metres right of the car, metres ahead), to keep
+ * the buildings and the props off it ([RoadClear]).
+ */
+private class OwnRoad(place: DoubleArray, road: List<Double>, private val halfM: Float) {
+    private val lat0 = place[0]
+    private val lon0 = place[1]
+    private val sin = kotlin.math.sin(Math.toRadians(place[2]))
+    private val cos = cos(Math.toRadians(place[2]))
+    private val east = METRES_PER_DEGREE * cos(Math.toRadians(lat0))
+    fun x(lat: Double, lon: Double) = ((lon - lon0) * east * cos - (lat - lat0) * METRES_PER_DEGREE * sin).toFloat()
+    fun z(lat: Double, lon: Double) = ((lon - lon0) * east * sin + (lat - lat0) * METRES_PER_DEGREE * cos).toFloat()
+    private val path = com.openauto.dash.roadwatch.Surroundings(road.chunked(2).flatMap { (la, lo) -> listOf(x(la, lo), z(la, lo)) })
+    private val to = path.path.filterIndexed { i, _ -> i % 2 == 1 }.max()
+
+    /** How far a building of [ring] moves to the car's right to clear the road; null: it lies across it. */
+    fun push(ring: List<Float>): Float? = com.openauto.dash.roadwatch.RoadClear.push(ring, -halfM - MARGIN_M, halfM + MARGIN_M, BEHIND_M, to, path::bendAt)
+
+    /** [push] metres to the car's right, as degrees of longitude and latitude. */
+    fun degrees(push: Float): Pair<Double, Double> = push * cos / east to -push * sin / METRES_PER_DEGREE
+
+    fun on(lat: Double, lon: Double): Boolean = z(lat, lon).let { it in BEHIND_M..to && kotlin.math.abs(x(lat, lon) - path.bendAt(it)) < halfM + MARGIN_M }
+
+    companion object {
+        private const val MARGIN_M = 1f
+        private const val BEHIND_M = -15f
+
+        /** None without a road, its width or the car's heading. */
+        fun of(place: DoubleArray, road: List<Double>?, halfM: Float): OwnRoad? =
+            if (road == null || road.size < 4 || halfM <= 0f || place[2].isNaN()) null else OwnRoad(place, road, halfM)
     }
 }
 
