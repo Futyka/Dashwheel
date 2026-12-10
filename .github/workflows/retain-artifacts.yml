@@ -1,0 +1,53 @@
+name: Retain two artifacts per category
+on:
+  push:
+    branches: [maintenance/actions-artifact-cleanup]
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: fork-artifact-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Keep newest two artifacts per name
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import collections, json, os, subprocess
+          repo = os.environ["REPO"]
+          if repo != "Futyka/Dashwheel":
+              raise SystemExit("Refusing to operate on another repository")
+          raw = subprocess.check_output(["gh", "api", "--paginate",
+              f"repos/{repo}/actions/artifacts?per_page=100", "--jq", ".artifacts[]"], text=True)
+          groups = collections.defaultdict(list)
+          for line in raw.splitlines():
+              if line.strip():
+                  artifact = json.loads(line)
+                  groups[artifact["name"]].append(artifact)
+          removed = 0
+          freed = 0
+          failures = []
+          for name, artifacts in sorted(groups.items()):
+              artifacts.sort(key=lambda a: (a["created_at"], a["id"]), reverse=True)
+              for artifact in artifacts[:2]:
+                  print("KEEP", name, artifact["id"], artifact["created_at"])
+              for artifact in artifacts[2:]:
+                  result = subprocess.run(["gh", "api", "--method", "DELETE",
+                      f"repos/{repo}/actions/artifacts/{artifact['id']}"], capture_output=True, text=True)
+                  if result.returncode:
+                      failures.append(artifact["id"])
+                      print("FAILED", name, artifact["id"], result.stderr.strip())
+                  else:
+                      removed += 1
+                      freed += artifact["size_in_bytes"]
+                      print("DELETED", name, artifact["id"], artifact["size_in_bytes"])
+          print(f"Confirmed deleted: {removed}; bytes: {freed}; failed: {len(failures)}")
+          if failures:
+              raise SystemExit(1)
+          PY
