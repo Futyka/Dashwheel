@@ -229,18 +229,19 @@ class RoadRecorder(context: Context) {
     private val samples = ArrayDeque<Sample>()
 
     /** The 3D road at one moment, and how the camera saw the road then: enough to lay the drawing over the video later. */
-    private class Drawn(val elapsedMs: Long, val picture: RoadPicture, val horizonY: Float, val carX: Float, val hfov: Float)
+    private class Drawn(val elapsedMs: Long, val picture: RoadPicture, val horizonY: Float, val carX: Float, val hfov: Float, val noMap: String?)
 
     private val drawn = ArrayDeque<Drawn>()
     @Volatile private var drawnAt = 0L
 
     /** The 3D road Road watch just drew, kept [DRAWN_EVERY_MS] apart: a clip gets those of its minute beside its video. */
-    fun picture(picture: RoadPicture, horizonY: Float, carX: Float, hfov: Float) {
+    /** [noMap]: why the drawing has no map, kept in the clip's road notes. */
+    fun picture(picture: RoadPicture, horizonY: Float, carX: Float, hfov: Float, noMap: String? = null) {
         val now = SystemClock.elapsedRealtime()
         if (now - drawnAt < DRAWN_EVERY_MS) return
         drawnAt = now
         handler.post {
-            drawn.addLast(Drawn(now, picture, horizonY, carX, hfov))
+            drawn.addLast(Drawn(now, picture, horizonY, carX, hfov, noMap))
             while (now - drawn.first().elapsedMs > RING_MS + AFTER_MS) drawn.removeFirst()
         }
     }
@@ -567,7 +568,9 @@ class RoadRecorder(context: Context) {
                 // The 3D road, one line a drawing, timed like the notes' samples: from the video's start.
                 if (roads.isNotEmpty()) File(dir, ClipInfo.ROAD_FILE).bufferedWriter().use { out ->
                     for (d in roads) {
-                        out.write("{\"offsetMs\":${d.elapsedMs - first},\"horizonY\":${d.horizonY},\"carX\":${d.carX},\"hfov\":${d.hfov},\"sketch\":")
+                        out.write("{\"offsetMs\":${d.elapsedMs - first},\"horizonY\":${d.horizonY},\"carX\":${d.carX},\"hfov\":${d.hfov},")
+                        d.noMap?.let { out.write("\"noMap\":${JSONObject.quote(it)},") }
+                        out.write("\"sketch\":")
                         out.write(LinkCodec.encode(RoadSketch(d.picture)).decodeToString())
                         out.write("}\n")
                     }
@@ -601,6 +604,8 @@ class RoadRecorder(context: Context) {
             .put("durationMs", durationMs)
             .put("noSound", true)
             .put("zoom", RoadStats.zoom.toDouble())
+            .put("frame", RoadStats.frame)
+            .put("farLook", RoadStats.hasFar)
             .put("segments", JSONArray(parts.map { JSONObject().put("name", it.name).put("bytes", it.length()).put("sha256", sha256(it)) }))
             .put("samples", JSONArray(rows.map { s ->
                 JSONObject()

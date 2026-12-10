@@ -33,6 +33,7 @@ import com.openauto.dash.link.KeepClip
 import com.openauto.dash.link.RoadScene
 import com.openauto.dash.link.RoadSketch
 import com.openauto.dash.roadwatch.RoadPicture
+import com.openauto.dash.roadwatch.RoadSign
 import com.openauto.dash.roadwatch.RoadRules
 import com.openauto.dash.roadwatch.RoadWarning
 import com.openauto.dash.vehicle.K
@@ -161,6 +162,7 @@ object RoadWatch {
             _live.value = true
             scene.signKmh?.let { SpeedLimit.sign(it) }
             if (scene.signEnd) SpeedLimit.endSign()
+            RoadSign.of(scene.sign)?.let { SpeedLimit.roadSign(it) }
             // The car's own speed when it gives one (the OBD, the CAN box), else the phone's GPS in the scene.
             _warning.value = rules.update(scene, carKmh?.toFloat(), indicating(), now)
             // And the car's word back to the phone, for the picture and the notes of its recording.

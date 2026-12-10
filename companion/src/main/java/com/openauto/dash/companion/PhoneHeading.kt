@@ -39,6 +39,9 @@ import kotlin.math.sqrt
 object PhoneHeading {
     @Volatile var radians: Float? = null
         private set
+    /** How fast the phone turns about the upright, radians a second, right positive, smoothed over half a second or so. */
+    @Volatile var yawRate: Float? = null
+        private set
     @Volatile var pitchDeg: Float? = null
         private set
     @Volatile private var rollDeg: Float? = null
@@ -91,6 +94,7 @@ object PhoneHeading {
                     if (lastNs != 0L) {
                         val dt = (e.timestamp - lastNs) / 1e9f
                         radians = (radians ?: 0f) + yaw * dt
+                        yawRate = (yawRate ?: yaw).let { it + (yaw - it) * (dt / RATE_S).coerceAtMost(1f) }
                         pitchDeg = faded((pitchDeg ?: 0f) + Math.toDegrees(nod.toDouble()).toFloat() * dt, dt)
                         rollDeg = faded((rollDeg ?: 0f) + Math.toDegrees(roll.toDouble()).toFloat() * dt, dt)
                     }
@@ -108,7 +112,15 @@ object PhoneHeading {
     private fun tilt(now: FloatArray?, placed: FloatArray?): Float? =
         if (now != null && placed != null) Mount.turnedDeg(placed, now) else null
 
+    /**
+     * Road watches listening: a new screen's starts before the old one's stops (an activity over another), and the old
+     * one's stop then left the new one with no gyroscope, compass nor tilt for the whole drive.
+     */
+    private var users = 0
+
+    @Synchronized
     fun start(context: Context) {
+        if (users++ > 0) return
         val sensors = context.getSystemService(SensorManager::class.java) ?: return
         val gyro = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE) ?: return
         val gravity = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: return
@@ -117,9 +129,13 @@ object PhoneHeading {
         sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sensors.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
     }
 
+    @Synchronized
     fun stop(context: Context) {
+        users = (users - 1).coerceAtLeast(0)
+        if (users > 0) return
         context.getSystemService(SensorManager::class.java)?.unregisterListener(listener)
         radians = null
+        yawRate = null
         pitchDeg = null
         rollDeg = null
         tiltDeg = null
@@ -130,4 +146,5 @@ object PhoneHeading {
 
     /** The nod fades over this long: a bump is gone before the next, a slope is not kept. */
     private const val PITCH_FADE_S = 2f
+    private const val RATE_S = 0.4f
 }

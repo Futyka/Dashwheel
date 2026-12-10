@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_sign_no_overtaking">Inhaalverbod</string>
+    <string name="road_sign_no_overtaking_trucks">Inhaalverbod voor vrachtwagens</string>
+    <string name="road_sign_end_no_overtaking">Einde inhaalverbod</string>
+    <string name="road_sign_no_entry">Inrijden verboden</string>
+    <string name="road_sign_no_vehicles">Gesloten voor alle voertuigen</string>
+    <string name="road_sign_no_trucks">Gesloten voor vrachtwagens</string>
+</resources>

@@ -45,6 +45,7 @@ data class PhotoAnswer(
     val steps: List<String> = emptyList(),
     val services: List<ServiceEntry> = emptyList(),
     val buildings: List<BuildingLook> = emptyList(),
+    val props: List<PropLook> = emptyList(),
     val error: String = ""
 ) : LinkMessage {
     companion object {
@@ -80,6 +81,15 @@ data class BuildingLook(
         const val SIDE_RIGHT = "right"
     }
 }
+
+/**
+ * Street furniture and plants Gemini saw along the street ahead: [count] of [kind] (com.openauto.dash.roadwatch.Props'
+ * names: lamp, bench, tree, shrub, flowers) spread from [x0] to [x1] across the photo (0 its left edge, 1 its right);
+ * or a wall, fence or hedge running from [x0] to [x1] along the pavement, of [colour] (#RRGGBB, "" not said); on the
+ * street's [side] (BuildingLook.SIDE_LEFT or SIDE_RIGHT, "" not said: on a bend, where it is across the photo misleads).
+ */
+@Serializable
+data class PropLook(val kind: String, val x0: Float, val x1: Float, val count: Int = 1, val colour: String = "", val side: String = "")
 
 /**
  * One line of the service booklet: an item of the car's servicing planner

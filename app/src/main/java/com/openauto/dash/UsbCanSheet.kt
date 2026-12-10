@@ -40,7 +40,7 @@ internal fun UsbCanRow(onClick: () -> Unit) {
 }
 
 /**
- * Which USB serial device is the CAN adapter ([UsbCan]), the bus's bit rate,
+ * Which USB device is the CAN adapter ([UsbCan]), the bus's bit rate,
  * whether it hears anything, and the frames heard, to find the one that
  * moves with a pedal, a door or the fuel gauge.
  */
@@ -56,7 +56,7 @@ internal fun UsbCanSheet(onDismiss: () -> Unit) {
     var attached by remember { mutableStateOf<List<UsbObdAdapter>?>(null) }
     var denied by remember { mutableStateOf(false) }
     var frames by remember { mutableStateOf<List<CanSeen>>(emptyList()) }
-    LaunchedEffect(looked, state) { attached = withContext(Dispatchers.IO) { UsbObd.attached(context) } }
+    LaunchedEffect(looked, state) { attached = withContext(Dispatchers.IO) { UsbCan.attached(context) } }
     // Twice a second: enough to see a byte move with a pedal, without redrawing at the bus's pace.
     LaunchedEffect(chosen) {
         while (chosen != null) {

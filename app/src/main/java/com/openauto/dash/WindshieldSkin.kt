@@ -504,6 +504,7 @@ private fun WsBandSpeed(m: TopBarModel) {
             Spacer(Modifier.width(14.dp))
             WsLimitSign(units.speed(it), 46.dp)
         }
+        RoadSignBadges(38.dp, Modifier.padding(start = 8.dp))
     }
 }
 

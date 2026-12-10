@@ -33,6 +33,10 @@ import android.view.Display
  * there, but its existing ones are simply carried across. It lives as long as
  * the process; with it gone, the windows on it are closed rather than dropped
  * fullscreen over the dashboard, and the tiles reopen their apps.
+ *
+ * While the car is off it is turned off as the screen is, its windows kept: a
+ * display left on held FYT units awake after the switch-off, and they lost
+ * their deep sleep for a cold boot (testers' logs, 2026-12-07).
  */
 internal object HiddenDisplay {
 
@@ -55,6 +59,7 @@ internal object HiddenDisplay {
     private var thread: HandlerThread? = null
 
     @Volatile private var disabled = false
+    private var carOff = false
     private var failures = 0
 
     /** The display's id, or null while it does not exist (never created, or given up on). */
@@ -88,7 +93,7 @@ internal object HiddenDisplay {
         sink.setOnImageAvailableListener({ r -> runCatching { r.acquireLatestImage()?.close() } }, Handler(worker.looper))
         val made = runCatching {
             dm.createVirtualDisplay(
-                NAME, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, sink.surface,
+                NAME, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, if (carOff) null else sink.surface,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or FLAG_DESTROY_CONTENT_ON_REMOVAL
             )
         }.getOrElse {
@@ -106,6 +111,21 @@ internal object HiddenDisplay {
         failures = 0
         Log.i(TAG, "hidden display ${made.display.displayId}: ${metrics.widthPixels}x${metrics.heightPixels} @ ${metrics.densityDpi} dpi")
         return made.display.displayId
+    }
+
+    /** The car switched off: the display goes off, as the screen does, keeping its windows. */
+    @Synchronized
+    fun carStopped() {
+        carOff = true
+        display?.let { d -> runCatching { d.setSurface(null) }.onFailure { Log.w(TAG, "could not turn it off", it) } }
+    }
+
+    /** The car switched on: the display is on again. */
+    @Synchronized
+    fun carStarted() {
+        carOff = false
+        val d = display ?: return
+        runCatching { d.setSurface(reader?.surface) }.onFailure { Log.w(TAG, "could not turn it on", it) }
     }
 
     /**

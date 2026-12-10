@@ -1,0 +1,7 @@
+road_yolox.tflite is YOLOX-S (https://github.com/Megvii-BaseDetection/YOLOX), as Qualcomm AI Hub Models
+builds it for Snapdragon NPUs: https://huggingface.co/qualcomm/Yolo-X, release v0.68.0, yolox-tflite-w8a8.zip
+(QAIRT 2.51, LiteRT 1.4.2). Both are under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+road_yolox_m.tflite (fetched by the app when the driver asks) is YOLOX-M from YOLOX's own release (yolox_m.onnx, 0.1.1rc0), its box decoding added and
+converted to LiteRT as tools/roadwatch-replay/yolox_m.md says. Apache License, Version 2.0, as above.

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_sign_no_overtaking">Dépassement interdit</string>
+    <string name="road_sign_no_overtaking_trucks">Dépassement interdit aux poids lourds</string>
+    <string name="road_sign_end_no_overtaking">Fin d\'interdiction de dépasser</string>
+    <string name="road_sign_no_entry">Sens interdit</string>
+    <string name="road_sign_no_vehicles">Circulation interdite</string>
+    <string name="road_sign_no_trucks">Interdit aux poids lourds</string>
+</resources>

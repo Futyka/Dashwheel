@@ -82,6 +82,18 @@ android {
         jvmTarget = "17"
     }
 
+    packaging {
+        jniLibs {
+            // Qualcomm's NPU code is loaded by the NPU itself, from files: kept unpacked on the phone.
+            useLegacyPackaging = true
+            // Only the S25's NPU (Snapdragon 8 Elite, Hexagon V79): every other generation's is 20 MB more each.
+            excludes += listOf(
+                "**/libQnnDsp*.so", "**/libQnnGpu.so",
+                "**/libQnnHtpV68*.so", "**/libQnnHtpV69*.so", "**/libQnnHtpV73*.so", "**/libQnnHtpV75*.so",
+                "**/libQnnHtpV81*.so", "**/libQnnHtpV85*.so"
+            )
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -117,13 +129,17 @@ dependencies {
     // The road recorder: the camera's video in segments, with the time, place and speed drawn into it.
     implementation("androidx.camera:camera-video:1.4.1")
     implementation("androidx.camera:camera-effects:1.4.1")
-    implementation("com.google.ai.edge.litert:litert:1.4.0")
+    // 1.4.2, not 1.4.0: under 1.4.0 Qualcomm's NPU delegate reads the convolutions' zero points wrong and refuses them (S25).
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
     // The detector on the phone's graphics chip where it can run there (RoadDetector).
-    implementation("com.google.ai.edge.litert:litert-gpu:1.4.0")
-    implementation("com.google.ai.edge.litert:litert-gpu-api:1.4.0")
+    implementation("com.google.ai.edge.litert:litert-gpu:1.4.2")
+    implementation("com.google.ai.edge.litert:litert-gpu-api:1.4.2")
+    // The detector on a Snapdragon's NPU (Qualcomm's AI Engine, an S25's): faster and far cooler than the chip or the processor.
+    implementation("com.qualcomm.qti:qnn-runtime:2.53.0")
+    implementation("com.qualcomm.qti:qnn-litert-delegate:2.53.0")
     // Road watch's 3D map (RoadMap3D): the head unit's map library, Mapbox's tiles with the driver's token.
     // With its GeoJSON and Gson: the map's native library looks their classes up when it loads, and crashes without them.
-    implementation("org.maplibre.gl:android-sdk:11.11.0")
+    implementation("org.maplibre.gl:android-sdk:13.8.0")
     // JVM unit tests (companion/src/test): telling a call notification's buttons apart.
     testImplementation("junit:junit:4.13.2")
 }

@@ -19,9 +19,15 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageEnhance
 
 SIDE = 32
-CLASSES = ["20", "30", "40", "50", "60", "70", "80", "90", "100", "110", "120", "130", "end", "other", "nothing"]
-# GTSRB's 43 classes to ours.
-GTSRB = {0: "20", 1: "30", 2: "50", 3: "60", 4: "70", 5: "80", 7: "100", 8: "120", 6: "end", 32: "end", 41: "end", 42: "end"}
+# The round red signs other than limits come last (link's RoadSign labels), so the first classes keep their place.
+CLASSES = ["20", "30", "40", "50", "60", "70", "80", "90", "100", "110", "120", "130", "end", "other", "nothing",
+           "no_overtaking", "no_overtaking_trucks", "end_no_overtaking", "no_entry", "no_vehicles", "no_trucks"]
+# GTSRB's 43 classes to ours. 41 and 42 end a ban on overtaking, not a limit: read as "end" they used to drop it.
+GTSRB = {0: "20", 1: "30", 2: "50", 3: "60", 4: "70", 5: "80", 7: "100", 8: "120", 6: "end", 32: "end",
+         9: "no_overtaking", 10: "no_overtaking_trucks", 41: "end_no_overtaking", 42: "end_no_overtaking",
+         15: "no_vehicles", 16: "no_trucks", 17: "no_entry"}
+# Signs whose mirror image is the same sign (or a country's version of it: which car is red varies), learnt both ways.
+MIRRORED = {"no_overtaking", "no_overtaking_trucks", "end_no_overtaking", "no_entry", "no_vehicles", "no_trucks"}
 DRAWN = ["20", "30", "40", "50", "60", "70", "80", "90", "100", "110", "120", "130"]
 # Round red signs that carry a number but no speed: weight, height and width limits (a 3,5t at a village's entrance
 # read as 110 on the phone, 2026-10-27). Written over real signs like the limits, into "other".
@@ -122,6 +128,9 @@ def build(train_parquet, frames, per_drawn, nothing_n):
         cls = GTSRB.get(label, "other")
         X.append(np.asarray(rough(face_of(img))))
         Y.append(CLASSES.index(cls))
+        if cls in MIRRORED:
+            X.append(np.asarray(rough(face_of(img.transpose(Image.FLIP_LEFT_RIGHT)))))
+            Y.append(CLASSES.index(cls))
         if cls.isdigit() and min(img.size) >= 40:
             canvases.append(img)
     for number in DRAWN:
@@ -204,6 +213,14 @@ def main():
     sel = np.isin(Yt, limits)
     pred = model.predict(Xt[sel], verbose=0).argmax(1)
     print(f"GTSRB limits ({sel.sum()} signs): {(pred == Yt[sel]).mean() * 100:.2f} % right, {(np.isin(pred, limits) & (pred != Yt[sel])).mean() * 100:.2f} % read as another limit")
+    # The other round signs, each: what the car shows beside the limit.
+    pred = model.predict(Xt, verbose=0)
+    for name in sorted(MIRRORED, key=CLASSES.index):
+        k = CLASSES.index(name)
+        m = Yt == k
+        sure = pred[m].max(1) >= 0.8
+        print(f"  {name:>21}: {m.sum():4d} signs, {(pred[m].argmax(1) == k).mean() * 100:.1f} % right, sure and right {((pred[m].argmax(1) == k) & sure).mean() * 100:.1f} %;"
+              f" other signs read as it, sure: {((pred[~m].argmax(1) == k) & (pred[~m].max(1) >= 0.8)).sum()}")
     if a.faces:
         Xf, Yf = phone_faces(a.faces)
         if Xf is not None:

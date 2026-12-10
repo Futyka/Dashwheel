@@ -176,12 +176,7 @@ object LocationFeed {
         if (refs++ > 0) return true
         manager = lm
         restoreHeading(context)
-        runCatching {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper())
-        }
-        runCatching {
-            lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 0f, listener, Looper.getMainLooper())
-        }
+        if (!parked) listen(lm)
         runCatching {
             (lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
                 ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER))?.let { setLocation(it) }
@@ -196,6 +191,38 @@ object LocationFeed {
         manager = null
         main.removeCallbacks(expire)
         setFreshSpeed(null)
+    }
+
+    /**
+     * The car switched off: the GPS stops for every holder (the drive log, the tiles, the TPMS watch hold it for the
+     * whole process), and comes back with the ignition. A GPS fixing once a second through the night kept the unit
+     * awake until its firmware gave up the deep sleep and powered off: a full boot at the next start (testers,
+     * 2026-12-07). Main thread, as [acquire]. The last [location] is kept, for the parked spot.
+     */
+    @SuppressLint("MissingPermission")
+    fun setParked(on: Boolean) {
+        if (on == parked) return
+        parked = on
+        val lm = manager ?: return
+        if (on) {
+            lm.removeUpdates(listener)
+            main.removeCallbacks(expire)
+            setFreshSpeed(null)
+        } else {
+            listen(lm)
+        }
+    }
+
+    private var parked = false
+
+    @SuppressLint("MissingPermission")
+    private fun listen(lm: LocationManager) {
+        runCatching {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper())
+        }
+        runCatching {
+            lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 0f, listener, Looper.getMainLooper())
+        }
     }
 
     fun resetTrip() {

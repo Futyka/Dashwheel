@@ -551,9 +551,6 @@ internal object EmbeddedApp {
     /** The value by which it reopens none. */
     private const val NO_NAVI = "not_restore_navi"
 
-    /** How long the firmware is given to save its record at switch-off before it is looked at. */
-    private const val NAVI_SAVED_MS = 2_000L
-
     /** How long after a touch on the dashboard, or a key, what opens full screen is the user's doing. */
     private const val USER_OPENS_MS = 3_000L
 
@@ -622,20 +619,17 @@ internal object EmbeddedApp {
     /**
      * The ignition went off: the dashboard comes in front at once, so the unit
      * sleeps, and wakes, on it (the app that was in front goes on behind it:
-     * music, guidance), and the unit is not to reopen any app full screen at
-     * the next start.
+     * music, guidance). The firmware's record of the app to reopen is left alone
+     * here: wiped through the shell while the unit went to sleep, FYT units lost
+     * their deep sleep and cold-booted (TheNobody, only with Shizuku, 2026-12-09).
      */
     fun carStopped(context: Context) {
         mainScope.launch { bringHome(context, "switch-off") }
-        scope.launch {
-            delay(NAVI_SAVED_MS)
-            forgetNaviToRestore(context)
-        }
     }
 
     /**
      * The ignition came on: the unit reads its record a few seconds from now,
-     * so it is wiped again first, then watched in case it opens the app anyway.
+     * so it is wiped first, then watched in case it opens the app anyway.
      */
     fun carStarted(context: Context) {
         scope.launch { forgetNaviToRestore(context) }
@@ -982,11 +976,11 @@ internal object EmbeddedApp {
     }
 
     /** Whether the on-screen keyboard shows (for an app inside a tile, typing a search). */
-    private fun keyboardUp(context: Context): Boolean = Edition.full && runCatching {
-        // @hide, public on Android 10 and 11.
+    private fun keyboardUp(context: Context): Boolean = SplitAccessibilityService.keyboardShows() ?: (Edition.full && runCatching {
+        // @hide, public on Android 10 and 11; it misses the keyboard of a tile's app on newer ones, so only without the service.
         val imm = context.getSystemService(InputMethodManager::class.java)
         (HiddenApi.invoke(InputMethodManager::class.java, imm, "getInputMethodWindowVisibleHeight") as Int) > 0
-    }.getOrDefault(false)
+    }.getOrDefault(false))
 
     /**
      * A key seen by the accessibility service before anyone else, while a

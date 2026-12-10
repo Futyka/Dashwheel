@@ -67,6 +67,9 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.Companion">
+        <!-- Road watch's vehicle finder on a Snapdragon's NPU: the system's link to the DSP, which an app
+             targeting Android 12+ may only load when it names it here. Not required: other phones lack it. -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
 
         <activity
             android:name=".MainActivity"

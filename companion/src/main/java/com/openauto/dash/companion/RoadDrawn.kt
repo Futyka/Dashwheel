@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openauto.dash.roadwatch.PlacedVehicle
 import com.openauto.dash.roadwatch.RoadWarning
+import com.openauto.dash.roadwatch.ThingKind
 import com.openauto.dash.roadwatch.VehicleKind
 import kotlin.math.PI
 import kotlin.math.exp
@@ -127,7 +128,13 @@ internal fun RoadDrawn(view: RoadView, modifier: Modifier = Modifier) {
             motion.travelled = (motion.travelled + (view.speedKmh ?: 0f) / 3.6f * dt) % (DASH_EVERY_M * POST_EVERY_M)
             val ease = 1f - exp(-dt * 8f)
             motion.carX += ((view.lane.offset ?: 0f) * OFFSET_TO_M - motion.carX) * ease
-            val placed = view.placed.mapIndexed { i, v ->
+            // The vehicles the 3D views draw, where Road watch steadies them (lanes held, parked ones kept still, a
+            // lost one held a moment): the same cars in the same lanes whichever view is on. The boxes' own places otherwise.
+            // (Their places aside are from the lane's middle, the boxes' from the car.)
+            val vehicles = if (!RoadTelemetry.experimental.value) view.placed else view.picture.things.filter { it.kind.vehicle }.map { t ->
+                PlacedVehicle(t.id, if (t.kind == ThingKind.VAN) VehicleKind.CAR else VehicleKind.valueOf(t.kind.name), t.z, t.x - motion.carX, t.lead)
+            }
+            val placed = vehicles.mapIndexed { i, v ->
                 // An untracked box has no number of its own: its place in the list stands in for it.
                 val key = if (v.id != 0) v.id else -1 - i
                 val cur = motion.shown.getOrPut(key) { floatArrayOf(v.aheadM, v.sideM) }
@@ -245,7 +252,7 @@ private fun DrawScope.vehicle(eye: Eye, v: PlacedVehicle, carX: Float, warn: Roa
     val foot = eye.at(carX + v.sideM, z)
     val m = eye.perM(z)
     // Far off it comes out of the haze.
-    val fade = ((FAR_M * 0.6f - v.aheadM) / 30f).coerceIn(0f, 1f)
+    val fade = ((com.openauto.dash.roadwatch.DrawnRoad.FAR_M - v.aheadM) / 30f).coerceIn(0f, 1f)
     if (fade == 0f) return
     if (v.lead) {
         val tone = if (warn == RoadWarning.COLLISION || warn == RoadWarning.TOO_CLOSE) CompanionColors.Red else Cyan

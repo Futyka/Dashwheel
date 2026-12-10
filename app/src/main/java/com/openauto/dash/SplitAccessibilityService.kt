@@ -549,6 +549,19 @@ class SplitAccessibilityService : AccessibilityService() {
         /** The package of the window the keys go to now, or null without the service. */
         fun frontPackage(): String? = instance?.let { s -> runCatching { s.rootInActiveWindow?.packageName?.toString() }.getOrNull() }
 
+        /**
+         * Whether the on-screen keyboard has a window on any screen, or null without the service.
+         * Unlike the hidden InputMethodManager height, this sees a keyboard another app opened.
+         */
+        fun keyboardShows(): Boolean? = instance?.let { s ->
+            runCatching {
+                val windows = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    s.windowsOnAllDisplays.let { all -> (0 until all.size()).flatMap { all.valueAt(it) } }
+                } else s.windows
+                windows.any { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            }.getOrNull()
+        }
+
         /** Back, as the service sends it: true when it was sent. */
         fun sendBack(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_BACK) == true
 

@@ -61,7 +61,7 @@ class SteadyVehicles {
             k.at = now
             // One near and beside the car's lane that the camera lost is being passed: it is out of the picture, not hidden.
             val passed = k.z < PASSED_WITHIN_M && abs(k.x) > RoadPicture.LANE_M * 0.6f
-            if (id in left || passed || now - k.seenAt > HOLD_MS || k.z < DrawnRoad.NEAR_M || k.z > DrawnRoad.FAR_M) gone += id
+            if (id in left || passed || now - k.seenAt > (if (k.hits >= STEADY_HITS) STEADY_HOLD_MS else HOLD_MS) || k.z < DrawnRoad.NEAR_M || k.z > DrawnRoad.FAR_M) gone += id
         }
         gone.forEach(tracks::remove)
         // Not on its first sighting alone: what the detector invents for a frame or two is not drawn.
@@ -82,6 +82,13 @@ class SteadyVehicles {
         const val MAX_PACE_MPS = 70f
         /** Kept this long unseen, and drawn once seen this often over this long. */
         const val HOLD_MS = 700L
+        /**
+         * One seen this often is a vehicle, not a box the detector invented: kept this long unseen, so it does not blink
+         * out while the detector doubts it (far off, behind another). Going out of the picture, passed or out of range
+         * still lets it go at once.
+         */
+        const val STEADY_HITS = 8
+        const val STEADY_HOLD_MS = 4_000L
         const val CONFIRM_HITS = 2
         const val CONFIRM_MS = 100L
         /** Lost this near and beside the car's lane, a vehicle has been passed. */

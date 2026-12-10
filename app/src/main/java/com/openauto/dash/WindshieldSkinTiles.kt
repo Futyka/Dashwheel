@@ -463,6 +463,7 @@ private fun WsSpeedHud(env: SkinTileEnv) {
                 Spacer(Modifier.width(16.dp))
                 WsLimitSign(units.speed(it), sign)
             }
+            RoadSignBadges(sign * 0.8f, Modifier.padding(start = 8.dp))
         }
     }
 }

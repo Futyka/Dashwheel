@@ -17,6 +17,15 @@ class WallpaperTest {
     @Test fun sameShapeKeepsAll() =
         assertEquals(IntOffset(0, 0) to IntSize(1920, 1080), coverCrop(1920, 1080, 1280f, 720f))
 
+    @Test fun portraitPhotoKeepsEnoughToFillTheWidth() =
+        assertEquals(0.64f, fitScale(3000, 4000, 1920, 1080), 0.001f)
+
+    @Test fun landscapePhotoKeepsEnoughToFillTheHeight() =
+        assertEquals(0.48f, fitScale(4000, 3000, 1920, 1080), 0.001f)
+
+    @Test fun smallPhotoIsNeverBlownUp() =
+        assertEquals(1f, fitScale(800, 600, 1920, 1080), 0f)
+
     @Test fun noBoxYetKeepsAll() =
         assertEquals(IntOffset(0, 0) to IntSize(800, 600), coverCrop(800, 600, 0f, 0f))
 }

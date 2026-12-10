@@ -641,8 +641,13 @@ class RoadPictureTest {
         // Unseen for a few frames it stays; found again under another id it is the same one, not two.
         assertEquals(1, s.update(emptyList(), 3_300L).size)
         assertEquals(listOf(9), s.update(listOf(car(0.2f, 30f, id = 9)), 3_400L).map { it.id })
-        // Unseen for long, it is gone.
-        assertTrue(s.update(emptyList(), 4_400L).isEmpty())
+        // Seen often, it is held while unseen for seconds; unseen for longer, it is gone.
+        assertEquals(1, s.update(emptyList(), 6_400L).size)
+        assertTrue(s.update(emptyList(), 7_500L).isEmpty())
+        // Seen only twice, it is let go soon: what the detector invents does not linger.
+        val u = SteadyVehicles()
+        u.update(listOf(car(0f, 30f)), 0L); u.update(listOf(car(0f, 30f)), 100L)
+        assertTrue(u.update(emptyList(), 900L).isEmpty())
         // One that comes at 30 m/s is not left behind.
         val t = SteadyVehicles()
         for (f in 0..20) last = t.update(listOf(car(-3.5f, 90f - 3f * f)), f * 100L)

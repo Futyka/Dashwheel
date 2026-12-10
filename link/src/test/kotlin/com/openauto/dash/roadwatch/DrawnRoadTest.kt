@@ -42,6 +42,12 @@ class DrawnRoadTest {
     }
 
     @Test
+    fun aFollowedVehicleFarOffIsDrawnThoughItsBoxIsDoubtful() {
+        val placed = DrawnRoad.place(listOf(seen(VehicleKind.CAR, 160f, 0f, score = 0.25f, id = 3)), lead = null, band = band, carX = 0.5f, hfovDeg = 66f)
+        assertEquals(160f, placed.single().aheadM, 2f)
+    }
+
+    @Test
     fun theCarsOwnBonnetIsNoVehicleAndOneClimbingAheadIs() {
         val band = RoadBand(horizonY = 0.45f, bonnetY = 0.92f)
         // The detector's whole look taken for a car, at the picture's foot: the dashboard and the road over it.

@@ -5,6 +5,9 @@
 # Road watch's detector (LiteRT): its Java side is called from native code.
 -keep class org.tensorflow.lite.** { *; }
 -dontwarn org.tensorflow.lite.**
+# Qualcomm's NPU delegate: its native code reads its options' fields and enums by name.
+-keep class com.qualcomm.qti.** { *; }
+-dontwarn com.qualcomm.qti.**
 # LocationListener: the empty provider/status overrides must survive R8, or
 # Android 10 phones crash with AbstractMethodError (default methods only from
 # Android 11; issue #156).

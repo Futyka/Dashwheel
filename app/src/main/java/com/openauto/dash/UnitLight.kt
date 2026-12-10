@@ -59,7 +59,8 @@ object UnitLight {
     private const val KEY_NIGHT = "night"
     private const val KEY_FOLLOW = "follow"
     const val MAX = 255
-    const val MIN = 5
+    // 5 %: lower and a slip of the finger blacks the screen out while driving
+    const val MIN = 13
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var started = false
@@ -88,8 +89,8 @@ object UnitLight {
         started = true
         val app = context.applicationContext
         val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        _day.value = p.getInt(KEY_DAY, 200)
-        _night.value = p.getInt(KEY_NIGHT, 60)
+        _day.value = p.getInt(KEY_DAY, 200).coerceIn(MIN, MAX)
+        _night.value = p.getInt(KEY_NIGHT, 60).coerceIn(MIN, MAX)
         _follow.value = p.getBoolean(KEY_FOLLOW, false)
         AutoLight.start(app)
         _dark.value = darkNow(app)

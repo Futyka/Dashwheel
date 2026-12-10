@@ -6,7 +6,7 @@ import kotlin.math.floor
  * The roads and buildings of one vector map tile (Mapbox Vector Tile bytes in
  * OpenMapTiles' layout, as OpenFreeMap serves them): the `transportation`
  * layer's lines a car drives on, and the `building` layer's outlines with
- * their heights and, where a mapper gave it, their colour. Only what the drawn road needs is read; the display's own
+ * their heights and, where a mapper gave it, their colour; the woods and parks (`landcover`, `park`), for trees. Only what the drawn road needs is read; the display's own
  * VectorTile reads buildings alone, in its own units.
  */
 object MapTile {
@@ -20,17 +20,18 @@ object MapTile {
     fun parse(bytes: ByteArray, x: Int, y: Int, zoom: Int = ZOOM): RoadMap {
         val roads = ArrayList<MapRoad>()
         val buildings = ArrayList<MapBuilding>()
+        val greens = ArrayList<MapGreen>()
         runCatching {
             val tile = Reader(bytes, 0, bytes.size)
             while (tile.more()) {
                 val tag = tile.varint().toInt()
-                if (tag == LAYER) layer(tile.sub(), x, y, zoom, roads, buildings) else tile.skip(tag and 7)
+                if (tag == LAYER) layer(tile.sub(), x, y, zoom, roads, buildings, greens) else tile.skip(tag and 7)
             }
         }
-        return RoadMap(roads, buildings)
+        return RoadMap(roads, buildings, greens)
     }
 
-    private fun layer(r: Reader, x: Int, y: Int, zoom: Int, roads: MutableList<MapRoad>, buildings: MutableList<MapBuilding>) {
+    private fun layer(r: Reader, x: Int, y: Int, zoom: Int, roads: MutableList<MapRoad>, buildings: MutableList<MapBuilding>, greens: MutableList<MapGreen>) {
         var name = ""
         var extent = 4096
         val features = ArrayList<Reader>()
@@ -47,7 +48,7 @@ object MapTile {
                 else -> r.skip(tag and 7)
             }
         }
-        if (name != "transportation" && name != "building") return
+        if (name != "transportation" && name != "building" && name != "landcover" && name != "park") return
         val tiles = (1 shl zoom).toDouble()
         for (f in features) {
             var type = 0
@@ -67,6 +68,10 @@ object MapTile {
                 val half = HALF_WIDTH_M[tags["class"]] ?: continue
                 if (type != LINE) continue
                 for (line in paths(g)) if (line.size >= 4) roads += MapRoad(world(line, 0, x, extent, tiles), world(line, 1, y, extent, tiles), half, tags["oneway"].let { it == true || (it as? Number)?.toInt()?.let { n -> n != 0 } == true })
+            } else if (name == "landcover" || name == "park") {
+                val wood = tags["class"] == "wood" || tags["class"] == "forest"
+                if (type != POLYGON || (!wood && tags["class"] != "park")) continue
+                for (ring in paths(g)) if (ring.size >= 6 && area(ring) > 0) greens += MapGreen(world(ring, 0, x, extent, tiles), world(ring, 1, y, extent, tiles), wood)
             } else {
                 if (type != POLYGON || tags["hide_3d"] == true) continue
                 val height = (tags["render_height"] as? Number)?.toFloat() ?: DEFAULT_HEIGHT_M
@@ -209,7 +214,7 @@ object MapTile {
     private const val DEFAULT_HEIGHT_M = 6f
 
     /** What a car drives on, by OpenMapTiles' class, and half how wide each is drawn where it isn't the car's own road. */
-    private val HALF_WIDTH_M = mapOf<Any?, Float>(
+    val HALF_WIDTH_M = mapOf<Any?, Float>(
         "motorway" to 5.5f, "trunk" to 5f, "primary" to 4.5f, "secondary" to 4f, "tertiary" to 3.5f,
         "minor" to 3f, "service" to 2f, "busway" to 3f
     )

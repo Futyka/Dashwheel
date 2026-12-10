@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The signs Road watch read besides the limit, beside the limit sign in the skins (RoadSignBadges.kt): what a screen reader says. -->
+    <string name="road_sign_no_overtaking">No overtaking</string>
+    <string name="road_sign_no_overtaking_trucks">No overtaking for lorries</string>
+    <string name="road_sign_end_no_overtaking">End of no overtaking</string>
+    <string name="road_sign_no_entry">No entry</string>
+    <string name="road_sign_no_vehicles">No vehicles</string>
+    <string name="road_sign_no_trucks">No lorries</string>
+</resources>

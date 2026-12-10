@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="can_usb_title">USB CAN-адаптер</string>
-    <string name="can_usb_detail">CANable или другой slcan-адаптер на шине CAN автомобиля</string>
-    <string name="can_usb_explanation">USB CAN-адаптер с прошивкой slcan, например CANable, подключённый к CAN-H, CAN-L и массе автомобиля. Dashwheel только слушает и никогда ничего не отправляет в шину. Выберите его ниже, затем добавьте значения С шины CAN в Моих показаниях.</string>
+    <string name="can_usb_detail">CANable или другой slcan- или candleLight-адаптер на шине CAN автомобиля</string>
+    <string name="can_usb_explanation">USB CAN-адаптер с прошивкой slcan или candleLight, например CANable, подключённый к CAN-H, CAN-L и массе автомобиля. Dashwheel только слушает и никогда ничего не отправляет в шину. Выберите его ниже, затем добавьте значения С шины CAN в Моих показаниях.</string>
     <string name="can_usb_bitrate">Скорость шины</string>
     <string name="can_usb_bitrate_hint">500k для большинства авто с 2008 года. Если ничего не приходит, попробуйте 125k или 250k.</string>
-    <string name="can_usb_not_slcan_hint">Он не ответил на команды slcan. CANable нужна прошивка slcan: с candleLight это не последовательный порт.</string>
+    <string name="can_usb_not_slcan_hint">Он не ответил как slcan- или candleLight-адаптер. Проверьте его прошивку или подключите заново.</string>
     <string name="can_usb_no_listen_hint">Его прошивка не умеет слушать без передачи, поэтому Dashwheel его не открывает. Обновите прошивку slcan.</string>
     <string name="can_usb_quiet_hint">Ничего не слышно: включите зажигание, проверьте проводку или попробуйте другую скорость шины.</string>
     <string name="can_usb_frames">Услышано кадров: %1$d</string>

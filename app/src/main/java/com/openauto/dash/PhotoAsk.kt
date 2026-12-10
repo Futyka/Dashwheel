@@ -1,7 +1,9 @@
 package com.openauto.dash
 
 import android.content.Context
+import com.openauto.dash.link.PropLook
 import com.openauto.dash.link.BuildingLook
+import com.openauto.dash.roadwatch.Props
 import com.openauto.dash.roadwatch.BuildingStyle
 import com.openauto.dash.link.LinkMessage
 import com.openauto.dash.link.PhotoAnswer
@@ -126,9 +128,23 @@ internal object PhotoPrompt {
                 .put("shops", JSONObject().put("type", "BOOLEAN"))
                 .put("balconies", JSONObject().put("type", "BOOLEAN"))
         ).put("required", JSONArray(listOf("side", "left", "right", "facade", "roof", "floors", "roof_shape", "material", "window_spacing", "shops", "balconies")))
+        val prop = JSONObject().put("type", "OBJECT").put(
+            "properties",
+            JSONObject()
+                .put("kind", JSONObject().put("type", "STRING").put("enum", JSONArray(Props.ASKED)))
+                .put("left", JSONObject().put("type", "NUMBER"))
+                .put("right", JSONObject().put("type", "NUMBER"))
+                .put("count", JSONObject().put("type", "INTEGER"))
+                .put("colour", JSONObject().put("type", "STRING"))
+                .put("side", JSONObject().put("type", "STRING").put("enum", JSONArray(listOf("left", "right"))))
+        ).put("required", JSONArray(listOf("kind", "side", "left", "right", "count")))
         return JSONObject().put("type", "OBJECT")
-            .put("properties", JSONObject().put("buildings", JSONObject().put("type", "ARRAY").put("items", building)))
-            .put("required", JSONArray(listOf("buildings")))
+            .put(
+                "properties", JSONObject()
+                    .put("buildings", JSONObject().put("type", "ARRAY").put("items", building))
+                    .put("props", JSONObject().put("type", "ARRAY").put("items", prop))
+            )
+            .put("required", JSONArray(listOf("buildings", "props")))
     }
 
     fun buildings(): String = buildString {
@@ -144,7 +160,13 @@ internal object PhotoPrompt {
         appendLine("- window_spacing: narrow (windows close together), normal, wide (few, far apart).")
         appendLine("- shops: true when its ground floor is mostly shop fronts.")
         appendLine("- balconies: true when most of its windows above the ground floor have balconies.")
-        append("Leave out what is not a building (trees, walls, fences, cars) and buildings too far or too hidden to make out. None: an empty list.")
+        appendLine("Leave out what is not a building (trees, walls, fences, cars) and buildings too far or too hidden to make out. None: an empty list.")
+        appendLine("Then list in props the street lamps, benches, trees, shrubs and flowers (beds, pots, planters) beside the street, and the walls, fences and hedges along the pavement (often in front of the houses), at most $MAX_PROPS entries:")
+        appendLine("- kind: lamp, bench, tree, shrub, flowers, wall, fence or hedge.")
+        appendLine("- side: which side of the street it stands on, left or right (on a bend, of the street, not of the photo).")
+        appendLine("- left, right: where it spans across the photo, as fractions of the photo's width, as for buildings; for a wall, fence or hedge, where it begins and ends along the street.")
+        appendLine("- count: how many: a row of 5 trees, or 3 lamps along the pavement, is one entry with count 5 or 3; 1 for a wall, fence or hedge.")
+        append("- colour: for a wall or a fence, its main colour as #RRGGBB in daylight; otherwise empty. None: an empty list.")
     }
 
     /** The street's buildings one by one, colours, floors and places that make sense only; null when unusable. */
@@ -176,7 +198,24 @@ internal object PhotoPrompt {
         }.take(MAX_BUILDINGS)
     }
 
+    /** Street furniture and plants, rows counted as one: [PropLook]s that make sense only; none when unusable. */
+    fun parseProps(text: String): List<PropLook> {
+        val list = jsonIn(text)?.optJSONArray("props") ?: return emptyList()
+        return (0 until list.length()).mapNotNull { i ->
+            val o = list.optJSONObject(i) ?: return@mapNotNull null
+            val kind = o.optString("kind").trim().lowercase().takeIf { it in Props.ASKED } ?: return@mapNotNull null
+            val x0 = o.optDouble("left", -1.0).toFloat()
+            val x1 = o.optDouble("right", -1.0).toFloat()
+            if (x0 !in 0f..1f || x1 !in 0f..1f || x1 < x0) return@mapNotNull null
+            val colour = o.optString("colour").trim().takeIf { Regex("#[0-9A-Fa-f]{6}").matches(it) }?.uppercase().orEmpty()
+            val side = o.optString("side").trim().lowercase().takeIf { it == "left" || it == "right" }.orEmpty()
+            PropLook(kind, x0, x1, if (kind in Props.LINES) 1 else o.optInt("count", 1).coerceIn(1, MAX_COUNT), colour, side)
+        }.take(MAX_PROPS)
+    }
+
     private const val MAX_BUILDINGS = 10
+    private const val MAX_PROPS = 15
+    private const val MAX_COUNT = 12
 
     /** How far apart windows are, metres, by Gemini's word for it. */
     private val SPACING = linkedMapOf("normal" to 3f, "narrow" to 2.2f, "wide" to 4.2f)
@@ -242,7 +281,7 @@ internal object PhotoAsk {
             val reply = AiClient.generate(config, PhotoPrompt.buildings(), PhotoPrompt.buildingsSchema(), budgetMs = BUDGET_MS, audio = jpeg, audioMime = "image/jpeg")
                 .getOrElse { return failed(AiMechanic.describe(app, it)) }
             val looks = PhotoPrompt.parseBuildings(reply.text) ?: return failed(res.getString(R.string.ai_error_unreadable))
-            return PhotoAnswer(q.id, q.kind, ok = true, buildings = looks)
+            return PhotoAnswer(q.id, q.kind, ok = true, buildings = looks, props = PhotoPrompt.parseProps(reply.text))
         }
         val car = CarProfileStore.current.promptDescription()
         val light = q.kind != PhotoQuestion.BOOKLET

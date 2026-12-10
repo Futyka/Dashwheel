@@ -62,6 +62,8 @@ object CarPower {
     private fun setIgnition(on: Boolean?) {
         ignition = on
         busPublisher.put(K.IGNITION, on)
+        // Unknown (a firmware that hasn't spoken yet) keeps the GPS: only a car known off stops it.
+        LocationFeed.setParked(on == false)
     }
 
     /** When this process saw the car switched on (elapsedRealtime), 0 if it hasn't. */
@@ -218,6 +220,7 @@ object CarPower {
             // A problem reported while no PC watched: GitHub, once the unit is on a network again.
             DebugLog.issueUntakenSoon(context)
         }
+        HiddenDisplay.carStarted()
         EmbeddedApp.carStarted(context)
         MediaResume.carStarted(context)
         WazeWake.carWoke(context)
@@ -236,6 +239,7 @@ object CarPower {
         DebugLog.note(context, "ignition off, ${speedKmhNow() ?: "?"} km/h, ${Vehicle.bus.now(K.BATTERY_VOLTS) ?: "?"} V")
         ResourceWatch.noteNow(context, "ignition off")
         DebugLog.snapshot(context, "ignition off")
+        HiddenDisplay.carStopped()
         EmbeddedApp.carStopped(context)
         MediaResume.carStopped(context)
         // What the drive counted is written now: the unit may kill the app within seconds.
@@ -253,7 +257,32 @@ object CarPower {
                 ?.let { ParkingStore.save(context, it) }
         }
         scope.launch { runCatching { ObdBluetoothManager.disconnect() } }
+        scope.launch { noteWhatKeepsAwake(context) }
     }
+
+    /**
+     * A unit that should be asleep and isn't: what holds it, noted while the ignition stays off. A timer only fires
+     * while the unit is awake, so each line is the unit up when it shouldn't be, with the wake locks and the screens
+     * still on. Lost deep sleeps were reported after the GPS and the screen were let go (testers, 2026-12-07).
+     */
+    private suspend fun noteWhatKeepsAwake(context: Context) {
+        if (Edition.play || !DockShell.unattended(context)) return
+        for (afterMin in AWAKE_CHECKS_MIN) {
+            kotlinx.coroutines.delay(afterMin * 60_000L - (SystemClock.elapsedRealtime() - switchedOffAt))
+            if (ignition != false) return
+            val held = runCatching { DockShell.shell(context, AWAKE_CMD) }.getOrDefault("").lines()
+                .map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" | ")
+            DebugLog.note(context, "still awake ${afterMin} min after off: $held")
+        }
+    }
+
+    /** When, in minutes after the switch-off, [noteWhatKeepsAwake] looks. */
+    private val AWAKE_CHECKS_MIN = listOf(1L, 3L, 10L, 30L, 60L)
+
+    /** The wake locks Android and the kernel hold, the power state, and each display's state. */
+    private const val AWAKE_CMD = "dumpsys power | grep -E 'mWakefulness=|_WAKE_LOCK' | head -n 25; " +
+        "echo kernel: \$(cat /sys/power/wake_lock 2>/dev/null); " +
+        "dumpsys display | grep -oE 'DisplayDeviceInfo\\{\"[^\"]*\"|, state [A-Z_]+' | paste -sd ' ' | head -c 1500"
 
     /** Where the car is: the dashboard's GPS feed if it's running, else the system's last fix. */
     @SuppressLint("MissingPermission")

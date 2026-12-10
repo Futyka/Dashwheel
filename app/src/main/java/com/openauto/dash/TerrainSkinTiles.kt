@@ -721,7 +721,10 @@ private fun TrSpeed(env: SkinTileEnv) {
         val numSize = trFit("188", innerW * 0.75f, innerH - 50.dp, 34f, 190f)
         Box(Modifier.fillMaxSize().padding(pad)) {
             TrLabel(trJoin(stringResource(R.string.terrain_speed), source), Modifier.align(Alignment.TopStart))
-            limit?.let { Box(Modifier.align(Alignment.TopEnd)) { TrLimitSign(units.speed(it), sign) } }
+            Row(Modifier.align(Alignment.TopEnd), verticalAlignment = Alignment.CenterVertically) {
+                RoadSignBadges(sign * 0.8f, Modifier.padding(end = 6.dp))
+                limit?.let { TrLimitSign(units.speed(it), sign) }
+            }
             Row(Modifier.align(Alignment.BottomStart), verticalAlignment = Alignment.Bottom) {
                 TrLine(speed?.let { units.speed(it).toString() } ?: "–", trText(if (speed != null) numSize else numSize * 0.6f, color, FontWeight.Light, figure = true), Modifier.alignByBaseline(), overflow = TextOverflow.Clip)
                 Spacer(Modifier.width(8.dp))

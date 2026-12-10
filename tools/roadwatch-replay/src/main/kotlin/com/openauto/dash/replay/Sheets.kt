@@ -41,9 +41,10 @@ fun readRecorded(file: File): List<Recorded> = file.readLines().filter { it.isNo
     Recorded(o["offsetMs"]!!.jsonPrimitive.long, o["horizonY"]!!.jsonPrimitive.float, o["carX"]!!.jsonPrimitive.float, o["hfov"]!!.jsonPrimitive.float, sketch.picture)
 }
 
-/** The map the phone had nearest [timeMs], if within a second. */
+/** The map the phone had nearest [timeMs], if within a second; its road's corners rounded as the phone now rounds them. */
 fun List<Recorded>.mapAt(timeMs: Long): Surroundings? =
     minByOrNull { Math.abs(it.offsetMs - timeMs) }?.takeIf { Math.abs(it.offsetMs - timeMs) < 1_000 }?.picture?.around
+        ?.let { it.copy(path = com.openauto.dash.roadwatch.RoadMap.curve(it.path)) }
 
 class Sheets(private val dir: File, private val rows: Int = 4, private val look: RoadLook = RoadLook.DAY, private val solid: Boolean = false, private val hud: Boolean = false) {
     /** How long the depth painter took over the frames it painted, ms. */

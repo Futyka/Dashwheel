@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_sign_no_overtaking">Обгон запрещён</string>
+    <string name="road_sign_no_overtaking_trucks">Обгон грузовикам запрещён</string>
+    <string name="road_sign_end_no_overtaking">Конец зоны запрещения обгона</string>
+    <string name="road_sign_no_entry">Въезд запрещён</string>
+    <string name="road_sign_no_vehicles">Движение запрещено</string>
+    <string name="road_sign_no_trucks">Движение грузовиков запрещено</string>
+</resources>

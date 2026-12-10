@@ -11,6 +11,15 @@ class RoadMapCameraTest {
         RoadPainter.paint(picture, 1000f, 600f, RoadLook.NIGHT, own = OwnCar.PICTURE, map = map).filterIsInstance<RoadShape.Car>().single()
 
     @Test
+    fun fromLowBehindTheCarItSitsLowAndSeemsNear() {
+        // Tilted 75°, 4.5 m up: the car's foot low on the screen, and drawn wider than from the 60° camera's 10 m.
+        val low = own(MapCamera(75f, 17.4f, 3.3f, 0.70f))
+        val high = own(MapCamera(distM = 20f, aheadM = 2f, centreY = 0.88f))
+        assertTrue("${low.y}", low.y in 0.72f * 600f..0.95f * 600f)
+        assertTrue("${low.w} ${high.w}", low.w > high.w)
+    }
+
+    @Test
     fun whatTheMapLooksAtIsTheScreensMiddle() {
         // Looking at the car's tail (the phone is 2.6 m ahead of it): the car stands in the middle of the screen.
         val car = own(MapCamera(aheadM = -2.6f))
@@ -36,6 +45,23 @@ class RoadMapCameraTest {
             xs.min() <= 0f && xs.max() >= 1000f && ys.min() <= 0f
         }
         assertTrue(full.isEmpty())
+    }
+
+    @Test
+    fun theStreetsPropsAreDrawnOnTheRoadButLeftToAMap() {
+        val props = Surroundings(props = listOf(PropSpot(Props.TREE, 8f, 30f), PropSpot(Props.LAMP, -6f, 20f, 90f)))
+        fun count(around: Surroundings?, map: MapCamera?) =
+            RoadPainter.paint(RoadPicture(around = around), 1000f, 600f, RoadLook.DAY, map = map).filterIsInstance<RoadShape.Poly>().size
+        assertTrue(count(props, null) > count(Surroundings(), null) + 10)
+        assertEquals(count(Surroundings(), MapCamera()), count(props, MapCamera()))
+    }
+
+    @Test
+    fun aLowerCentreMovesTheMapsDrawingDown() {
+        val car = RoadPicture(around = Surroundings())
+        fun lowest(c: MapCamera) = RoadPainter.paint(car, 1000f, 600f, RoadLook.DAY, map = c).filterIsInstance<RoadShape.Poly>()
+            .maxOf { p -> p.points.filterIndexed { i, _ -> i % 2 == 1 }.max() }
+        assertTrue(lowest(MapCamera(distM = 20f, aheadM = 2f, centreY = 0.88f)) > lowest(MapCamera(distM = 20f, aheadM = 2f)) + 100f)
     }
 
     @Test

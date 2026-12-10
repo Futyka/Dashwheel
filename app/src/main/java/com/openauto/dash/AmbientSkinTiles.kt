@@ -269,6 +269,7 @@ private fun AmSpeed(env: SkinTileEnv) {
                     Spacer(Modifier.width(14.dp))
                     AmLimit(units.speed(it), ring)
                 }
+                RoadSignBadges(ring, Modifier.padding(start = 8.dp))
             }
         }
     }

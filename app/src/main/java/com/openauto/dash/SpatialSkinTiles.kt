@@ -814,6 +814,7 @@ private fun SpSpeed(env: SkinTileEnv) {
             if (withSign) {
                 Spacer(Modifier.width(16.dp))
                 limit?.let { SpLimitSign(units.speed(it), sign) }
+                RoadSignBadges(sign * 0.8f, Modifier.padding(start = 8.dp))
             }
         }
     }

@@ -355,14 +355,14 @@ object SignFinder {
  * believed the same way: seen on two frames.
  */
 class SignConfirm {
-    private class Read(val kmh: Int, val at: Long)
+    private class Read(val what: Any, val at: Long)
     private val reads = ArrayDeque<Read>()
 
-    /** The limit [kmh] (or [END]) read at [now] (ms): the limit now believed, or null while it isn't yet. */
-    fun read(kmh: Int, now: Long): Int? {
-        reads.addLast(Read(kmh, now))
+    /** The limit [what] (or [END], or a [RoadSign]) read at [now] (ms): what is now believed, or null while it isn't yet. */
+    fun <T : Any> read(what: T, now: Long): T? {
+        reads.addLast(Read(what, now))
         while (reads.isNotEmpty() && now - reads.first().at > WINDOW_MS) reads.removeFirst()
-        return kmh.takeIf { reads.count { it.kmh == kmh } >= READS }
+        return what.takeIf { reads.count { it.what == what } >= READS }
     }
 
     companion object {

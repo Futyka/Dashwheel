@@ -184,7 +184,13 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boo
     // Over the 3D map once the GPS says where the car is; the drawn 3D road until then.
     val place = view.place?.takeIf { map }
     // Pinching nearer brings the map's camera nearer too.
-    val camera = place?.let { com.openauto.dash.roadwatch.MapCamera(distM = MAP_DIST_M / zoom) }
+    // From behind the car, as the 3D road: low on the screen, the road running away up it.
+    // Where the map lets its camera tilt further: low, about the drawn road's eye, 4.5 m up and 13 m behind the phone.
+    val low by LowCameraAllowed.collectAsState()
+    val camera = place?.let {
+        if (low) com.openauto.dash.roadwatch.MapCamera(LOW_PITCH_DEG, LOW_DIST_M / zoom, LOW_AHEAD_M, LOW_CENTRE_Y)
+        else com.openauto.dash.roadwatch.MapCamera(distM = MAP_DIST_M / zoom, aheadM = MAP_AHEAD_M, centreY = MAP_CENTRE_Y)
+    }
     val solid = camera == null && RoadViewChoice.style.collectAsState().value == RoadStyle.SOLID
     // Painted in depth on the processor: at a share of the screen's size, less while a frame takes too long.
     var share by remember { mutableFloatStateOf(SOLID_SHARE) }
@@ -203,7 +209,7 @@ internal fun DrawnScene(view: RoadView, modifier: Modifier = Modifier, seat: Boo
     }
 
     Box(modifier) {
-        if (place != null && camera != null) RoadMap3D(place, camera, view.dark, Modifier.fillMaxSize())
+        if (place != null && camera != null) RoadMap3D(place, camera, view.dark, Modifier.fillMaxSize(), view.road, view.roadHalfM)
         val path = remember { Path() }
         Canvas(
             Modifier.fillMaxSize().pointerInput(Unit) {
@@ -321,22 +327,39 @@ private fun Chip(text: String, dot: Color?) {
 private class SceneMotion {
     private var of: RoadPicture? = null
     private var rolled = 0f
+    /** Seconds since the camera's last picture came. */
+    private var age = 0f
     /** The car in its lane, as drawn now: the lane's reading steps from frame to frame. */
     private var offset: Float? = null
-    /** By thing: metres aside, metres ahead, as drawn now. */
+    /**
+     * By thing: metres aside and ahead as drawn now; where the last picture had it; and how fast that moves, m/s aside
+     * and ahead. The phone reads a few pictures a second: eased to each, a vehicle went in steps, so between them it
+     * goes on at its own pace.
+     */
     private val at = HashMap<Int, FloatArray>()
 
     fun step(picture: RoadPicture, mps: Float, dt: Float) {
         // A new frame brings its own distance travelled: what was rolled on since the last one starts again.
-        if (picture !== of) { of = picture; rolled = 0f } else rolled = (rolled + mps * dt).coerceAtMost(mps * 0.5f)
+        val fresh = picture !== of
+        val gap = age + dt
+        if (fresh) { of = picture; rolled = 0f; age = 0f } else { rolled = (rolled + mps * dt).coerceAtMost(mps * 0.5f); age += dt }
         val k = 1f - exp(-dt / EASE_S)
         offset = picture.offset?.let { to -> offset?.let { it + (to - it) * k / 3 } ?: to }
         val seen = HashSet<Int>()
+        val coast = age.coerceAtMost(COAST_S)
         for (t in picture.things) {
             if (t.id == 0) continue
             seen += t.id
             val p = at[t.id]
-            if (p == null) at[t.id] = floatArrayOf(t.x, t.z) else { p[0] += (t.x - p[0]) * k; p[1] += (t.z - p[1]) * k }
+            if (p == null) { at[t.id] = floatArrayOf(t.x, t.z, t.x, t.z, 0f, 0f); continue }
+            if (fresh && gap > MIN_GAP_S) {
+                p[4] += ((t.x - p[2]) / gap).coerceIn(-MAX_ASIDE_MPS, MAX_ASIDE_MPS).minus(p[4]) * PACE_SHARE
+                p[5] += ((t.z - p[3]) / gap).coerceIn(-MAX_AHEAD_MPS, MAX_AHEAD_MPS).minus(p[5]) * PACE_SHARE
+                p[2] = t.x
+                p[3] = t.z
+            }
+            p[0] += (p[2] + p[4] * coast - p[0]) * k
+            p[1] += (p[3] + p[5] * coast - p[1]) * k
         }
         at.keys.retainAll(seen)
     }
@@ -355,9 +378,22 @@ private const val FRAME_NS = 33_000_000L
 private val WALL_SQUARE = WallPhoto.SIZE.toFloat().let { floatArrayOf(0f, 0f, it, 0f, it, it, 0f, it) }
 /** A thing covers most of the way to where it was last seen in this long. */
 private const val EASE_S = 0.12f
+/** Carried on at its pace this long at most past the last picture: a late picture does not send a vehicle off. */
+private const val COAST_S = 0.35f
+/** Pictures closer than this give no pace; how much of each new one's pace is taken; the most believed, m/s. */
+private const val MIN_GAP_S = 0.04f
+private const val PACE_SHARE = 0.5f
+private const val MAX_ASIDE_MPS = 6f
+private const val MAX_AHEAD_MPS = 45f
 private const val MIN_ZOOM = 0.6f
 /** How far the 3D map's camera stands from the road it looks at, unzoomed, metres. */
-private const val MAP_DIST_M = 70f
+private const val MAP_DIST_M = 20f
+private const val MAP_AHEAD_M = 2f
+private const val MAP_CENTRE_Y = 0.88f
+/** Tilted [LOW_PITCH_DEG]: the eye 4.5 m up, 16.8 m short of what it looks at, so 13.5 m behind the phone; the horizon a third down the screen. */
+private const val LOW_DIST_M = 17.4f
+private const val LOW_AHEAD_M = 3.3f
+private const val LOW_CENTRE_Y = 0.70f
 private const val MAX_ZOOM = 1.6f
 private const val HINT_MS = 6_000L
 private const val RED_WITHIN_M = 90f

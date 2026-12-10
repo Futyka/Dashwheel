@@ -514,7 +514,10 @@ private fun KnSpeed(env: SkinTileEnv) {
                 Text(text, style = style.copy(drawStyle = Stroke(stroke)), maxLines = 1, softWrap = false)
             }
             Spacer(Modifier.height(6.dp))
-            KnLabel(label, size = labelSize, color = if (over) DashColors.Warning else DashColors.Muted, align = TextAlign.End)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RoadSignBadges((labelSize * 1.5f).dp, Modifier.padding(end = 6.dp))
+                KnLabel(label, size = labelSize, color = if (over) DashColors.Warning else DashColors.Muted, align = TextAlign.End)
+            }
         }
     }
 }

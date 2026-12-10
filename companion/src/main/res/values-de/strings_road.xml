@@ -63,4 +63,9 @@
     <string name="road_place_done">Fertig</string>
     <string name="road_place_later">Später</string>
     <string name="road_place_button">Ausrichten</string>
+    <string name="road_npu_title">Auf dem KI-Chip dieses Handys</string>
+    <string name="road_npu_detail">Road watch nutzt bereits den Snapdragon-KI-Chip dieses Handys. Ein größerer, dafür gebauter Fahrzeugfinder findet mehr Fahrzeuge, auch ferne und halb verdeckte.</string>
+    <string name="road_yolox_m">Bester Finder (YOLOX-M), 101 MB: findet ferne und halb verdeckte Fahrzeuge. Am besten über WLAN laden.</string>
+    <string name="road_npu_get">Laden</string>
+    <string name="road_npu_remove">Entfernen</string>
 </resources>

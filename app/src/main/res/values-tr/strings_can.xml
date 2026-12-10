@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="can_usb_title">USB CAN adaptörü</string>
-    <string name="can_usb_detail">Aracın CAN hattında bir CANable veya başka slcan adaptörü</string>
-    <string name="can_usb_explanation">Aracın CAN-H, CAN-L ve şasesine bağlı, slcan yazılımlı bir USB CAN adaptörü, örneğin CANable. Dashwheel yalnızca dinler ve aracın hattına asla bir şey göndermez. Aşağıdan seçin, ardından Okumalarım\'a CAN hattından okumalar ekleyin.</string>
+    <string name="can_usb_detail">Aracın CAN hattında bir CANable veya başka slcan ya da candleLight adaptörü</string>
+    <string name="can_usb_explanation">Aracın CAN-H, CAN-L ve şasesine bağlı, slcan ya da candleLight yazılımlı bir USB CAN adaptörü, örneğin CANable. Dashwheel yalnızca dinler ve aracın hattına asla bir şey göndermez. Aşağıdan seçin, ardından Okumalarım\'a CAN hattından okumalar ekleyin.</string>
     <string name="can_usb_bitrate">Hat hızı</string>
     <string name="can_usb_bitrate_hint">2008\'den beri çoğu araçta 500k. Hiçbir şey gelmezse 125k veya 250k deneyin.</string>
-    <string name="can_usb_not_slcan_hint">slcan komutlarına yanıt vermedi. Bir CANable slcan yazılımına ihtiyaç duyar: candleLight ile seri port değildir.</string>
+    <string name="can_usb_not_slcan_hint">slcan ya da candleLight adaptörü olarak yanıt vermedi. Yazılımını kontrol edin veya yeniden takın.</string>
     <string name="can_usb_no_listen_hint">Yazılımı göndermeden dinleyemiyor, bu yüzden Dashwheel onu kapalı bırakıyor. slcan yazılımını güncelleyin.</string>
     <string name="can_usb_quiet_hint">Hiçbir şey duyulmuyor: kontağı açın, kabloları kontrol edin veya başka bir hat hızı deneyin.</string>
     <string name="can_usb_frames">Duyulan çerçeveler: %1$d</string>

@@ -16,6 +16,7 @@ class RoadComposer {
     val things = ThingTracker()
     val laneLearner = LaneLearner()
     private val steady = SteadyVehicles()
+    private val laneHold = LaneHold()
 
     /** The map last drawn and when, and how the camera's lane has been leaning. */
     private var mapHeld: Surroundings? = null
@@ -145,9 +146,16 @@ class RoadComposer {
         b !== box && b.bottom > box.bottom && b.top < box.bottom && minOf(b.right, box.right) - maxOf(b.left, box.left) > box.width * 0.25f
     }
 
+    private val laneCounts = LaneCounts()
+    /** When a vehicle was last seen to come down the lane next on the car's left ([comesBeside]). */
+    private var cameBesideAt = Long.MIN_VALUE / 2
+
     fun reset() {
+        laneCounts.reset()
+        cameBesideAt = Long.MIN_VALUE / 2
         things.reset()
         steady.reset()
+        laneHold.reset()
         oncoming.reset()
         growth.reset()
         laneLearner.reset()
@@ -229,7 +237,10 @@ class RoadComposer {
         if (road?.oneWay == true && road.splitLeft()) splitAt = now
         val oneWay = road?.oneWay == true && now - splitAt > SPLIT_HOLD_MS
         // A road the map has, not driven one way and no motorway: a lane each way, the other way's on the left.
-        val two = road?.let { !oneWay && !it.offRoad && it.halfWidth > 0f && it.halfWidth <= TWO_WAY_HALF_M } == true
+        // So is any road with no more than the one lane beside the car's, on its left, down which a vehicle was seen to
+        // come: whatever the map says of its width, or with no map at all.
+        val two = road?.let { !oneWay && !it.offRoad && it.halfWidth > 0f && it.halfWidth <= TWO_WAY_HALF_M } == true ||
+            (!oneWay && !offRoad && now - cameBesideAt < CAME_BESIDE_MS && laneLearner.lanes(-1) <= 1 && laneLearner.lanes(1) == 0)
         colours.keys.retainAll(boxes.keys)
         lamps.keys.retainAll(boxes.keys)
         faced.retainAll(boxes.keys)
@@ -389,10 +400,12 @@ class RoadComposer {
         // way. Vehicles' places aside shake: far ones on a slip road or a car park drew a country road five lanes wide,
         // and the car ahead round a bend a second lane on the right for itself.
         // On a two-way road the other way's lane is there whether or not anything was seen in it yet.
-        val left = laneLearner.lanes(-1).let { if (two) 1 else it }
-        val right = laneLearner.lanes(1).let { if (two) 0 else it }
+        if (comesBeside(drawn.things, comes)) cameBesideAt = now
+        // Held ([LaneCounts]): the map lost for a moment or a line misread took a lane away and brought it back.
+        val left = laneCounts.held(-1, laneLearner.lanes(-1).let { if (two) 1 else it }, now)
+        val right = laneCounts.held(1, laneLearner.lanes(1).let { if (two) 0 else it }, now)
         return drawn.copy(
-            things = drawn.things.map { inLane(it, left, right, two, oneWay, comes, ownMps, offRoad) },
+            things = laneHold.update(drawn.things.map { inLane(it, left, right, two, oneWay, comes, ownMps, offRoad) }, now) { oncoming.stands(it, ownMps) },
             lanesLeft = left, lanesRight = right, lanesLearned = true, leftSolid = read && solidL > SOLID, rightSolid = read && solidR > SOLID
         )
     }
@@ -524,6 +537,13 @@ class RoadComposer {
         const val SPLIT_HOLD_MS = 10_000L
         /** A map's road up to this half width (all but a motorway) that is not driven one way is two-way, a lane each way. */
         const val TWO_WAY_HALF_M = 5f
+        /** A vehicle seen to come down the next lane on the left makes the road two-way for this long. */
+        const val CAME_BESIDE_MS = 60_000L
+
+        /** Whether one of [things] that comes ([comes]: their ids) is near and in the lane next on the car's left. */
+        internal fun comesBeside(things: List<Thing>, comes: Set<Int>): Boolean = things.any {
+            it.kind.vehicle && it.id in comes && it.z < RoadPicture.LANES_WITHIN_M && it.x > -1.5f * RoadPicture.LANE_M && it.x < -0.5f * RoadPicture.LANE_M
+        }
         /** A "lorry" whose outline is this high over its width is a pickup or a tall car. */
         val LOW_LORRY = 0.75f..1.15f
         /** A vehicle's lamps are read off a box at least this wide in the frame, and believed after this many frames. */

@@ -376,7 +376,10 @@ private fun SpeedCard(env: SkinTileEnv, modifier: Modifier) {
             }
             if (sign) {
                 Spacer(Modifier.width(gap))
-                SpeedLimitSign(units.speed(shownLimit), signD)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    SpeedLimitSign(units.speed(shownLimit), signD)
+                    RoadSignBadges(signD * 0.3f, Modifier.padding(top = 4.dp))
+                }
             }
         }
     }

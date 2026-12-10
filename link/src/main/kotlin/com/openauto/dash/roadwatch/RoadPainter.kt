@@ -1,5 +1,6 @@
 package com.openauto.dash.roadwatch
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -16,8 +17,10 @@ enum class OwnCar { HIDDEN, DRAWN, PICTURE }
  * A map drawn under the road ([RoadPainter.paint]'s `map`): its camera, as MapLibre's, looks [pitchDeg] down from
  * straight down (MapLibre's tilt) at the ground [aheadM] metres ahead of the phone, from [distM] metres away, with
  * MapLibre's field of view. Only what the camera sees is painted then, the map draws the ground, roads and buildings.
+ * [centreY]: where on the screen, from its top (0) to its foot (1), that point is (MapLibre's padding moves it): low,
+ * the car sits low and the road runs away up the screen, as if from behind it, MapLibre's tilt going no further than 60°.
  */
-data class MapCamera(val pitchDeg: Float = 60f, val distM: Float = 70f, val aheadM: Float = 20f) {
+data class MapCamera(val pitchDeg: Float = 60f, val distM: Float = 70f, val aheadM: Float = 20f, val centreY: Float = 0.5f) {
     companion object {
         /** MapLibre's camera is 1.5 screen heights from the point it looks at: its field of view, 36.87° tall. */
         const val FOCAL_HEIGHTS = 1.5f
@@ -84,9 +87,11 @@ object RoadPainter {
     /** A map's road up to this half width (a primary road) is taken for two-way: drawn as wide as the map has it. */
     private const val TWO_WAY_HALF_M = 4.5f
     /** Things further than this are not drawn. */
-    private const val MAX_AHEAD = 160f
+    private const val MAX_AHEAD = DrawnRoad.FAR_M
     /** The shoulder beside the road, and how far apart its marker posts stand, metres. */
     private const val SHOULDER = 1.1f
+    /** Buildings are kept off the road from this far behind the car. */
+    private const val CLEAR_FROM_M = -15f
     private const val POST_EVERY = 25f
     /** A vehicle in the next lane nearer than this is close alongside. */
     private const val BESIDE_WITHIN_M = 7f
@@ -140,6 +145,12 @@ object RoadPainter {
     private const val SHOP_M = 3.8f
     private const val OWN_TAIL = 0xFFFF8A70.toInt()
     private const val STOP_RED = 0xFFD42A20.toInt()
+    /** A roundabout's island: the ground greened a little; drawn round in this many pieces, its kerb this wide (m). */
+    private const val GRASS = 0xFF6E9A5A.toInt()
+    private const val RING_STEPS = 48
+    private const val KERB_W = 0.4f
+    /** Within this of a ring's road (m), the car is on the roundabout. */
+    private const val ON_RING_M = 3f
     private val LAMPS = intArrayOf(0xFFFF463C.toInt(), 0xFFFFBE28.toInt(), 0xFF3CE182.toInt())
 
     /** A vehicle as two boxes: the body, and a cabin (or a rider) from [cabFrom] to [cabTo] metres along it, up to [cabTop]. */
@@ -234,6 +245,17 @@ object RoadPainter {
 
         /** The middle of the car's road ahead from the map, as x, z pairs from the car; without it the road is straight. */
         private val path = p.around?.path?.takeIf { it.size >= 4 }
+        /**
+         * Where the car's road ends, a scene z: at a roundabout's island ahead (the ring is drawn on from there), or on a
+         * ring where it turns back round the island; far off otherwise. Drawn on straight, it ran through the island.
+         */
+        private val roadEnd: Float = p.around?.rings.orEmpty().fold(FAR) { end, r ->
+            val m = if (hypot(r.x, r.z) <= r.radius + r.halfWidth + ON_RING_M) r.z + r.radius
+            else if (r.z > 0f && abs(r.x - (p.around?.bendAt(r.z) ?: 0f)) < r.radius) r.z - r.radius + r.halfWidth
+            else return@fold end
+            minOf(end, m.coerceAtLeast(1f) + ZC + CAR)
+        }
+
         /** Off while the map's own roads and buildings are drawn: they are where they stand, not along the car's lane. */
         private var bent = true
 
@@ -258,7 +280,7 @@ object RoadPainter {
         private fun sx(x: Float, z: Float, y: Float = 0f) =
             if (map != null) w / 2 + mapF * (x + bend(z) + shift - aside) / depth(y, z) else w / 2 + f * (x + bend(z) + shift - aside) / (z - back)
         private fun sy(y: Float, z: Float) =
-            if (map != null) h / 2 - mapF * ((y - eye) * sinP + (z - back) * cosP) / depth(y, z) else horizon + f * (eye - y) / (z - back)
+            if (map != null) h * map.centreY - mapF * ((y - eye) * sinP + (z - back) * cosP) / depth(y, z) else horizon + f * (eye - y) / (z - back)
         /** How far ahead of the eye, along the way it looks, a point is; level, its distance up the road. */
         private fun depth(y: Float, z: Float) = if (map != null) (z - back) * sinP - (y - eye) * cosP else z - back
         /** Pixels a metre measures [z] up the road. */
@@ -338,6 +360,29 @@ object RoadPainter {
                 val ex = (bx - ax) / len * road.halfWidth
                 val ez = (bz - az) / len * road.halfWidth
                 poly(c.road, ax + px - ex, 0f, az + pz - ez, ax - px - ex, 0f, az - pz - ez, bx - px + ex, 0f, bz - pz + ez, bx + px + ex, 0f, bz + pz + ez)
+            }
+        }
+
+        /** A roundabout: its ring road, and the island in its middle edged by a kerb. */
+        private fun roundabout(r: RoadRing) {
+            val cz = r.z + ZC + CAR
+            val inner = (r.radius - r.halfWidth).coerceAtLeast(1.5f)
+            val outer = r.radius + r.halfWidth
+            fun at(rad: Float, k: Int): Pair<Float, Float> {
+                val a = 2 * PI.toFloat() * k / RING_STEPS
+                return r.x + rad * cos(a) to cz + rad * sin(a)
+            }
+            val island = mix(c.ground, GRASS, 0.35f)
+            for (k in 0 until RING_STEPS) {
+                val (ax, az) = at(outer, k); val (bx, bz) = at(outer, k + 1)
+                val (cx, cz2) = at(inner, k + 1); val (dx, dz) = at(inner, k)
+                poly(c.road, ax, 0f, az, bx, 0f, bz, cx, 0f, cz2, dx, 0f, dz)
+            }
+            for (k in 0 until RING_STEPS) {
+                val (ax, az) = at(inner, k); val (bx, bz) = at(inner, k + 1)
+                val (kx, kz) = at(inner - KERB_W, k + 1); val (lx, lz) = at(inner - KERB_W, k)
+                poly(alpha(c.line, 0.7f), ax, 0f, az, bx, 0f, bz, kx, 0f, kz, lx, 0f, lz)
+                poly(island, lx, 0f, lz, kx, 0f, kz, r.x, 0f, cz)
             }
         }
 
@@ -506,6 +551,48 @@ object RoadPainter {
             poly(shade(col, -0.28f), xs, y0, z0, xs, y0, z1, xs, y1, z1, xs, y1, z0)
             poly(shade(top, 0.12f), x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1)
             poly(shade(col, -0.1f), x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0)
+        }
+
+        /**
+         * A street lamp, bench or plant ([Props.parts]): each part's sides that face the eye, the farthest first, and its
+         * top (or its underside, above the eye); a lamp's light a pool on the ground.
+         */
+        private fun prop(s: PropSpot, fog: Float) {
+            val z0 = s.z + ZC + CAR
+            for (part in Props.parts(s.kind, s.turn.toDouble(), s.seed, c.lit, s.len, s.colour)) {
+                val col = mix(part.colour or OPAQUE, c.fog, fog)
+                val r = part.ring
+                val n = r.size / 2
+                if (part.glow) {
+                    val pool = FloatArray(n * 3) { i -> when (i % 3) { 0 -> s.x + r[i / 3 * 2]; 1 -> 0.02f; else -> z0 + r[i / 3 * 2 + 1] } }
+                    poly(alpha(col, 0.28f * (1f - fog)), *pool)
+                    continue
+                }
+                var area = 0f
+                for (i in 0 until n) { val j = (i + 1) % n; area += r[i * 2] * r[j * 2 + 1] - r[j * 2] * r[i * 2 + 1] }
+                val turn = if (area > 0) 1f else -1f
+                val sides = ArrayList<Pair<Float, FloatArray>>()
+                for (i in 0 until n) {
+                    val j = (i + 1) % n
+                    val ax = s.x + r[i * 2]; val az = z0 + r[i * 2 + 1]
+                    val bx = s.x + r[j * 2]; val bz = z0 + r[j * 2 + 1]
+                    val len = hypot(bx - ax, bz - az)
+                    if (len < 0.01f) continue
+                    val nx = (bz - az) / len * turn
+                    val nz = -(bx - ax) / len * turn
+                    val mx = (ax + bx) / 2
+                    val mz = (az + bz) / 2
+                    if (nx * (aside - mx) + nz * (back - mz) <= 0f) continue
+                    sides += hypot(mx - aside, mz - back) to floatArrayOf(ax, az, bx, bz, nx)
+                }
+                for ((_, sd) in sides.sortedByDescending { it.first }) {
+                    val side = shade(col, -0.18f + 0.12f * abs(sd[4]))
+                    shaded(shade(side, 0.08f), shade(side, -0.12f), sd[0], part.base, sd[1], sd[2], part.base, sd[3], sd[2], part.top, sd[3], sd[0], part.top, sd[1])
+                }
+                val cap = if (part.top < eye) part.top else if (part.base > eye) part.base else continue
+                val lid = FloatArray(n * 3) { i -> when (i % 3) { 0 -> s.x + r[i / 3 * 2]; 1 -> cap; else -> z0 + r[i / 3 * 2 + 1] } }
+                poly(shade(col, if (cap == part.top) 0.14f else -0.25f), *lid)
+            }
         }
 
         /** A slice's outline at [z]: ten corners, up its right side, over the roof, down its left. */
@@ -770,6 +857,7 @@ object RoadPainter {
                 // The map's roads under the car's own, so a junction reads as one.
                 bent = false
                 p.around?.roads?.forEach(::sideRoad)
+                p.around?.rings?.forEach(::roundabout)
                 bent = true
             }
             // Off the road (a car park, a yard) there is no road under the car: open ground, and what stands on it.
@@ -787,10 +875,10 @@ object RoadPainter {
             val xr = maxOf(LANE * (right + 0.5f), parked.filter { it.x > 0 }.maxOfOrNull { it.x + PARKED_HALF_M } ?: 0f)
             if (onRoad && ground) {
                 // A shoulder either side, between the road's tone and the ground's.
-                strip((xl + xr) / 2, (xr - xl) / 2 + SHOULDER, near, FAR, mix(c.road, c.ground, 0.55f))
-                strip((xl + xr) / 2, (xr - xl) / 2, near, FAR, c.road)
-                strip(xl, 0.1f, near, FAR, alpha(c.line, 0.6f))
-                strip(xr, 0.1f, near, FAR, alpha(c.line, 0.6f))
+                strip((xl + xr) / 2, (xr - xl) / 2 + SHOULDER, near, roadEnd, mix(c.road, c.ground, 0.55f))
+                strip((xl + xr) / 2, (xr - xl) / 2, near, roadEnd, c.road)
+                strip(xl, 0.1f, near, roadEnd, alpha(c.line, 0.6f))
+                strip(xr, 0.1f, near, roadEnd, alpha(c.line, 0.6f))
             }
             val phase = p.travelledM % DASH_EVERY
             if (ground) for (i in (1 - left)..right) {
@@ -798,20 +886,20 @@ object RoadPainter {
                 val mine = i == 0 || i == 1
                 val warned = (i == 0 && p.warning == RoadWarning.LANE_LEFT) || (i == 1 && p.warning == RoadWarning.LANE_RIGHT)
                 if (warned) {
-                    strip(x, 0.3f, near, 140f, alpha(c.warn, 0.3f))
-                    strip(x, 0.11f, near, FAR, c.warn)
+                    strip(x, 0.3f, near, minOf(140f, roadEnd), alpha(c.warn, 0.3f))
+                    strip(x, 0.11f, near, roadEnd, c.warn)
                     continue
                 }
                 // The car's own lines faint while the camera doesn't see them; the others are guessed from the vehicles there.
                 val a = if (!mine) 0.6f else if (if (i == 0) p.leftSeen else p.rightSeen) 0.95f else 0.25f
                 // A line read as solid is drawn solid.
                 if ((i == 0 && p.leftSolid) || (i == 1 && p.rightSolid)) {
-                    strip(x, 0.09f, near, 190f, alpha(c.line, a))
+                    strip(x, 0.09f, near, minOf(190f, roadEnd), alpha(c.line, a))
                     continue
                 }
                 var z = near - phase
-                while (z < 190f) {
-                    if (z + DASH > near) strip(x, 0.09f, maxOf(z, near), z + DASH, alpha(c.line, a))
+                while (z < minOf(190f, roadEnd)) {
+                    if (z + DASH > near) strip(x, 0.09f, maxOf(z, near), minOf(z + DASH, roadEnd), alpha(c.line, a))
                     z += DASH_EVERY
                 }
             }
@@ -819,7 +907,7 @@ object RoadPainter {
             val lead = things.firstOrNull { it.lead }
             // The car's way, lit up to the vehicle ahead.
             val from = if (back > 0f) near else ZC + CAR + 0.8f
-            val to = if (!onRoad) from else lead?.let { ahead(it.z) - 0.6f } ?: (ZC + CAR + 95f)
+            val to = minOf(roadEnd, if (!onRoad) from else lead?.let { ahead(it.z) - 0.6f } ?: (ZC + CAR + 95f))
             // Strong at the car, fading up the road.
             // (As wide as the car, and gone to nothing far up the road, as other cars' driving views draw the way ahead.)
             var a = from
@@ -836,8 +924,13 @@ object RoadPainter {
             // Everything that stands, the farthest first: the map's buildings among what the camera sees.
             val standing = ArrayList<Pair<Float, () -> Unit>>()
             // Under a map, only the buildings rebuilt from Gemini's words: the map draws the others.
-            for (b in p.around?.buildings.orEmpty()) {
-                if (!ground && b.style == null) continue
+            for (b0 in p.around?.buildings.orEmpty()) {
+                if (!ground && b0.style == null) continue
+                // None on the car's road as drawn ([RoadClear]): moved aside, or left out where it lies across it.
+                val b = if (!onRoad) b0 else {
+                    val push = RoadClear.push(b0.ring, xl - SHOULDER, xr + SHOULDER, CLEAR_FROM_M, MAX_AHEAD) { p.around?.bendAt(it) ?: 0f } ?: continue
+                    if (push == 0f) b0 else b0.copy(ring = b0.ring.mapIndexed { i, v -> if (i % 2 == 0) v + push else v })
+                }
                 val depth = b.ring.filterIndexed { i, _ -> i % 2 == 1 }.average().toFloat()
                 // The haze that makes the plain blocks recede, light on a rebuilt one: its colour is what was seen.
                 val fog = when {
@@ -846,6 +939,15 @@ object RoadPainter {
                     else -> (0.25f + depth / 160f).coerceIn(0.25f, 0.8f)
                 }
                 standing += depth to { bent = false; block(b, fog); bent = true }
+            }
+            // The street's lamps, benches and plants: under a map, the map draws them.
+            if (ground) for (s in p.around?.props.orEmpty()) {
+                if (s.z > MAX_AHEAD) continue
+                // Nothing on the car's road as drawn (wider than the map's, or bent off it by the gyroscope): a tree, a lamp
+                // or a bench there is left out.
+                if (onRoad && s.x - (p.around?.bendAt(s.z) ?: 0f) in (xl - SHOULDER)..(xr + SHOULDER)) continue
+                val fog = (0.04f + s.z / 300f).coerceIn(0.04f, 0.5f)
+                standing += s.z to { bent = false; prop(s, fog); bent = true }
             }
             // In open country (no building on the map about the car), marker posts along the road's edges, passing by.
             if (onRoad && ground && back == 0f && p.around?.buildings.isNullOrEmpty()) {

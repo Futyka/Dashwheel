@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_sign_no_overtaking">Proibido ultrapassar</string>
+    <string name="road_sign_no_overtaking_trucks">Proibido ultrapassar para pesados</string>
+    <string name="road_sign_end_no_overtaking">Fim da proibição de ultrapassar</string>
+    <string name="road_sign_no_entry">Sentido proibido</string>
+    <string name="road_sign_no_vehicles">Trânsito proibido</string>
+    <string name="road_sign_no_trucks">Proibido a pesados</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_sign_no_overtaking">Sollamak yasaktır</string>
+    <string name="road_sign_no_overtaking_trucks">Kamyonların sollaması yasaktır</string>
+    <string name="road_sign_end_no_overtaking">Sollama yasağı sonu</string>
+    <string name="road_sign_no_entry">Girilmez</string>
+    <string name="road_sign_no_vehicles">Taşıt trafiğine kapalı yol</string>
+    <string name="road_sign_no_trucks">Kamyon giremez</string>
+</resources>

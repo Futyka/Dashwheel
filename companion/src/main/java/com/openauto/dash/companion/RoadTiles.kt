@@ -36,6 +36,9 @@ object RoadTiles {
     private var joined: Pair<Set<Long>, RoadMap>? = null
     /** Where the tiles are now: the address changes with each week's map, so it is asked for. */
     @Volatile private var template: String? = null
+    /** Why the last tile could not be read ("x/y Error: …"), for Road watch's figures; null since one was. */
+    @Volatile var lastError: String? = null
+        private set
 
     /**
      * The map about [lat], [lon], as much of it as is on the phone; the rest
@@ -65,7 +68,7 @@ object RoadTiles {
         if (have.isEmpty()) return null
         joined?.takeIf { it.first == have }?.let { return it.second }
         val maps = have.map { read.getValue(it) }
-        return (if (maps.size == 1) maps[0] else RoadMap(maps.flatMap { it.roads }, maps.flatMap { it.buildings })).also { joined = have to it }
+        return (if (maps.size == 1) maps[0] else RoadMap(maps.flatMap { it.roads }, maps.flatMap { it.buildings }, maps.flatMap { it.greens })).also { joined = have to it }
     }
 
     private fun key(x: Int, y: Int): Long = x.toLong() shl 32 or y.toLong()
@@ -85,7 +88,10 @@ object RoadTiles {
                 dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(MAX_FILES)?.forEach { it.delete() }
             }
             MapTile.parse(file.readBytes(), x, y)
-        }.onFailure { Log.w("RoadTiles", "no tile $x/$y", it) }.getOrNull()
+        }.onFailure {
+            Log.w("RoadTiles", "no tile $x/$y", it)
+            lastError = "$x/$y ${it.javaClass.simpleName}: ${it.message}"
+        }.onSuccess { lastError = null }.getOrNull()
         synchronized(this) {
             busy -= k
             if (map == null) failedAt[k] = SystemClock.elapsedRealtime() else {
