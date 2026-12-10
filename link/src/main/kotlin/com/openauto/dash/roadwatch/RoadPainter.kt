@@ -90,6 +90,8 @@ object RoadPainter {
     private const val MAX_AHEAD = DrawnRoad.FAR_M
     /** The shoulder beside the road, and how far apart its marker posts stand, metres. */
     private const val SHOULDER = 1.1f
+    /** Buildings are kept off the road from this far behind the car. */
+    private const val CLEAR_FROM_M = -15f
     private const val POST_EVERY = 25f
     /** A vehicle in the next lane nearer than this is close alongside. */
     private const val BESIDE_WITHIN_M = 7f
@@ -922,8 +924,13 @@ object RoadPainter {
             // Everything that stands, the farthest first: the map's buildings among what the camera sees.
             val standing = ArrayList<Pair<Float, () -> Unit>>()
             // Under a map, only the buildings rebuilt from Gemini's words: the map draws the others.
-            for (b in p.around?.buildings.orEmpty()) {
-                if (!ground && b.style == null) continue
+            for (b0 in p.around?.buildings.orEmpty()) {
+                if (!ground && b0.style == null) continue
+                // None on the car's road as drawn ([RoadClear]): moved aside, or left out where it lies across it.
+                val b = if (!onRoad) b0 else {
+                    val push = RoadClear.push(b0.ring, xl - SHOULDER, xr + SHOULDER, CLEAR_FROM_M, MAX_AHEAD) { p.around?.bendAt(it) ?: 0f } ?: continue
+                    if (push == 0f) b0 else b0.copy(ring = b0.ring.mapIndexed { i, v -> if (i % 2 == 0) v + push else v })
+                }
                 val depth = b.ring.filterIndexed { i, _ -> i % 2 == 1 }.average().toFloat()
                 // The haze that makes the plain blocks recede, light on a rebuilt one: its colour is what was seen.
                 val fog = when {
@@ -936,8 +943,9 @@ object RoadPainter {
             // The street's lamps, benches and plants: under a map, the map draws them.
             if (ground) for (s in p.around?.props.orEmpty()) {
                 if (s.z > MAX_AHEAD) continue
-                // A tree on the car's road as drawn (wider than the map's, or bent off it by the gyroscope): left out.
-                if (onRoad && s.kind == Props.TREE && s.x - (p.around?.bendAt(s.z) ?: 0f) in (xl - SHOULDER)..(xr + SHOULDER)) continue
+                // Nothing on the car's road as drawn (wider than the map's, or bent off it by the gyroscope): a tree, a lamp
+                // or a bench there is left out.
+                if (onRoad && s.x - (p.around?.bendAt(s.z) ?: 0f) in (xl - SHOULDER)..(xr + SHOULDER)) continue
                 val fog = (0.04f + s.z / 300f).coerceIn(0.04f, 0.5f)
                 standing += s.z to { bent = false; prop(s, fog); bent = true }
             }
