@@ -142,6 +142,41 @@ open class ModelDownload(private val url: String, private val sha256: String, va
 }
 
 /**
+ * The square of the upright frame from ([left], [top]), [side] pixels a side, into [out] as [size] x [size] RGB: a byte
+ * each, or with [floats] ([size] * 3 of them) a float each, 0..255. [row]: [size] * 3 bytes to work in. A pixel's four
+ * bytes in one read, a row's place in the frame found once, and a row written at a time: byte by byte this was the
+ * costly part of a frame, as it was for [com.openauto.dash.roadwatch.Luma] (and the NPU's model takes 3 ms).
+ */
+internal fun squareInto(
+    rgba: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int,
+    left: Int, top: Int, side: Int, size: Int, row: ByteArray, out: ByteBuffer, floats: FloatArray? = null
+) {
+    val cols = IntArray(size) { left + it * side / size }
+    val bigEndian = rgba.order() == ByteOrder.BIG_ENDIAN
+    val floatsOut = if (floats != null) out.asFloatBuffer() else null
+    for (y in 0 until size) {
+        val v = top + y * side / size
+        // Along a row of the upright frame the pixels lie a fixed step apart, whichever way the frame is turned.
+        val base = Upright.index(0, v, width, height, rowStride, rotation)
+        val step = Upright.index(1, v, width, height, rowStride, rotation) - base
+        var o = 0
+        for (x in 0 until size) {
+            val p = rgba.getInt(base + cols[x] * step)
+            if (bigEndian) {
+                row[o] = (p ushr 24).toByte(); row[o + 1] = (p ushr 16).toByte(); row[o + 2] = (p ushr 8).toByte()
+            } else {
+                row[o] = p.toByte(); row[o + 1] = (p ushr 8).toByte(); row[o + 2] = (p ushr 16).toByte()
+            }
+            o += 3
+        }
+        if (floats != null && floatsOut != null) {
+            for (k in 0 until size * 3) floats[k] = (row[k].toInt() and 0xff).toFloat()
+            floatsOut.put(floats, 0, size * 3)
+        } else out.put(row, 0, size * 3)
+    }
+}
+
+/**
  * The vehicles in a camera frame, from [RoadModel]. The detector looks at a
  * square of the upright frame, as wide as its shorter side and set on the
  * road ahead (or the middle of it around the horizon, at twice the
@@ -171,6 +206,9 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
     }
     private val yoloxOut = yolox?.let { o -> o.mapValues { ByteBuffer.allocateDirect(interpreter.getOutputTensor(it.value).numBytes()).order(ByteOrder.nativeOrder()) } }
     private val input = ByteBuffer.allocateDirect(interpreter.getInputTensor(0).numBytes()).order(ByteOrder.nativeOrder())
+    private val row = ByteArray(size * 3)
+    private val floats = if (big) FloatArray(size * 3) else null
+    private var runs = 0
     private val boxes = Array(1) { Array(MAX) { FloatArray(4) } }
     private val classes = Array(1) { FloatArray(MAX) }
     private val scores = Array(1) { FloatArray(MAX) }
@@ -197,21 +235,7 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
         val left = (uw - side) / 2
         val top = (if (horizonY == null) (centreY * uh).roundToInt() - side / 2 else (horizonY * uh - side / 3f).roundToInt()).coerceIn(0, uh - side)
         input.rewind()
-        for (y in 0 until size) {
-            val v = top + y * side / size
-            for (x in 0 until size) {
-                val i = Upright.index(left + x * side / size, v, width, height, rowStride, rotation)
-                if (big) {
-                    input.putFloat((rgba.get(i).toInt() and 0xff).toFloat())
-                    input.putFloat((rgba.get(i + 1).toInt() and 0xff).toFloat())
-                    input.putFloat((rgba.get(i + 2).toInt() and 0xff).toFloat())
-                } else {
-                    input.put(rgba.get(i))
-                    input.put(rgba.get(i + 1))
-                    input.put(rgba.get(i + 2))
-                }
-            }
-        }
+        squareInto(rgba, width, height, rowStride, rotation, left, top, side, size, row, input, floats)
         input.rewind()
         val started = SystemClock.elapsedRealtimeNanos()
         val seen = if (yolox != null && yoloxOut != null) {
@@ -232,7 +256,8 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
             (0 until min(MAX, count[0].toInt())).map { k -> boxes[0][k] + floatArrayOf(classes[0][k], scores[0][k]) }
         }
         val took = (SystemClock.elapsedRealtimeNanos() - started) / 1e6f
-        runMs = if (runMs == 0f) took else runMs * 0.9f + took * 0.1f
+        // The first runs are the slowest: left out, or they weigh on the trial between the NPU, the chip and the processor.
+        if (++runs > WARM_UP) runMs = if (runMs == 0f) took else runMs * 0.9f + took * 0.1f
         val found = ArrayList<Detection>()
         for (s in seen) {
             val score = s[5]
@@ -279,6 +304,7 @@ class RoadDetector private constructor(private val interpreter: Interpreter, pri
 
         private const val EDGE = 0.01f
         private const val MAX = 25
+        private const val WARM_UP = 3
         /** Down to the doubtful boxes: [VehicleTracker] keeps those only where a vehicle already is (0.4 started a vehicle outright before). */
         private const val ROADSIDE_SCORE = 0.5f
         private const val MIN_SCORE = VehicleTracker.LOW

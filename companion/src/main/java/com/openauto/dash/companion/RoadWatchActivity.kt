@@ -686,13 +686,16 @@ private fun RoadDrawing(watch: RoadWatch, shown: RoadViewKind, onTap: () -> Unit
         val frame = frameRect(w, h, view.frameW, view.frameH)
         fun at(x: Float, y: Float) = Offset(frame.left + x * frame.width, frame.top + y * frame.height)
         val warn = view.warning
+        val standing = watch.test || (view.speedKmh ?: 0f) < STILL_KMH
         if (shown == RoadViewKind.SCENE || shown == RoadViewKind.SEAT || shown == RoadViewKind.MAP)
             DrawnScene(view, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap() } }, seat = shown == RoadViewKind.SEAT, map = shown == RoadViewKind.MAP)
         else if (drawn) RoadDrawn(view, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap() } })
         else Canvas(
             Modifier.fillMaxSize()
                 .pointerInput(Unit) { detectTapGestures { onTap() } }
-                .pointerInput(frame) {
+                .pointerInput(frame, standing) {
+                    // Only while the car stands (or in a test): a stray touch on the move shifted every distance.
+                    if (!standing) return@pointerInput
                     detectVerticalDragGestures(
                         onDragStart = { dragged = watch.band.horizonY },
                         onDragEnd = { dragged?.let(watch::setHorizon); dragged = null },
