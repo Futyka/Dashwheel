@@ -109,7 +109,6 @@ internal object AinaviBus : VehicleBusSource {
             // Preserve repeated frames within one broadcast for diagnostics.
             // Indexed keys do not change the existing Signal Finder keys.
             fields["ainavi:frame_index:$frameIndex:$prefix"] = hex
-            frameIndex++
             for (j in payload.indices) {
                 fields["$prefix:b$j"] = u(payload[j]).toString()
                 fields["ainavi:frame_index:$frameIndex:$prefix:b$j"] = u(payload[j]).toString()
@@ -122,6 +121,7 @@ internal object AinaviBus : VehicleBusSource {
                     fields["$prefix:w$j"] = ((u(payload[j]) shl 8) or u(payload[j + 1])).toString()
                 }
             }
+            frameIndex++
             i = end + 1
         }
         return fields
