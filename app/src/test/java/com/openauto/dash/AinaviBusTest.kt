@@ -46,6 +46,22 @@ class AinaviBusTest {
         assertEquals("01 C0", fields["ainavi:frame:7D:02:01"])
     }
 
+    @Test fun repeatedFramesKeepCorrectByteAndBitIndexes() {
+        // Choiceway headlight-candidate frame observed with distinct bit states.
+        val fields = AinaviBus.rawFields(byteArrayOf(
+            0xa5.toByte(), 0x2e, 0x7d, 0x02, 0x01, 0x80.toByte(), 0xff.toByte(),
+            0xa5.toByte(), 0x2e, 0x7d, 0x02, 0x01, 0xc0.toByte(), 0xbf.toByte()
+        ))
+        val key = "ainavi:frame:7D:02:01"
+        assertEquals("01 80", fields["ainavi:frame_index:0:$key"])
+        assertEquals("01 C0", fields["ainavi:frame_index:1:$key"])
+        assertEquals("128", fields["ainavi:frame_index:0:$key:b1"])
+        assertEquals("192", fields["ainavi:frame_index:1:$key:b1"])
+        assertEquals("0", fields["ainavi:frame_index:0:$key:b1:bit6"])
+        assertEquals("1", fields["ainavi:frame_index:1:$key:b1:bit6"])
+        assertEquals("1", fields["ainavi:frame_index:0:$key:b1:bit7"])
+    }
+
     @Test fun truncatedFrame() {
         assertEquals(emptyMap<String, String>(), AinaviBus.rawFields(byteArrayOf(0x2e, 0x10, 2, 1, 2)))
     }
