@@ -36,6 +36,16 @@ class AinaviBusTest {
         assertEquals("03", fields["ainavi:frame:11:01:03"])
     }
 
+    @Test fun capturedChoicewayFrames() {
+        // Actual A5 2E frames from the Ainavi H6 broadcast capture.
+        val fields = AinaviBus.rawFields(byteArrayOf(
+            0xa5.toByte(), 0x2e, 0x26, 0x02, 0xfc.toByte(), 0xff.toByte(), 0xdc.toByte(),
+            0xa5.toByte(), 0x2e, 0x7d, 0x02, 0x01, 0xc0.toByte(), 0xbf.toByte()
+        ))
+        assertEquals("FC FF", fields["ainavi:frame:26:02:FC"])
+        assertEquals("01 C0", fields["ainavi:frame:7D:02:01"])
+    }
+
     @Test fun truncatedFrame() {
         assertEquals(emptyMap<String, String>(), AinaviBus.rawFields(byteArrayOf(0x2e, 0x10, 2, 1, 2)))
     }
