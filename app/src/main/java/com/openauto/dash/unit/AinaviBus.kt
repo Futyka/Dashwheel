@@ -12,6 +12,7 @@ import com.openauto.dash.UnitSignals
 import com.openauto.dash.VehicleBusSource
 import com.openauto.dash.unitBusSpeed
 import com.openauto.dash.unitBusOutsideTemp
+import com.openauto.dash.vehicle.K
 import com.openauto.dash.vehicle.Publisher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -140,7 +141,8 @@ internal object AinaviBus : VehicleBusSource {
                         if (intent.action == DIGEST) {
                             speedOf(data)?.let { unitBusSpeed(publisher, it) }
                             val rpm = rpmOf(data)
-                            capture?.invoke("ainavi:digest:rpm_candidate", rpm?.toString() ?: "unknown")
+                            rpm?.let { publisher.put(K.RPM, it.toDouble()) }
+                            capture?.invoke("ainavi:digest:rpm", rpm?.toString() ?: "unknown")
                         } else if (intent.action == RAW) {
                             rawFields(data).forEach { (key, value) ->
                                 // Bound the number of diagnostic keys for a busy or noisy feed.
