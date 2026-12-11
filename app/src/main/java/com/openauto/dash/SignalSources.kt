@@ -32,7 +32,11 @@ import java.util.concurrent.ConcurrentHashMap
 object SignalSources {
 
     /** The head unit's broadcasts worth listening to: its firmware's car, power and camera news ([SignalCatalogue]). */
-    private val actions: Set<String> get() = UnitPlatform.adapter.catalogue.broadcasts
+    private val choicewayActions = setOf(
+        "com.szchoiceway.eventcenter.EventUtils.MCU_CAR_CAN_INFO",
+        "com.choiceway.eventcenter.EventUtils.MCU_MSG_CAN_ALL_INFO"
+    )
+    private val actions: Set<String> get() = UnitPlatform.adapter.catalogue.broadcasts + choicewayActions
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -104,7 +108,15 @@ object SignalSources {
             broadcasts[SignalSource.BROADCAST.key(action)] = System.currentTimeMillis().toString()
             return
         }
-        for ((name, text) in flattenExtras(extras)) broadcasts[SignalSource.BROADCAST.key("$action#$name")] = text
+        for ((name, text) in flattenExtras(extras)) {
+            broadcasts[SignalSource.BROADCAST.key("$action#$name")] = text
+            if (action in choicewayActions && name.endsWith("[]")) {
+                val bytes = text.split(' ').mapNotNull { it.toIntOrNull(16) }
+                for ((index, byte) in bytes.withIndex()) {
+                    broadcasts[SignalSource.BROADCAST.key("$action#$name@$index")] = byte.toString()
+                }
+            }
+        }
     }
 
     private fun flattenExtras(extras: Bundle): List<Pair<String, String>> = runCatching {
