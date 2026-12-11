@@ -112,6 +112,12 @@ internal object AinaviBus : VehicleBusSource {
             frameIndex++
             for (j in payload.indices) {
                 fields["$prefix:b$j"] = u(payload[j]).toString()
+                fields["ainavi:frame_index:$frameIndex:$prefix:b$j"] = u(payload[j]).toString()
+                for (bit in 0..7) {
+                    val bitValue = (u(payload[j]) ushr bit) and 1
+                    fields["$prefix:b$j:bit$bit"] = bitValue.toString()
+                    fields["ainavi:frame_index:$frameIndex:$prefix:b$j:bit$bit"] = bitValue.toString()
+                }
                 if (j + 1 < payload.size) {
                     fields["$prefix:w$j"] = ((u(payload[j]) shl 8) or u(payload[j + 1])).toString()
                 }
@@ -152,7 +158,7 @@ internal object AinaviBus : VehicleBusSource {
                         } else if (intent.action == RAW) {
                             rawFields(data).forEach { (key, value) ->
                                 // Bound the number of diagnostic keys for a busy or noisy feed.
-                                if (key in frameKeys || frameKeys.size < 512) {
+                                if (key in frameKeys || frameKeys.size < 8192) {
                                     frameKeys.add(key)
                                     capture?.invoke(key, value)
                                 }
