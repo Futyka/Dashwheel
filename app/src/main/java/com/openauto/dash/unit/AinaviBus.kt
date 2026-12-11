@@ -91,6 +91,7 @@ internal object AinaviBus : VehicleBusSource {
     internal fun rawFields(bytes: ByteArray): Map<String, String> {
         val fields = linkedMapOf<String, String>()
         var i = 0
+        var frameIndex = 0
         while (i + 3 < bytes.size) {
             if (u(bytes[i]) != 0x2e) { i++; continue }
             val type = u(bytes[i + 1])
@@ -103,7 +104,12 @@ internal object AinaviBus : VehicleBusSource {
             }
             val payload = bytes.copyOfRange(i + 3, end)
             val prefix = "ainavi:frame:%02X:%02X:%02X".format(type, size, u(payload[0]))
-            fields[prefix] = payload.joinToString(" ") { "%02X".format(u(it)) }
+            val hex = payload.joinToString(" ") { "%02X".format(u(it)) }
+            fields[prefix] = hex
+            // Preserve repeated frames within one broadcast for diagnostics.
+            // Indexed keys do not change the existing Signal Finder keys.
+            fields["ainavi:frame_index:$frameIndex:$prefix"] = hex
+            frameIndex++
             for (j in payload.indices) {
                 fields["$prefix:b$j"] = u(payload[j]).toString()
                 if (j + 1 < payload.size) {
