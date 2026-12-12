@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.openauto.dash.Cap
+import com.openauto.dash.SignalSources
 import com.openauto.dash.UnitPlatform
 import com.openauto.dash.UnitSignals
 import com.openauto.dash.VehicleBusSource
@@ -71,6 +72,7 @@ internal object AinaviBus : VehicleBusSource {
     override fun stop() {
         ChoicewayService.stop()
         frameKeys.clear()
+        SignalSources.clearBus()
         app?.let { runCatching { it.unregisterReceiver(receiver) } }
         app = null
         out = null
@@ -161,6 +163,9 @@ internal object AinaviBus : VehicleBusSource {
                                 if (key in frameKeys || frameKeys.size < 8192) {
                                     frameKeys.add(key)
                                     capture?.invoke(key, value)
+                                    // Retain the exact decoded Choiceway field as a selectable
+                                    // Head Unit source. Vehicle meaning is deliberately not guessed.
+                                    SignalSources.busValue(key, value)
                                 }
                             }
                         }
@@ -172,8 +177,11 @@ internal object AinaviBus : VehicleBusSource {
                         // the vehicle-specific meaning of each position.
                         val doorBits = value.toLong() and 0xffffffffL
                         capture?.invoke("ainavi:doors", doorBits.toString())
+                        SignalSources.busValue("ainavi:doors", doorBits.toString())
                         for (bit in 0..31) {
-                            capture?.invoke("ainavi:doors:bit$bit", ((doorBits ushr bit) and 1L).toString())
+                            val state = ((doorBits ushr bit) and 1L).toString()
+                            capture?.invoke("ainavi:doors:bit$bit", state)
+                            SignalSources.busValue("ainavi:doors:bit$bit", state)
                         }
                         UnitPlatform.markUsed(Cap.VEHICLE_BUS)
                     }
