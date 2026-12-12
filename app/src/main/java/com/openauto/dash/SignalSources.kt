@@ -115,8 +115,44 @@ object SignalSources {
                 for ((index, byte) in bytes.withIndex()) {
                     broadcasts[SignalSource.BROADCAST.key("$action#$name@$index")] = byte.toString()
                 }
+                // Choiceway CAR_AIR_DATA is a bundle of variable-length 2E frames.
+                // Publish frame-local bytes under stable keys, so a saved Signal
+                // Finder bit cannot jump to a different frame as the bundle changes.
+                if (action == "com.choiceway.eventcenter.EventUtils.MCU_MSG_CAN_ALL_INFO") {
+                    stableChoicewayFrames(bytes).forEach { (frame, payload) ->
+                        broadcasts[SignalSource.BROADCAST.key("$action#frame:$frame[]")] =
+                            payload.joinToString(" ") { SignalProbe.hex2(it) }
+                    }
+                }
             }
         }
+    }
+
+    /**
+     * Decode concatenated Choiceway 2E packets, with optional A5 prefix.
+     * The stable key uses type, payload length and payload discriminator.
+     * Invalid checksums are ignored. This is for Signal Finder only: no
+     * vehicle meaning is guessed from raw bytes.
+     */
+    internal fun stableChoicewayFrames(data: List<Int>): Map<String, List<Int>> {
+        val frames = linkedMapOf<String, List<Int>>()
+        var i = 0
+        while (i + 3 < data.size) {
+            if (data[i] != 0x2E) { i++; continue }
+            val type = data[i + 1]
+            val count = data[i + 2]
+            val end = i + 3 + count
+            if (count == 0 || end >= data.size ||
+                ((i + 1..end).sumOf { data[it] } and 0xFF) != 0xFF) {
+                i++
+                continue
+            }
+            val payload = data.subList(i + 3, end)
+            val key = "%02X:%02X:%02X".format(type, count, payload.first())
+            frames[key] = payload.toList()
+            i = end + 1
+        }
+        return frames
     }
 
     private fun flattenExtras(extras: Bundle): List<Pair<String, String>> = runCatching {
