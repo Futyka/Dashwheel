@@ -102,6 +102,11 @@ object SignalSources {
 
     private fun heard(intent: Intent) {
         val action = intent.action ?: return
+        // The Choiceway broadcast can mirror complete Raise frames from Waveshare.
+        // Publish verified 41/02 RPM/speed separately from the raw Signal Finder capture.
+        if (action == "com.choiceway.eventcenter.EventUtils.MCU_MSG_CAN_ALL_INFO") {
+            intent.getByteArrayExtra("EventUtils.CAR_AIR_DATA")?.let(ChoicewayTelemetry::accept)
+        }
         val extras = runCatching { intent.extras }.getOrNull()
         if (extras == null || extras.isEmpty) {
             // A message with nothing in it: when it came is all it says.
