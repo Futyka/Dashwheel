@@ -49,6 +49,7 @@ object SignalSources {
     /** A raw value from a vehicle bus, for the finder: "fyt:7:1031#0" = "57". */
     internal fun busValue(key: String, value: String) {
         bus[key] = value
+        DualSourceRecorder.raw("HEAD_UNIT_BUS", key, value)
     }
 
     /** The bus went quiet or its feed was lost: what it last said is no longer the car (a learned signal reads nothing, and so withdraws). */
@@ -77,6 +78,7 @@ object SignalSources {
     internal fun shared(data: ByteArray?) {
         val type = shareType(data) ?: return
         shared[SignalSource.SHARED.key(type.toString())] = hex(data!!)
+        DualSourceRecorder.raw("HEAD_UNIT_SHARED", type.toString(), hex(data))
     }
 
     /** Starts hearing the head unit's broadcasts, for good: they are rare and cheap. */
@@ -109,6 +111,7 @@ object SignalSources {
             return
         }
         for ((name, text) in flattenExtras(extras)) {
+            if (action in choicewayActions || sniffingAll) DualSourceRecorder.raw("HEAD_UNIT_BROADCAST", "$action#$name", text)
             broadcasts[SignalSource.BROADCAST.key("$action#$name")] = text
             if (action in choicewayActions && name.endsWith("[]")) {
                 val bytes = text.split(' ').mapNotNull { it.toIntOrNull(16) }
