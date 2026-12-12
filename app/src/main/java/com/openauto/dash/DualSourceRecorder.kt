@@ -15,7 +15,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.Locale
 
 /**
  * Diagnostic-only, read-only recording of Head Unit raw messages and OBD values.
@@ -95,7 +94,7 @@ internal object DualSourceRecorder {
             state?.cancel()
             obd = null
             state = null
-            holds.forEach { it.close() }
+            holds.forEach { it.release() }
             holds = emptyList()
             sink?.close()
             sink = null
