@@ -62,6 +62,18 @@ class AinaviBusTest {
         assertEquals("1", fields["ainavi:frame_index:0:$key:b1:bit7"])
     }
 
+    @Test fun smart451CoolantTestFrame() {
+        // 75°C => D0=115 (0x73), 0x60 marker, valid checksum 0xF7.
+        val fields = AinaviBus.rawFields(byteArrayOf(
+            0xa5.toByte(), 0x2e, 0x41, 0x03, 0xf1.toByte(), 0x73, 0x60, 0xf7
+        ))
+        assertEquals(75.0, AinaviBus.coolantCandidate(fields))
+        assertNull(AinaviBus.coolantCandidate(mapOf(
+            "ainavi:frame:41:03:F1:b1" to "115",
+            "ainavi:frame:41:03:F1:b2" to "0"
+        )))
+    }
+
     @Test fun truncatedFrame() {
         assertEquals(emptyMap<String, String>(), AinaviBus.rawFields(byteArrayOf(0x2e, 0x10, 2, 1, 2)))
     }
