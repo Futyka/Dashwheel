@@ -168,7 +168,13 @@ internal object AinaviBus : VehicleBusSource {
                     DOORS -> {
                         @Suppress("DEPRECATION")
                         val value = intent.extras?.get(DOOR_DATA) as? Number ?: return
-                        capture?.invoke("ainavi:doors", (value.toInt() and 0xff).toString())
+                        // Expose Choiceway door bits to Signal Finder without guessing
+                        // the vehicle-specific meaning of each position.
+                        val doorBits = value.toLong() and 0xffffffffL
+                        capture?.invoke("ainavi:doors", doorBits.toString())
+                        for (bit in 0..31) {
+                            capture?.invoke("ainavi:doors:bit$bit", ((doorBits ushr bit) and 1L).toString())
+                        }
                         UnitPlatform.markUsed(Cap.VEHICLE_BUS)
                     }
                     TEMP -> {
