@@ -413,6 +413,8 @@ private fun SignalSniffer(onBack: () -> Unit, onDismiss: () -> Unit) {
     val changedAt = remember { mutableStateMapOf<String, Long>() }
     val log = remember { ArrayDeque<String>() }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    var dualRecording by remember { mutableStateOf(DualSourceRecorder.active) }
+    var finishing by remember { mutableStateOf(false) }
     val sent = stringResource(R.string.signals_sent)
     val notSent = stringResource(R.string.signals_not_sent)
 
@@ -445,6 +447,26 @@ private fun SignalSniffer(onBack: () -> Unit, onDismiss: () -> Unit) {
             SheetButton(stringResource(if (paused) R.string.signals_resume else R.string.signals_pause), primary = false) { paused = !paused }
             SheetButton(stringResource(R.string.signals_mark), primary = false) {
                 log.addLast("${MillisClock.format(System.currentTimeMillis())}  ---- mark ----")
+            }
+            if (!dualRecording) {
+                SheetButton("Record OBD + Head Unit", primary = false) {
+                    dualRecording = DualSourceRecorder.start(context)
+                    if (!dualRecording) Toast.makeText(context, "Could not start combined recording", Toast.LENGTH_LONG).show()
+                }
+            } else {
+                SheetButton("Stop + Share CSV", primary = false) {
+                    if (!finishing) {
+                        finishing = true
+                        scope.launch {
+                            val file = DualSourceRecorder.stop()
+                            dualRecording = false
+                            finishing = false
+                            if (!DualSourceRecorder.share(context, file)) {
+                                Toast.makeText(context, "Saved CSV: ${file?.absolutePath ?: "not available"}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
             }
             SheetButton(stringResource(R.string.signals_send)) {
                 val text = recording(SignalSources.values.value, log.toList())
@@ -487,6 +509,7 @@ private fun SignalSniffer(onBack: () -> Unit, onDismiss: () -> Unit) {
                 )
             }
         }
+        Text(if (dualRecording) "Recording all Head Unit raw messages and supported OBD values. Tap Stop + Share CSV when done." else "Connect OBD then tap Record OBD + Head Unit to capture both sources.", color = DashColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
         Text(stringResource(R.string.signals_sniffer_hint), color = DashColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
     }
 }
