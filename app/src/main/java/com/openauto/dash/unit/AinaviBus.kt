@@ -105,6 +105,18 @@ internal object AinaviBus : VehicleBusSource {
         return (litres / tank * 100.0).coerceIn(0.0, 100.0).roundToInt().toDouble()
     }
 
+    /**
+     * Opt-in Smart 451 CANBOX test frame, 41/03/F1 [F1, 608 D0, 60].
+     * The checksum has already been verified by rawFields().
+     * A raw 0x608 D0 reading is coolant C + 40 in this vehicle.
+     */
+    internal fun coolantCandidate(fields: Map<String, String>): Double? {
+        val raw = fields["ainavi:frame:41:03:F1:b1"]?.toIntOrNull() ?: return null
+        val marker = fields["ainavi:frame:41:03:F1:b2"]?.toIntOrNull()
+        if (marker != 0x60 || raw !in 40..170) return null
+        return (raw - 40).toDouble()
+    }
+
     // A Choiceway broadcast can contain several 2E frames, with or without A5.
     // Publish individual numeric fields to Signal Finder, not guessed vehicle values.
     internal fun rawFields(bytes: ByteArray): Map<String, String> {
@@ -185,6 +197,11 @@ internal object AinaviBus : VehicleBusSource {
                                     // Head Unit source. Vehicle meaning is deliberately not guessed.
                                     SignalSources.busValue(key, value)
                                 }
+                            }
+                            // Separate opt-in 41/03/F1 from our Waveshare box.
+                            // Do not reinterpret the stock 41/02 ambient field as coolant.
+                            coolantCandidate(fields)?.let {
+                                publisher.put(K.COOLANT_TEMP, it, ttlMs = 3_000L)
                             }
                             // The OBD fuel PID returns zero on this Smart; only use
                             // this experimental litres candidate with an explicit
