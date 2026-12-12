@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.openauto.dash.Cap
+import com.openauto.dash.CarProfileStore
 import com.openauto.dash.SignalSources
 import com.openauto.dash.UnitPlatform
 import com.openauto.dash.UnitSignals
@@ -14,9 +15,11 @@ import com.openauto.dash.VehicleBusSource
 import com.openauto.dash.unitBusSpeed
 import com.openauto.dash.unitBusOutsideTemp
 import com.openauto.dash.vehicle.K
+import com.openauto.dash.vehicle.FUEL_HOLD_MS
 import com.openauto.dash.vehicle.Publisher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.roundToInt
 
 /**
  * Experimental read-only Choiceway GT6 feed. Broadcast names and the speed digest
@@ -88,6 +91,20 @@ internal object AinaviBus : VehicleBusSource {
 
     private fun u(b: Byte): Int = b.toInt() and 0xff
 
+    /**
+     * Experimental Smart 451 candidate: Choiceway frame 41:0D:02 byte 12
+     * matched 33 L shown in the head unit's Car Info during one full-tank capture.
+     * The capture alone does not prove this is a changing fuel level rather than
+     * a configured tank capacity. Only convert it with an explicitly configured
+     * tank size, and retain the raw field for later verification.
+     */
+    internal fun fuelPercentCandidate(fields: Map<String, String>, configuredTankL: Double?): Double? {
+        val tank = configuredTankL?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+        val litres = fields["ainavi:frame:41:0D:02:b12"]?.toIntOrNull() ?: return null
+        if (litres !in 0..255 || litres > tank * 1.1) return null
+        return (litres / tank * 100.0).coerceIn(0.0, 100.0).roundToInt().toDouble()
+    }
+
     // A Choiceway broadcast can contain several 2E frames, with or without A5.
     // Publish individual numeric fields to Signal Finder, not guessed vehicle values.
     internal fun rawFields(bytes: ByteArray): Map<String, String> {
@@ -158,7 +175,8 @@ internal object AinaviBus : VehicleBusSource {
                             rpm?.let { publisher.put(K.RPM, it.toDouble()) }
                             capture?.invoke("ainavi:digest:rpm", rpm?.toString() ?: "unknown")
                         } else if (intent.action == RAW) {
-                            rawFields(data).forEach { (key, value) ->
+                            val fields = rawFields(data)
+                            fields.forEach { (key, value) ->
                                 // Bound the number of diagnostic keys for a busy or noisy feed.
                                 if (key in frameKeys || frameKeys.size < 8192) {
                                     frameKeys.add(key)
@@ -167,6 +185,12 @@ internal object AinaviBus : VehicleBusSource {
                                     // Head Unit source. Vehicle meaning is deliberately not guessed.
                                     SignalSources.busValue(key, value)
                                 }
+                            }
+                            // The OBD fuel PID returns zero on this Smart; only use
+                            // this experimental litres candidate with an explicit
+                            // tank capacity, never a guessed default capacity.
+                            fuelPercentCandidate(fields, CarProfileStore.current.tankL)?.let {
+                                publisher.put(K.FUEL_LEVEL, it, ttlMs = FUEL_HOLD_MS)
                             }
                         }
                     }
