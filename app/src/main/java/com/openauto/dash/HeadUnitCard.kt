@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 
 /** The family's name for the driver. */
 @Composable
-internal fun familyName(family: UnitFamily): String = stringResource(
+internal fun familyName(family: UnitFamily): String = if (family == UnitFamily.CHOICEWAY) "Choiceway (Ainavi H6)" else stringResource(
     when (family) {
         UnitFamily.QF -> R.string.unit_family_qf
         UnitFamily.FYT -> R.string.unit_family_fyt
@@ -53,7 +53,7 @@ internal fun familyName(family: UnitFamily): String = stringResource(
         UnitFamily.ALLWINNER -> R.string.unit_family_allwinner
         UnitFamily.NWD -> R.string.unit_family_nwd
         UnitFamily.HCN -> R.string.unit_family_hcn
-        UnitFamily.GENERIC, UnitFamily.UNKNOWN -> R.string.unit_family_generic
+        UnitFamily.CHOICEWAY, UnitFamily.GENERIC, UnitFamily.UNKNOWN -> R.string.unit_family_generic
     }
 )
 

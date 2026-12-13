@@ -97,6 +97,12 @@ object UnitDetector {
 
     /** The families in the order ties are broken, each with its rules. */
     private val RULES: List<Pair<UnitFamily, List<Rule>>> = listOf(
+        UnitFamily.CHOICEWAY to listOf(
+            pkg("com.szchoiceway.eventcenter", strong = true),
+            pkg("com.choiceway.eventcenter", strong = true),
+            pkg("com.szchoiceway.canbus2", strong = true),
+            pkg("com.szchoiceway.customerui", strong = false)
+        ),
         UnitFamily.QF to listOf(
             prop("sys.qf.is.acc.on", strong = true),
             prop("persist.sys.qf.launcher", strong = true),
